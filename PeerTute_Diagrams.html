@@ -1,0 +1,468 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PeerTute — Diagrams (v2)</title>
+<style>
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: #1a1a1a; margin: 0; padding: 32px; background: #f8fafc; line-height: 1.5;
+  }
+  header { max-width: 1000px; margin: 0 auto 24px; }
+  h1 { font-size: 26px; margin: 0 0 4px; color: #0f172a; }
+  .sub { color: #64748b; margin: 0; }
+  nav { max-width: 1000px; margin: 0 auto 24px; font-size: 14px; }
+  nav a { color: #4f46e5; text-decoration: none; margin-right: 16px; }
+  nav a:hover { text-decoration: underline; }
+  section {
+    max-width: 1000px; margin: 0 auto 28px; background: #fff; border: 1px solid #e2e8f0;
+    border-radius: 10px; padding: 20px 24px; box-shadow: 0 1px 3px rgba(0,0,0,0.04);
+  }
+  h2 { font-size: 19px; color: #0f172a; margin: 0 0 4px; }
+  .desc { color: #64748b; font-size: 14px; margin: 0 0 16px; }
+  .mermaid { text-align: center; overflow-x: auto; }
+  .hint {
+    max-width: 1000px; margin: 0 auto 24px; font-size: 13px; color: #475569;
+    background: #eef2ff; border: 1px solid #c7d2fe; border-radius: 8px; padding: 10px 14px;
+  }
+  @media print { body { background: #fff; } section { box-shadow: none; break-inside: avoid; } nav, .hint { display: none; } }
+</style>
+</head>
+<body>
+  <header>
+    <h1>PeerTute — Diagrams</h1>
+    <p class="sub">Synced to Product Spec v2 · July 2026</p>
+  </header>
+
+  <div class="hint">Tip: to save any of these as an image or PDF, use your browser's Print (Ctrl/Cmd + P) → "Save as PDF". Diagrams render from a CDN, so keep an internet connection open the first time.</div>
+
+  <nav>
+    <a href="#usecase">Use Case</a>
+    <a href="#datamodel">Data Model (ER)</a>
+    <a href="#state">Session State Machine</a>
+    <a href="#arch">Architecture</a>
+  </nav>
+
+  <section id="usecase">
+    <h2>1. Use Case Diagram</h2>
+    <p class="desc">What each actor (Student, Tutor, Staff) can do. New v2 capabilities are tagged.</p>
+    <pre class="mermaid">
+flowchart LR
+    student(("Student"))
+    tutor(("Tutor"))
+    staff(("Staff"))
+
+    subgraph PeerTute["PeerTute System"]
+        direction TB
+        UC1(["Sign up / Log in"])
+        UC2(["Set university / school / program"])
+        UC3(["Search &amp; filter tutors"])
+        UC4(["Send booking request"])
+        UC5(["Negotiate price &amp; period"])
+        UC6(["In-app messaging"])
+        UC7(["Confirm session &amp; curated location (v2)"])
+        UC8(["Start / stop own timer"])
+        UC9(["Mutually confirm timer / terms (v2)"])
+        UC10(["Acknowledge payment settled (v2)"])
+        UC11(["Leave two-directional review (v2)"])
+        UC12(["Report misconduct / no-show flag (v2)"])
+        UC13(["Share session with a contact (v2)"])
+        UC14(["Register as tutor"])
+        UC15(["Set specialization &amp; courses"])
+        UC16(["Set default rate &amp; hours"])
+        UC17(["Upload result slip + live-photo ID (v2)"])
+        UC18(["Accept / decline booking request"])
+        UC19(["Review reports &amp; no-show flags"])
+        UC20(["Review verification documents"])
+        UC21(["Manage weighted strikes / bans (v2)"])
+        UC22(["Review stalled / auto-resolved sessions (v2)"])
+    end
+
+    student --- UC1
+    student --- UC2
+    student --- UC3
+    student --- UC4
+    student --- UC5
+    student --- UC6
+    student --- UC7
+    student --- UC8
+    student --- UC9
+    student --- UC10
+    student --- UC11
+    student --- UC12
+    student --- UC13
+
+    tutor --- UC1
+    tutor --- UC14
+    tutor --- UC15
+    tutor --- UC16
+    tutor --- UC17
+    tutor --- UC18
+    tutor --- UC6
+    tutor --- UC7
+    tutor --- UC8
+    tutor --- UC9
+    tutor --- UC10
+    tutor --- UC11
+    tutor --- UC12
+    tutor --- UC13
+
+    staff --- UC19
+    staff --- UC20
+    staff --- UC21
+    staff --- UC22
+    </pre>
+  </section>
+
+  <section id="datamodel">
+    <h2>2. Data Model (ER Diagram)</h2>
+    <p class="desc">Entities and relationships. v2 fields/tables noted in the attribute comments.</p>
+    <pre class="mermaid">
+erDiagram
+    USER ||--o| STUDENT_PROFILE : has
+    USER ||--o| TUTOR_PROFILE : has
+    USER ||--o{ REVIEW : authors
+    USER ||--o{ REPORT : files
+    USER ||--o{ MESSAGE : sends
+    USER ||--o{ STRIKE_RECORD : receives
+
+    UNIVERSITY ||--o{ SCHOOL : contains
+    SCHOOL ||--o{ PROGRAM : contains
+    PROGRAM ||--o{ COURSE : contains
+
+    UNIVERSITY ||--o{ STUDENT_PROFILE : enrolls
+    UNIVERSITY ||--o{ TUTOR_PROFILE : enrolls
+    UNIVERSITY ||--o{ MEETUP_LOCATION : offers
+    UNIVERSITY ||--o{ ACCEPTED_CREDENTIAL_TYPE : configures
+
+    TUTOR_PROFILE ||--o{ TUTOR_SPECIALIZATION : lists
+    COURSE ||--o{ TUTOR_SPECIALIZATION : taught_in
+
+    TUTOR_PROFILE ||--o| SUBSCRIPTION : holds
+    TUTOR_PROFILE ||--o{ VERIFICATION_DOCUMENT : submits
+    TUTOR_PROFILE ||--o{ PAYMENT_TRANSACTION : pays_via_momo
+
+    STUDENT_PROFILE ||--o{ BOOKING_SESSION : books
+    TUTOR_PROFILE   ||--o{ BOOKING_SESSION : serves
+    COURSE          ||--o{ BOOKING_SESSION : for
+    MEETUP_LOCATION ||--o{ BOOKING_SESSION : hosts
+    BOOKING_SESSION ||--o{ REVIEW : produces
+    BOOKING_SESSION ||--o{ MESSAGE : contains
+    BOOKING_SESSION ||--o{ REPORT : may_reference
+    BOOKING_SESSION ||--o{ SESSION_SHARE : may_have
+
+    REPORT ||--o| STRIKE_RECORD : may_issue
+    STAFF_USER ||--o{ REPORT : reviews
+    STAFF_USER ||--o{ VERIFICATION_DOCUMENT : reviews
+
+    USER ||--o{ XP_EVENT : earns
+    USER ||--o| ENGAGEMENT_STATS : rolls_up
+    USER ||--o{ USER_BADGE : awarded
+    BADGE ||--o{ USER_BADGE : granted_as
+    BOOKING_SESSION ||--o{ XP_EVENT : may_source
+
+    STAFF_USER ||--o{ ADMIN_ACTION : performs
+    USER ||--o{ ADMIN_ACTION : targeted_by
+    BOOKING_SESSION ||--o{ ADMIN_ACTION : may_target
+
+    USER {
+        int id PK
+        string email
+        string password_hash
+        string name
+        string phone "signup + momo"
+        bool isStudent
+        bool isTutor
+        bool isBanned
+        datetime created_at
+    }
+    UNIVERSITY {
+        int id PK
+        string name
+    }
+    SCHOOL {
+        int id PK
+        int university_id FK
+        string name
+    }
+    PROGRAM {
+        int id PK
+        int school_id FK
+        string name
+    }
+    COURSE {
+        int id PK
+        int program_id FK
+        string code
+        string title
+    }
+    STUDENT_PROFILE {
+        int user_id PK
+        int university_id FK
+        int school_id FK
+        int program_id FK
+        string bio
+    }
+    TUTOR_PROFILE {
+        int user_id PK
+        int university_id FK
+        string verification_status
+        decimal default_rate
+        int default_hours
+        string bio
+        date trial_start_date "v2 6.3 first booking"
+        date trial_end_date
+        string subscription_status
+        int strike_count
+        int no_show_count "v2 6.6"
+        decimal engagement_boost "capped v2 FR-8.3"
+    }
+    TUTOR_SPECIALIZATION {
+        int tutor_id FK
+        int course_id FK
+    }
+    BOOKING_SESSION {
+        int id PK
+        int student_id FK
+        int tutor_id FK
+        int course_id FK
+        int meetup_location_id FK "v2 6.8"
+        decimal agreed_rate
+        string agreed_period
+        string status "adds stalled v2 6.4"
+        datetime request_expires_at
+        datetime student_timer_start
+        datetime student_timer_end
+        datetime tutor_timer_start
+        datetime tutor_timer_end
+        string timer_agreement_status
+        bool contract_ack
+        bool payment_ack_student "v2 6.2"
+        bool payment_ack_tutor "v2 6.2"
+        int dispute_resolution_value "v2 6.4"
+    }
+    REVIEW {
+        int id PK
+        int session_id FK
+        int author_id FK
+        int target_id FK
+        int rating
+        string comment
+        datetime created_at
+    }
+    REPORT {
+        int id PK
+        int reporter_id FK
+        int target_id FK
+        int session_id FK
+        string report_type "v2 6.6"
+        string reason
+        string status
+        int reviewed_by_staff_id FK
+        datetime created_at
+    }
+    STRIKE_RECORD {
+        int id PK
+        int user_id FK
+        int report_id FK
+        int weight "v2 6.6"
+        datetime issued_at
+    }
+    SUBSCRIPTION {
+        int tutor_id PK
+        string plan "single tier"
+        string status "adds grace"
+        date renewal_date
+        string provider "mtn/airtel/zamtel"
+        string payer_number_ref
+        decimal amount
+        string currency "ZMW"
+        string billing_cycle "monthly"
+        date grace_until
+        bool auto_renew
+    }
+    PAYMENT_TRANSACTION {
+        int id PK
+        int tutor_id FK
+        string provider
+        string payer_number_ref
+        decimal amount
+        string currency
+        string status "pending/ok/failed"
+        string purpose
+        string external_ref
+        datetime requested_at
+        datetime completed_at
+    }
+    VERIFICATION_DOCUMENT {
+        int id PK
+        int tutor_id FK
+        string type "adds institution_credential v2 6.7"
+        string file_ref
+        string status
+        int reviewed_by_staff_id FK
+    }
+    MESSAGE {
+        int id PK
+        int session_id FK
+        int sender_id FK
+        string body
+        datetime created_at
+    }
+    STAFF_USER {
+        int id PK
+        string name
+        string role
+    }
+    XP_EVENT {
+        int id PK
+        int user_id FK
+        int session_id FK
+        string type
+        string bucket "eligible|cosmetic"
+        int points
+        datetime created_at
+    }
+    ENGAGEMENT_STATS {
+        int user_id PK
+        int lifetime_xp
+        int eligible_xp
+        int level
+        int weekly_xp
+        int current_streak_weeks
+        string league_tier
+    }
+    BADGE {
+        int id PK
+        string code
+        string name
+    }
+    USER_BADGE {
+        int user_id FK
+        int badge_id FK
+        datetime awarded_at
+    }
+    ADMIN_ACTION {
+        int id PK
+        int staff_id FK
+        string action
+        int target_user FK
+        int target_session FK
+        json detail
+        datetime created_at
+    }
+    MEETUP_LOCATION {
+        int id PK
+        int university_id FK
+        string name
+        bool is_active
+    }
+    ACCEPTED_CREDENTIAL_TYPE {
+        int id PK
+        int university_id FK
+        string doc_type "v2 6.7 per-institution"
+    }
+    SESSION_SHARE {
+        int id PK
+        int session_id FK
+        string contact_ref "v2 6.8"
+        datetime created_at
+    }
+    </pre>
+  </section>
+
+  <section id="state">
+    <h2>3. Session State Machine</h2>
+    <p class="desc">The session lifecycle. v2 adds mutual-confirm gating, payment acknowledgment, and the 24h auto-resolve for timer disputes.</p>
+    <pre class="mermaid">
+stateDiagram-v2
+    [*] --> Requested : student sends booking request
+
+    Requested --> Confirmed : tutor accepts
+    Requested --> Declined : tutor declines
+    Requested --> Expired : no response within timeout (default 12h)
+
+    Confirmed --> Cancelled : either party cancels before start
+
+    Confirmed --> AwaitingTimerAgreement : both prompted to start timer
+    AwaitingTimerAgreement --> InProgress : both timers mutually confirmed (v2 6.6)
+
+    InProgress --> AwaitingStopAgreement : both prompted to stop timer
+    AwaitingStopAgreement --> Completed : both timers confirmed to stop
+
+    AwaitingStopAgreement --> StalledAutoResolved : timers disagree, unresolved 24h after stop (v2 6.4)
+    StalledAutoResolved --> Completed : locked to LOWER logged duration + staff flag
+
+    Completed --> AwaitingPaymentAck : both prompted to confirm payment (v2 6.2)
+    AwaitingPaymentAck --> Reviewed : both parties acknowledge payment
+    AwaitingPaymentAck --> StaffFlagged : no payment ack from either side
+
+    Reviewed --> Closed : payout / close-out
+    StaffFlagged --> Closed : after staff review
+
+    Closed --> [*]
+    Declined --> [*]
+    Expired --> [*]
+    Cancelled --> [*]
+
+    note right of InProgress
+        Tutor shows as "occupied" only once
+        both timers are mutually confirmed -
+        closes the fake-session loophole (v2 6.6).
+    end note
+
+    note right of StalledAutoResolved
+        v1's "stall forever" case is resolved:
+        24h timeout auto-resolves to the lower
+        logged duration (protects the paying
+        student), marks stalled, flags for staff.
+        Either party can still contest (v2 6.4).
+    end note
+
+    note right of AwaitingPaymentAck
+        New in v2: both tap "payment settled"
+        (off-platform) before review. Missing
+        acks auto-flag for staff (v2 6.2).
+    end note
+    </pre>
+  </section>
+
+  <section id="arch">
+    <h2>4. System Architecture</h2>
+    <p class="desc">How the pieces talk: Flutter clients → NestJS REST API → PostgreSQL, plus supporting services.</p>
+    <pre class="mermaid">
+flowchart TB
+    subgraph Clients
+        direction LR
+        app["Flutter App (Student + Tutor roles)"]
+        admin["Admin Web App (Staff · responsive PC + mobile)"]
+    end
+
+    subgraph Backend["Backend"]
+        api["REST API - NestJS: auth, search, booking state machine, dual-timer rule, payment-ack, reviews, reports, weighted strikes"]
+        ws["WebSocket Gateway: chat, live session status"]
+    end
+
+    db[("PostgreSQL - single source of truth")]
+    storage[["Object Storage (S3/R2): verification docs + live photos"]]
+    fcm{{"Push Notifications (FCM): booking events"}}
+
+    app -- HTTPS / REST + JWT --> api
+    admin -- HTTPS / REST + JWT --> api
+    app <--> ws
+    ws --- api
+
+    api -- SQL --> db
+    api -- signed URLs --> storage
+    api -- triggers --> fcm
+    fcm -. push .-> app
+    </pre>
+  </section>
+
+<script type="module">
+  import mermaid from 'https://cdn.jsdelivr.net/npm/mermaid@10/dist/mermaid.esm.min.mjs';
+  mermaid.initialize({ startOnLoad: true, theme: 'default', securityLevel: 'loose' });
+</script>
+</body>
+</html>

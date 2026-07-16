@@ -1,0 +1,115 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../auth/auth_service.dart';
+import '../../auth/models.dart';
+import '../../shared/widgets.dart';
+import '../../theme/app_theme.dart';
+import '../tutor/become_tutor_screen.dart';
+import '../tutor/subscription_screen.dart';
+import '../tutor/verification_screen.dart';
+
+class ProfileScreen extends StatelessWidget {
+  const ProfileScreen({super.key});
+
+  @override
+  Widget build(BuildContext context) {
+    final auth = context.watch<AuthService>();
+    final user = auth.user;
+    if (user == null) return const SizedBox.shrink();
+
+    return ListView(
+      padding: const EdgeInsets.all(16),
+      children: [
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(18),
+            child: Row(children: [
+              InitialsAvatar(user.name, radius: 28),
+              const SizedBox(width: 14),
+              Expanded(
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(user.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
+                  const SizedBox(height: 2),
+                  Text(user.email, style: const TextStyle(color: AppColors.inkSoft)),
+                  Text(user.phone, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                ]),
+              ),
+            ]),
+          ),
+        ),
+        const SizedBox(height: 20),
+        const SectionLabel('Your roles'),
+        Card(
+          child: Column(children: [
+            _roleTile(context, auth, AppRole.student, 'Student', 'Find tutors and book sessions',
+                Icons.menu_book_rounded, enabled: user.isStudent),
+            const Divider(height: 1),
+            _roleTile(context, auth, AppRole.tutor, 'Tutor', 'Teach and manage your sessions',
+                Icons.workspace_premium_rounded, enabled: user.isTutor),
+          ]),
+        ),
+        if (!user.isTutor) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const BecomeTutorScreen())),
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('Become a tutor'),
+          ),
+        ],
+        if (user.isTutor) ...[
+          const SizedBox(height: 24),
+          const SectionLabel('Tutoring'),
+          Card(
+            child: Column(children: [
+              ListTile(
+                leading: const Icon(Icons.verified_rounded, color: AppColors.teal),
+                title: const Text('Verification'),
+                subtitle: const Text('Go live in search'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const VerificationScreen())),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: const Icon(Icons.card_membership_rounded, color: AppColors.teal),
+                title: const Text('Subscription'),
+                subtitle: const Text('Plan, mobile money & billing'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const SubscriptionScreen())),
+              ),
+            ]),
+          ),
+        ],
+        const SizedBox(height: 28),
+        FilledButton.tonalIcon(
+          style: FilledButton.styleFrom(
+            backgroundColor: AppColors.dangerBg,
+            foregroundColor: AppColors.danger,
+          ),
+          onPressed: () => context.read<AuthService>().logOut(),
+          icon: const Icon(Icons.logout_rounded),
+          label: const Text('Sign out'),
+        ),
+      ],
+    );
+  }
+
+  Widget _roleTile(BuildContext context, AuthService auth, AppRole role, String title,
+      String subtitle, IconData icon,
+      {required bool enabled}) {
+    final active = auth.activeRole == role;
+    return ListTile(
+      leading: Icon(icon, color: enabled ? AppColors.teal : AppColors.line),
+      title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: enabled ? null : AppColors.inkSoft)),
+      subtitle: Text(subtitle),
+      trailing: !enabled
+          ? const Text('Not set up', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5))
+          : active
+              ? const StatusPill('active')
+              : TextButton(onPressed: () => auth.setActiveRole(role), child: const Text('Switch')),
+      onTap: enabled && !active ? () => auth.setActiveRole(role) : null,
+    );
+  }
+}

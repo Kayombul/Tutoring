@@ -1,0 +1,138 @@
+import 'api_client.dart';
+import 'models.dart';
+
+/// Typed façade over [ApiClient] — the app's single view of the PeerTute API surface.
+class PeerApi {
+  PeerApi(this._api);
+  final ApiClient _api;
+
+  List<T> _list<T>(dynamic res, T Function(Map<String, dynamic>) f) =>
+      (res as List).map((e) => f(e as Map<String, dynamic>)).toList();
+
+  // --- academics ---
+  Future<List<Ref>> universities() async => _list(await _api.get('/universities'), Ref.fromJson);
+  Future<List<Ref>> schools(String uniId) async =>
+      _list(await _api.get('/universities/$uniId/schools'), Ref.fromJson);
+  Future<List<Ref>> programs(String schoolId) async =>
+      _list(await _api.get('/schools/$schoolId/programs'), Ref.fromJson);
+  Future<List<Course>> courses(String programId) async =>
+      _list(await _api.get('/programs/$programId/courses'), Course.fromJson);
+  Future<List<Ref>> meetupLocations(String uniId) async =>
+      _list(await _api.get('/universities/$uniId/meetup-locations'), Ref.fromJson);
+
+  // --- search ---
+  Future<Paged<TutorSummary>> searchTutors({
+    String? courseId,
+    bool availableOnly = false,
+    int page = 1,
+  }) async {
+    final params = <String, String>{'page': '$page'};
+    if (courseId != null) params['courseId'] = courseId;
+    if (availableOnly) params['availableOnly'] = 'true';
+    final q = Uri(queryParameters: params).query;
+    return Paged.fromJson(await _api.get('/tutors?$q') as Map<String, dynamic>, TutorSummary.fromJson);
+  }
+
+  Future<TutorDetail> tutor(String id) async =>
+      TutorDetail.fromJson(await _api.get('/tutors/$id') as Map<String, dynamic>);
+
+  // --- bookings / sessions ---
+  Future<Session> createBooking({
+    required String tutorId,
+    required String courseId,
+    String? meetupLocationId,
+    String? locationNote,
+    double? agreedRate,
+    String? agreedPeriod,
+  }) async {
+    final body = <String, dynamic>{'tutorId': tutorId, 'courseId': courseId};
+    if (meetupLocationId != null) body['meetupLocationId'] = meetupLocationId;
+    if (locationNote != null && locationNote.isNotEmpty) body['locationNote'] = locationNote;
+    if (agreedRate != null) body['agreedRate'] = agreedRate;
+    if (agreedPeriod != null && agreedPeriod.isNotEmpty) body['agreedPeriod'] = agreedPeriod;
+    return Session.fromJson(await _api.post('/bookings', body) as Map<String, dynamic>);
+  }
+
+  Future<Paged<Session>> sessions({String? role, String? status, int page = 1}) async {
+    final params = <String, String>{'page': '$page'};
+    if (role != null) params['role'] = role;
+    if (status != null) params['status'] = status;
+    final q = Uri(queryParameters: params).query;
+    return Paged.fromJson(await _api.get('/bookings?$q') as Map<String, dynamic>, Session.fromJson);
+  }
+
+  Future<Session> session(String id) async =>
+      Session.fromJson(await _api.get('/bookings/$id') as Map<String, dynamic>);
+
+  // Lifecycle transitions — the server validates legality; we re-read the session after.
+  Future<void> accept(String id) => _api.post('/bookings/$id/accept');
+  Future<void> decline(String id) => _api.post('/bookings/$id/decline');
+  Future<void> cancel(String id) => _api.post('/bookings/$id/cancel');
+  Future<void> startTimer(String id) => _api.post('/bookings/$id/timer/start');
+  Future<void> stopTimer(String id) => _api.post('/bookings/$id/timer/stop');
+  Future<void> acknowledgePayment(String id) => _api.post('/bookings/$id/payment-ack');
+  Future<void> setLocation(String id, {String? meetupLocationId, String? locationNote}) {
+    final body = <String, dynamic>{};
+    if (meetupLocationId != null) body['meetupLocationId'] = meetupLocationId;
+    if (locationNote != null) body['locationNote'] = locationNote;
+    return _api.put('/bookings/$id/location', body);
+  }
+
+  // --- reviews ---
+  Future<void> createReview(String sessionId, int rating, String? comment) => _api.post(
+        '/bookings/$sessionId/reviews',
+        {'rating': rating, if (comment != null && comment.isNotEmpty) 'comment': comment},
+      );
+  Future<List<ReviewItem>> sessionReviews(String sessionId) async =>
+      _list(await _api.get('/bookings/$sessionId/reviews'), ReviewItem.fromJson);
+
+  // --- messages ---
+  Future<List<Message>> messages(String sessionId, {String? after}) async {
+    final path = after == null
+        ? '/bookings/$sessionId/messages'
+        : '/bookings/$sessionId/messages?after=$after';
+    final res = await _api.get(path) as Map<String, dynamic>;
+    return _list(res['items'], Message.fromJson);
+  }
+
+  Future<Message> sendMessage(String sessionId, String body) async =>
+      Message.fromJson(await _api.post('/bookings/$sessionId/messages', {'body': body}) as Map<String, dynamic>);
+
+  // --- tutor: registration + profile + verification ---
+  Future<void> registerTutor({
+    required String universityId,
+    double? defaultRate,
+    int? defaultHours,
+    String? bio,
+    List<String>? courseIds,
+  }) {
+    final body = <String, dynamic>{'universityId': universityId};
+    if (defaultRate != null) body['defaultRate'] = defaultRate;
+    if (defaultHours != null) body['defaultHours'] = defaultHours;
+    if (bio != null && bio.isNotEmpty) body['bio'] = bio;
+    if (courseIds != null && courseIds.isNotEmpty) body['courseIds'] = courseIds;
+    return _api.post('/me/tutor-registration', body);
+  }
+
+  Future<MyTutorProfile> myTutorProfile() async =>
+      MyTutorProfile.fromJson(await _api.get('/me/tutor-profile') as Map<String, dynamic>);
+
+  Future<void> submitVerification({required String resultSlipRef, required String livePhotoRef}) =>
+      _api.post('/me/tutor-verification', {'resultSlipRef': resultSlipRef, 'livePhotoRef': livePhotoRef});
+
+  // --- tutor: subscription (FR-7.6) ---
+  Future<Subscription> subscription() async =>
+      Subscription.fromJson(await _api.get('/me/subscription') as Map<String, dynamic>);
+
+  Future<void> setPaymentMethod(String provider, String payerNumber) =>
+      _api.put('/me/subscription/payment-method', {'provider': provider, 'payerNumber': payerNumber});
+
+  Future<void> paySubscription() => _api.post('/me/subscription/pay');
+
+  Future<void> setAutoRenew(bool value) => _api.put('/me/subscription/auto-renew', {'autoRenew': value});
+
+  Future<List<PaymentTxn>> payments() async {
+    final res = await _api.get('/me/subscription/payments') as Map<String, dynamic>;
+    return _list(res['items'], PaymentTxn.fromJson);
+  }
+}

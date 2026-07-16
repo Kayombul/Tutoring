@@ -1,0 +1,175 @@
+import 'dart:async';
+import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
+import 'package:provider/provider.dart';
+import '../../auth/auth_service.dart';
+import '../../core/models.dart';
+import '../../core/peer_api.dart';
+import '../../shared/widgets.dart';
+import '../../theme/app_theme.dart';
+
+/// Session-scoped chat (FR-5.1). Loads the thread, then polls the `after` cursor for new
+/// messages — near-realtime without a socket. Negotiate price and place here (FR-2.5).
+class SessionChatScreen extends StatefulWidget {
+  const SessionChatScreen({super.key, required this.sessionId, required this.title});
+  final String sessionId;
+  final String title;
+
+  @override
+  State<SessionChatScreen> createState() => _SessionChatScreenState();
+}
+
+class _SessionChatScreenState extends State<SessionChatScreen> {
+  late final PeerApi _api = context.read<PeerApi>();
+  late final String _myId = context.read<AuthService>().user!.id;
+  final _input = TextEditingController();
+  final _scroll = ScrollController();
+  final List<Message> _messages = [];
+  Timer? _poll;
+  bool _loading = true;
+  String? _error;
+  bool _sending = false;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _fetchNew());
+  }
+
+  @override
+  void dispose() {
+    _poll?.cancel();
+    _input.dispose();
+    _scroll.dispose();
+    super.dispose();
+  }
+
+  Future<void> _load() async {
+    try {
+      final msgs = await _api.messages(widget.sessionId);
+      if (!mounted) return;
+      setState(() {
+        _messages
+          ..clear()
+          ..addAll(msgs);
+        _loading = false;
+        _error = null;
+      });
+      _scrollToBottom();
+    } catch (e) {
+      if (mounted) setState(() { _loading = false; _error = e.toString(); });
+    }
+  }
+
+  Future<void> _fetchNew() async {
+    if (_messages.isEmpty) return _load();
+    try {
+      final newer = await _api.messages(widget.sessionId, after: _messages.last.id);
+      if (newer.isNotEmpty && mounted) {
+        setState(() => _messages.addAll(newer));
+        _scrollToBottom();
+      }
+    } catch (_) {/* transient */}
+  }
+
+  Future<void> _send() async {
+    final text = _input.text.trim();
+    if (text.isEmpty || _sending) return;
+    setState(() => _sending = true);
+    try {
+      final msg = await _api.sendMessage(widget.sessionId, text);
+      _input.clear();
+      if (mounted) setState(() => _messages.add(msg));
+      _scrollToBottom();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _sending = false);
+    }
+  }
+
+  void _scrollToBottom() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scroll.hasClients) _scroll.jumpTo(_scroll.position.maxScrollExtent);
+    });
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: Text(widget.title)),
+      body: Column(children: [
+        Expanded(child: _body()),
+        _composer(),
+      ]),
+    );
+  }
+
+  Widget _body() {
+    if (_loading) return const LoadingView();
+    if (_error != null && _messages.isEmpty) return ErrorView(_error!, onRetry: _load);
+    if (_messages.isEmpty) {
+      return const EmptyView(
+          icon: Icons.chat_bubble_outline_rounded, title: 'No messages yet', message: 'Say hello and agree on the details.');
+    }
+    return ListView.builder(
+      controller: _scroll,
+      padding: const EdgeInsets.all(16),
+      itemCount: _messages.length,
+      itemBuilder: (_, i) => _bubble(_messages[i]),
+    );
+  }
+
+  Widget _bubble(Message m) {
+    final mine = m.senderId == _myId;
+    return Align(
+      alignment: mine ? Alignment.centerRight : Alignment.centerLeft,
+      child: Container(
+        margin: const EdgeInsets.only(bottom: 8),
+        padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 10),
+        constraints: BoxConstraints(maxWidth: MediaQuery.of(context).size.width * 0.74),
+        decoration: BoxDecoration(
+          color: mine ? AppColors.teal : AppColors.card,
+          borderRadius: BorderRadius.only(
+            topLeft: const Radius.circular(16),
+            topRight: const Radius.circular(16),
+            bottomLeft: Radius.circular(mine ? 16 : 4),
+            bottomRight: Radius.circular(mine ? 4 : 16),
+          ),
+          border: mine ? null : Border.all(color: AppColors.line),
+        ),
+        child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+          Text(m.body, style: TextStyle(color: mine ? Colors.white : AppColors.ink, height: 1.3)),
+          const SizedBox(height: 3),
+          Text(DateFormat.jm().format(m.createdAt),
+              style: TextStyle(fontSize: 10.5, color: mine ? Colors.white70 : AppColors.inkSoft)),
+        ]),
+      ),
+    );
+  }
+
+  Widget _composer() {
+    return SafeArea(
+      child: Padding(
+        padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
+        child: Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _input,
+              textInputAction: TextInputAction.send,
+              onSubmitted: (_) => _send(),
+              decoration: const InputDecoration(hintText: 'Message', isDense: true),
+            ),
+          ),
+          const SizedBox(width: 8),
+          IconButton.filled(
+            onPressed: _sending ? null : _send,
+            icon: const Icon(Icons.send_rounded),
+            style: IconButton.styleFrom(backgroundColor: AppColors.teal),
+          ),
+        ]),
+      ),
+    );
+  }
+}

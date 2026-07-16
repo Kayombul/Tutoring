@@ -1,0 +1,16 @@
+{
+  "name": "peertute-db",
+  "version": "0.1.0",
+  "private": true,
+  "description": "PeerTute database tooling — raw SQL migrations are the source of truth (schema is the contract). Thin runner applies them; no ORM owns the schema.",
+  "type": "commonjs",
+  "scripts": {
+    "migrate": "node scripts/migrate.js",
+    "migrate:status": "node scripts/migrate.js --status",
+    "seed": "node scripts/seed.js"
+  },
+  "dependencies": {
+    "dotenv": "^16.4.5",
+    "pg": "^8.13.1"
+  }
+}

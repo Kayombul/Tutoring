@@ -1,0 +1,256 @@
+%% PeerTute — Data Model / ER Diagram (v2, synced to Product Spec v2)
+%% New v2 fields/entities tagged in comments with the spec section.
+erDiagram
+    USER ||--o| STUDENT_PROFILE : has
+    USER ||--o| TUTOR_PROFILE : has
+    USER ||--o{ REVIEW : authors
+    USER ||--o{ REPORT : files
+    USER ||--o{ MESSAGE : sends
+    USER ||--o{ STRIKE_RECORD : receives
+
+    UNIVERSITY ||--o{ SCHOOL : contains
+    SCHOOL ||--o{ PROGRAM : contains
+    PROGRAM ||--o{ COURSE : contains
+
+    UNIVERSITY ||--o{ STUDENT_PROFILE : enrolls
+    UNIVERSITY ||--o{ TUTOR_PROFILE : enrolls
+    UNIVERSITY ||--o{ MEETUP_LOCATION : offers
+    UNIVERSITY ||--o{ ACCEPTED_CREDENTIAL_TYPE : configures
+
+    TUTOR_PROFILE ||--o{ TUTOR_SPECIALIZATION : lists
+    COURSE ||--o{ TUTOR_SPECIALIZATION : taught_in
+
+    TUTOR_PROFILE ||--o| SUBSCRIPTION : holds
+    TUTOR_PROFILE ||--o{ VERIFICATION_DOCUMENT : submits
+    TUTOR_PROFILE ||--o{ PAYMENT_TRANSACTION : pays_via_momo
+
+    STUDENT_PROFILE ||--o{ BOOKING_SESSION : books
+    TUTOR_PROFILE   ||--o{ BOOKING_SESSION : serves
+    COURSE          ||--o{ BOOKING_SESSION : for
+    MEETUP_LOCATION ||--o{ BOOKING_SESSION : hosts
+    BOOKING_SESSION ||--o{ REVIEW : produces
+    BOOKING_SESSION ||--o{ MESSAGE : contains
+    BOOKING_SESSION ||--o{ REPORT : may_reference
+    BOOKING_SESSION ||--o{ SESSION_SHARE : may_have
+
+    REPORT ||--o| STRIKE_RECORD : may_issue
+    STAFF_USER ||--o{ REPORT : reviews
+    STAFF_USER ||--o{ VERIFICATION_DOCUMENT : reviews
+
+    %% Admin console — audit trail of staff actions
+    STAFF_USER ||--o{ ADMIN_ACTION : performs
+    USER ||--o{ ADMIN_ACTION : targeted_by
+    BOOKING_SESSION ||--o{ ADMIN_ACTION : may_target
+
+    %% Engagement & ranking (design hooks in MVP, UI Phase 2)
+    USER ||--o{ XP_EVENT : earns
+    USER ||--o| ENGAGEMENT_STATS : rolls_up
+    USER ||--o{ USER_BADGE : awarded
+    BADGE ||--o{ USER_BADGE : granted_as
+    BOOKING_SESSION ||--o{ XP_EVENT : may_source
+
+    USER {
+        int id PK
+        string email
+        string password_hash
+        string name
+        string phone "signup + default momo number"
+        bool isStudent
+        bool isTutor
+        bool isBanned
+        datetime created_at
+    }
+    UNIVERSITY {
+        int id PK
+        string name
+    }
+    SCHOOL {
+        int id PK
+        int university_id FK
+        string name
+    }
+    PROGRAM {
+        int id PK
+        int school_id FK
+        string name
+    }
+    COURSE {
+        int id PK
+        int program_id FK
+        string code
+        string title
+    }
+    STUDENT_PROFILE {
+        int user_id PK
+        int university_id FK
+        int school_id FK
+        int program_id FK
+        string bio
+    }
+    TUTOR_PROFILE {
+        int user_id PK
+        int university_id FK
+        string verification_status
+        decimal default_rate
+        int default_hours
+        string bio
+        date trial_start_date "v2 6.3 - set at first confirmed booking"
+        date trial_end_date
+        string subscription_status
+        int strike_count
+        int no_show_count "v2 6.6"
+        decimal engagement_boost "capped <=0.10 - FR-8.3"
+    }
+    TUTOR_SPECIALIZATION {
+        int tutor_id FK
+        int course_id FK
+    }
+    BOOKING_SESSION {
+        int id PK
+        int student_id FK
+        int tutor_id FK
+        int course_id FK
+        int meetup_location_id FK "v2 6.8 - curated location"
+        decimal agreed_rate
+        string agreed_period
+        string status "adds stalled - v2 6.4"
+        datetime request_expires_at
+        datetime student_timer_start
+        datetime student_timer_end
+        datetime tutor_timer_start
+        datetime tutor_timer_end
+        string timer_agreement_status
+        bool contract_ack
+        bool payment_ack_student "v2 6.2"
+        bool payment_ack_tutor "v2 6.2"
+        int dispute_resolution_value "v2 6.4 - locked lower duration (mins)"
+    }
+    REVIEW {
+        int id PK
+        int session_id FK
+        int author_id FK
+        int target_id FK
+        int rating
+        string comment
+        datetime created_at
+    }
+    REPORT {
+        int id PK
+        int reporter_id FK
+        int target_id FK
+        int session_id FK
+        string report_type "v2 6.6 - misconduct/no_show/other"
+        string reason
+        string status
+        int reviewed_by_staff_id FK
+        datetime created_at
+    }
+    STRIKE_RECORD {
+        int id PK
+        int user_id FK
+        int report_id FK
+        int weight "v2 6.6 - weighted by report_type & shared history"
+        datetime issued_at
+    }
+    SUBSCRIPTION {
+        int tutor_id PK
+        string plan "single tier"
+        string status "adds grace"
+        date renewal_date
+        string provider "mtn/airtel/zamtel"
+        string payer_number_ref
+        decimal amount
+        string currency "ZMW"
+        string billing_cycle "monthly"
+        date grace_until
+        bool auto_renew
+    }
+    PAYMENT_TRANSACTION {
+        int id PK
+        int tutor_id FK
+        string provider
+        string payer_number_ref
+        decimal amount
+        string currency
+        string status "pending/successful/failed"
+        string purpose
+        string external_ref "aggregator txn id"
+        datetime requested_at
+        datetime completed_at
+    }
+    VERIFICATION_DOCUMENT {
+        int id PK
+        int tutor_id FK
+        string type "adds institution_credential - v2 6.7"
+        string file_ref
+        string status
+        int reviewed_by_staff_id FK
+    }
+    MESSAGE {
+        int id PK
+        int session_id FK
+        int sender_id FK
+        string body
+        datetime created_at
+    }
+    STAFF_USER {
+        int id PK
+        string name
+        string role
+    }
+    MEETUP_LOCATION {
+        int id PK
+        int university_id FK
+        string name "e.g. Main Library, Student Union"
+        bool is_active
+    }
+    ACCEPTED_CREDENTIAL_TYPE {
+        int id PK
+        int university_id FK
+        string doc_type "v2 6.7 - per-institution config"
+    }
+    SESSION_SHARE {
+        int id PK
+        int session_id FK
+        string contact_ref "v2 6.8 - shared with outside contact"
+        datetime created_at
+    }
+    XP_EVENT {
+        int id PK
+        int user_id FK
+        int session_id FK
+        string type "session/review/streak/..."
+        string bucket "eligible | cosmetic"
+        int points
+        datetime created_at "append-only ledger"
+    }
+    ENGAGEMENT_STATS {
+        int user_id PK
+        int lifetime_xp
+        int eligible_xp "feeds capped boost only"
+        int level
+        int weekly_xp "resets weekly for leagues"
+        int current_streak_weeks
+        int longest_streak_weeks
+        string league_tier "per-campus"
+    }
+    BADGE {
+        int id PK
+        string code
+        string name
+        string description
+    }
+    USER_BADGE {
+        int user_id FK
+        int badge_id FK
+        datetime awarded_at
+    }
+    ADMIN_ACTION {
+        int id PK
+        int staff_id FK "who acted"
+        string action "ban/verify/sub/..."
+        int target_user FK
+        int target_session FK
+        json detail "before/after"
+        datetime created_at
+    }

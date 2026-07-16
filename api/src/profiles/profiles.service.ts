@@ -1,0 +1,280 @@
+import {
+  BadRequestException,
+  ConflictException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { toBigId } from '../common/ids';
+import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
+import { TutorRegistrationDto } from './dto/tutor-registration.dto';
+import { UpdateTutorProfileDto } from './dto/update-tutor-profile.dto';
+import { SubmitVerificationDto } from './dto/submit-verification.dto';
+import { doc_type, verification_status } from '../generated/prisma/client';
+
+interface ResolvedHierarchy {
+  universityId: bigint | null;
+  schoolId: bigint | null;
+  programId: bigint | null;
+}
+
+@Injectable()
+export class ProfilesService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  // --- Student ---
+
+  async getStudentProfile(userId: string) {
+    const p = await this.prisma.student_profile.findUnique({
+      where: { user_id: toBigId(userId) },
+      include: { university: true, school: true, program: true },
+    });
+    if (!p) {
+      throw new NotFoundException('Student profile not found');
+    }
+    return {
+      userId: p.user_id.toString(),
+      university: p.university ? { id: p.university.id.toString(), name: p.university.name } : null,
+      school: p.school ? { id: p.school.id.toString(), name: p.school.name } : null,
+      program: p.program ? { id: p.program.id.toString(), name: p.program.name } : null,
+      bio: p.bio,
+    };
+  }
+
+  async updateStudentProfile(userId: string, dto: UpdateStudentProfileDto) {
+    const uid = toBigId(userId);
+    const existing = await this.prisma.student_profile.findUnique({ where: { user_id: uid } });
+    if (!existing) {
+      throw new NotFoundException('Student profile not found');
+    }
+
+    // Merge provided ids over current, then validate/derive the resulting hierarchy.
+    const merged = {
+      universityId: dto.universityId ?? existing.university_id?.toString() ?? null,
+      schoolId: dto.schoolId ?? existing.school_id?.toString() ?? null,
+      programId: dto.programId ?? existing.program_id?.toString() ?? null,
+    };
+    const resolved = await this.resolveHierarchy(merged);
+
+    await this.prisma.student_profile.update({
+      where: { user_id: uid },
+      data: {
+        university_id: resolved.universityId,
+        school_id: resolved.schoolId,
+        program_id: resolved.programId,
+        ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
+      },
+    });
+    return this.getStudentProfile(userId);
+  }
+
+  // --- Tutor ---
+
+  async registerTutor(userId: string, dto: TutorRegistrationDto) {
+    const uid = toBigId(userId);
+    const existing = await this.prisma.tutor_profile.findUnique({ where: { user_id: uid } });
+    if (existing) {
+      throw new ConflictException('Already registered as a tutor');
+    }
+
+    const universityId = toBigId(dto.universityId, 'universityId');
+    await this.assertUniversityExists(universityId);
+    const courseIds = await this.resolveCourseIds(dto.courseIds ?? []);
+
+    await this.prisma.$transaction([
+      this.prisma.app_user.update({ where: { id: uid }, data: { is_tutor: true } }),
+      this.prisma.tutor_profile.create({
+        data: {
+          user_id: uid,
+          university_id: universityId,
+          default_rate: dto.defaultRate ?? null,
+          default_hours: dto.defaultHours ?? null,
+          bio: dto.bio ?? null,
+          // trial clock intentionally NOT started here — it starts at the first confirmed
+          // booking (FR-7.1). subscription/verification states default in the schema.
+        },
+      }),
+      this.prisma.tutor_specialization.createMany({
+        data: courseIds.map((course_id) => ({ tutor_id: uid, course_id })),
+        skipDuplicates: true,
+      }),
+    ]);
+
+    return this.getTutorProfile(userId);
+  }
+
+  async getTutorProfile(userId: string) {
+    const p = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: toBigId(userId) },
+      include: {
+        university: true,
+        tutor_specialization: { include: { course: true }, orderBy: { course_id: 'asc' } },
+      },
+    });
+    if (!p) {
+      throw new NotFoundException('Tutor profile not found');
+    }
+    return {
+      userId: p.user_id.toString(),
+      university: p.university ? { id: p.university.id.toString(), name: p.university.name } : null,
+      verificationState: p.verification_state,
+      defaultRate: p.default_rate == null ? null : Number(p.default_rate),
+      defaultHours: p.default_hours,
+      bio: p.bio,
+      subscriptionState: p.subscription_state,
+      strikeCount: p.strike_count,
+      noShowCount: p.no_show_count,
+      engagementBoost: Number(p.engagement_boost),
+      specializations: p.tutor_specialization.map((ts) => ({
+        id: ts.course.id.toString(),
+        code: ts.course.code,
+        title: ts.course.title,
+      })),
+    };
+  }
+
+  async updateTutorProfile(userId: string, dto: UpdateTutorProfileDto) {
+    const uid = toBigId(userId);
+    await this.assertTutorExists(uid);
+
+    let universityId: bigint | undefined;
+    if (dto.universityId !== undefined) {
+      universityId = toBigId(dto.universityId, 'universityId');
+      await this.assertUniversityExists(universityId);
+    }
+
+    await this.prisma.tutor_profile.update({
+      where: { user_id: uid },
+      data: {
+        ...(universityId !== undefined ? { university_id: universityId } : {}),
+        ...(dto.defaultRate !== undefined ? { default_rate: dto.defaultRate } : {}),
+        ...(dto.defaultHours !== undefined ? { default_hours: dto.defaultHours } : {}),
+        ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
+      },
+    });
+    return this.getTutorProfile(userId);
+  }
+
+  async setSpecializations(userId: string, courseIdStrings: string[]) {
+    const uid = toBigId(userId);
+    await this.assertTutorExists(uid);
+    const courseIds = await this.resolveCourseIds(courseIdStrings);
+
+    // Replace the whole set atomically.
+    await this.prisma.$transaction([
+      this.prisma.tutor_specialization.deleteMany({ where: { tutor_id: uid } }),
+      this.prisma.tutor_specialization.createMany({
+        data: courseIds.map((course_id) => ({ tutor_id: uid, course_id })),
+        skipDuplicates: true,
+      }),
+    ]);
+    return this.getTutorProfile(userId);
+  }
+
+  /**
+   * Submit verification documents (FR-3.4): a stamped result slip + a live-photo-to-ID
+   * selfie. Moves the tutor to 'pending' for staff review in the admin app. Re-submitting
+   * replaces any prior pending documents.
+   */
+  async submitVerification(userId: string, dto: SubmitVerificationDto) {
+    const uid = toBigId(userId);
+    await this.assertTutorExists(uid);
+    await this.prisma.$transaction([
+      this.prisma.verification_document.deleteMany({
+        where: { tutor_id: uid, status: 'pending' },
+      }),
+      this.prisma.verification_document.create({
+        data: { tutor_id: uid, type: doc_type.result_slip, file_ref: dto.resultSlipRef },
+      }),
+      this.prisma.verification_document.create({
+        data: { tutor_id: uid, type: doc_type.live_photo, file_ref: dto.livePhotoRef },
+      }),
+      this.prisma.tutor_profile.update({
+        where: { user_id: uid },
+        data: { verification_state: verification_status.pending },
+      }),
+    ]);
+    return this.getTutorProfile(userId);
+  }
+
+  // --- helpers ---
+
+  /**
+   * Validate a (university, school, program) selection for existence and consistency,
+   * deriving the higher levels from the program/school when they are set. Returns the
+   * resolved BigInt ids (nulls preserved for unset levels).
+   */
+  private async resolveHierarchy(input: {
+    universityId: string | null;
+    schoolId: string | null;
+    programId: string | null;
+  }): Promise<ResolvedHierarchy> {
+    let universityId = input.universityId ? toBigId(input.universityId, 'universityId') : null;
+    let schoolId = input.schoolId ? toBigId(input.schoolId, 'schoolId') : null;
+    const programId = input.programId ? toBigId(input.programId, 'programId') : null;
+
+    if (programId !== null) {
+      const program = await this.prisma.program.findUnique({
+        where: { id: programId },
+        include: { school: true },
+      });
+      if (!program) {
+        throw new BadRequestException('program not found');
+      }
+      if (schoolId !== null && program.school_id !== schoolId) {
+        throw new BadRequestException('program does not belong to the given school');
+      }
+      schoolId = program.school_id;
+      if (universityId !== null && program.school.university_id !== universityId) {
+        throw new BadRequestException('school does not belong to the given university');
+      }
+      universityId = program.school.university_id;
+    } else if (schoolId !== null) {
+      const school = await this.prisma.school.findUnique({ where: { id: schoolId } });
+      if (!school) {
+        throw new BadRequestException('school not found');
+      }
+      if (universityId !== null && school.university_id !== universityId) {
+        throw new BadRequestException('school does not belong to the given university');
+      }
+      universityId = school.university_id;
+    } else if (universityId !== null) {
+      await this.assertUniversityExists(universityId);
+    }
+
+    return { universityId, schoolId, programId };
+  }
+
+  /** Validate every course id exists; return them as BigInts (deduplicated). */
+  private async resolveCourseIds(courseIdStrings: string[]): Promise<bigint[]> {
+    const ids = [...new Set(courseIdStrings)].map((c) => toBigId(c, 'courseId'));
+    if (ids.length === 0) {
+      return [];
+    }
+    const found = await this.prisma.course.findMany({
+      where: { id: { in: ids } },
+      select: { id: true },
+    });
+    if (found.length !== ids.length) {
+      throw new BadRequestException('one or more courseIds do not exist');
+    }
+    return ids;
+  }
+
+  private async assertUniversityExists(id: bigint): Promise<void> {
+    const found = await this.prisma.university.findUnique({ where: { id }, select: { id: true } });
+    if (!found) {
+      throw new BadRequestException('university not found');
+    }
+  }
+
+  private async assertTutorExists(userId: bigint): Promise<void> {
+    const found = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: userId },
+      select: { user_id: true },
+    });
+    if (!found) {
+      throw new NotFoundException('Tutor profile not found — register as a tutor first');
+    }
+  }
+}

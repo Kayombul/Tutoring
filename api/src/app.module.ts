@@ -1,0 +1,43 @@
+import { Module } from '@nestjs/common';
+import { ConfigModule } from '@nestjs/config';
+import { ScheduleModule } from '@nestjs/schedule';
+import { AppController } from './app.controller';
+import { AppService } from './app.service';
+import { PrismaModule } from './prisma/prisma.module';
+import { HealthModule } from './health/health.module';
+import { AuthModule } from './auth/auth.module';
+import { AcademicsModule } from './academics/academics.module';
+import { ProfilesModule } from './profiles/profiles.module';
+import { TutorsModule } from './tutors/tutors.module';
+import { BookingsModule } from './bookings/bookings.module';
+import { ReviewsModule } from './reviews/reviews.module';
+import { ReportsModule } from './reports/reports.module';
+import { MessagesModule } from './messages/messages.module';
+import { SubscriptionsModule } from './subscriptions/subscriptions.module';
+import { AdminModule } from './admin/admin.module';
+
+@Module({
+  imports: [
+    // Single source of truth for env is the repo-root .env (shared with db/ tooling).
+    ConfigModule.forRoot({
+      isGlobal: true,
+      envFilePath: ['../.env'],
+    }),
+    ScheduleModule.forRoot(),
+    PrismaModule,
+    HealthModule,
+    AuthModule,
+    AcademicsModule,
+    ProfilesModule,
+    TutorsModule,
+    BookingsModule,
+    ReviewsModule,
+    ReportsModule,
+    MessagesModule,
+    SubscriptionsModule,
+    AdminModule,
+  ],
+  controllers: [AppController],
+  providers: [AppService],
+})
+export class AppModule {}

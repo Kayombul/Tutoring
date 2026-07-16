@@ -1,0 +1,177 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { toBigId } from '../common/ids';
+import { SearchTutorsDto } from './dto/search-tutors.dto';
+import { Prisma, session_status } from '../generated/prisma/client';
+
+/** One row from the search SQL. Types are pinned by explicit ::casts in the query. */
+interface SearchRow {
+  tutor_id: string;
+  name: string;
+  university_id: string | null;
+  university_name: string | null;
+  default_rate: number | null;
+  default_hours: number | null;
+  bio: string | null;
+  avg_rating: number;
+  review_count: number;
+  occupied: boolean;
+  total_count: number;
+}
+
+@Injectable()
+export class TutorsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Tutor search (FR-2.2). Eligibility to appear: an approved, non-banned tutor whose
+   * subscription is trial/active/grace (a lapsed tutor is hidden from search, FR-7.3).
+   * Ranked by rating then review count. "occupied" is true while a session is in_progress
+   * — i.e. only once both timers are mutually confirmed (FR-3.9). Engagement boost is a
+   * Phase-2 ranking input and deliberately not applied here yet.
+   */
+  async search(dto: SearchTutorsDto) {
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`u.is_tutor = true`,
+      Prisma.sql`u.is_banned = false`,
+      Prisma.sql`tp.verification_state = 'approved'`,
+      Prisma.sql`tp.subscription_state IN ('trial','active','grace')`,
+    ];
+
+    if (dto.courseId) {
+      conditions.push(
+        Prisma.sql`EXISTS (SELECT 1 FROM tutor_specialization ts WHERE ts.tutor_id = u.id AND ts.course_id = ${toBigId(dto.courseId, 'courseId')})`,
+      );
+    }
+    if (dto.universityId) {
+      conditions.push(Prisma.sql`tp.university_id = ${toBigId(dto.universityId, 'universityId')}`);
+    }
+    if (dto.minRate != null) {
+      conditions.push(Prisma.sql`tp.default_rate >= ${dto.minRate}`);
+    }
+    if (dto.maxRate != null) {
+      conditions.push(Prisma.sql`tp.default_rate <= ${dto.maxRate}`);
+    }
+    if (dto.q) {
+      conditions.push(Prisma.sql`u.name ILIKE ${'%' + dto.q + '%'}`);
+    }
+    if (dto.availableOnly) {
+      conditions.push(
+        Prisma.sql`NOT EXISTS (SELECT 1 FROM booking_session bs WHERE bs.tutor_id = u.id AND bs.status = 'in_progress')`,
+      );
+    }
+
+    const where = Prisma.join(conditions, ' AND ');
+    const offset = (dto.page - 1) * dto.pageSize;
+
+    const rows = await this.prisma.$queryRaw<SearchRow[]>(Prisma.sql`
+      SELECT
+        u.id::text                                        AS tutor_id,
+        u.name                                            AS name,
+        tp.university_id::text                            AS university_id,
+        univ.name                                         AS university_name,
+        tp.default_rate::float                            AS default_rate,
+        tp.default_hours::int                             AS default_hours,
+        tp.bio                                            AS bio,
+        COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
+        COALESCE(rv.review_count, 0)::int                 AS review_count,
+        EXISTS (
+          SELECT 1 FROM booking_session bs
+          WHERE bs.tutor_id = u.id AND bs.status = 'in_progress'
+        )                                                 AS occupied,
+        COUNT(*) OVER()::int                              AS total_count
+      FROM tutor_profile tp
+      JOIN app_user u ON u.id = tp.user_id
+      LEFT JOIN university univ ON univ.id = tp.university_id
+      LEFT JOIN (
+        SELECT target_id, AVG(rating)::float AS avg_rating, COUNT(*)::int AS review_count
+        FROM review GROUP BY target_id
+      ) rv ON rv.target_id = u.id
+      WHERE ${where}
+      ORDER BY avg_rating DESC, review_count DESC, u.name ASC
+      LIMIT ${dto.pageSize} OFFSET ${offset}
+    `);
+
+    return {
+      items: rows.map((r) => ({
+        id: r.tutor_id,
+        name: r.name,
+        university: r.university_id
+          ? { id: r.university_id, name: r.university_name }
+          : null,
+        defaultRate: r.default_rate,
+        defaultHours: r.default_hours,
+        bio: r.bio,
+        averageRating: Math.round(r.avg_rating * 100) / 100,
+        reviewCount: r.review_count,
+        occupied: r.occupied,
+      })),
+      page: dto.page,
+      pageSize: dto.pageSize,
+      total: rows.length > 0 ? rows[0].total_count : 0,
+    };
+  }
+
+  /** Public tutor profile (FR-2.3). More permissive than search so past students can
+   *  still view a lapsed tutor to re-book from history — status fields are returned. */
+  async getTutorDetail(id: string) {
+    const uid = toBigId(id);
+    const tp = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: uid },
+      include: {
+        app_user: true,
+        university: true,
+        tutor_specialization: { include: { course: true }, orderBy: { course_id: 'asc' } },
+      },
+    });
+    if (!tp || !tp.app_user.is_tutor || tp.app_user.is_banned) {
+      throw new NotFoundException('Tutor not found');
+    }
+
+    const [agg, reviews, occupiedSession] = await Promise.all([
+      this.prisma.review.aggregate({
+        where: { target_id: uid },
+        _avg: { rating: true },
+        _count: { _all: true },
+      }),
+      this.prisma.review.findMany({
+        where: { target_id: uid },
+        orderBy: { created_at: 'desc' },
+        take: 10,
+        include: { app_user_review_author_idToapp_user: { select: { name: true } } },
+      }),
+      this.prisma.booking_session.findFirst({
+        where: { tutor_id: uid, status: session_status.in_progress },
+        select: { id: true },
+      }),
+    ]);
+
+    return {
+      id: tp.user_id.toString(),
+      name: tp.app_user.name,
+      university: tp.university
+        ? { id: tp.university.id.toString(), name: tp.university.name }
+        : null,
+      defaultRate: tp.default_rate == null ? null : Number(tp.default_rate),
+      defaultHours: tp.default_hours,
+      bio: tp.bio,
+      verificationState: tp.verification_state,
+      subscriptionState: tp.subscription_state,
+      occupied: occupiedSession != null,
+      averageRating:
+        agg._avg.rating == null ? 0 : Math.round(Number(agg._avg.rating) * 100) / 100,
+      reviewCount: agg._count._all,
+      specializations: tp.tutor_specialization.map((ts) => ({
+        id: ts.course.id.toString(),
+        code: ts.course.code,
+        title: ts.course.title,
+      })),
+      reviews: reviews.map((r) => ({
+        rating: r.rating,
+        comment: r.comment,
+        author: r.app_user_review_author_idToapp_user.name,
+        createdAt: r.created_at.toISOString(),
+      })),
+    };
+  }
+}

@@ -1,0 +1,54 @@
+%% PeerTute — Session Lifecycle State Machine (v2, synced to Product Spec v2)
+stateDiagram-v2
+    [*] --> Requested : student sends booking request
+
+    Requested --> Confirmed : tutor accepts
+    Requested --> Declined : tutor declines
+    Requested --> Expired : no response within timeout (default 12h)
+
+    Confirmed --> Cancelled : either party cancels before start
+
+    Confirmed --> AwaitingTimerAgreement : both prompted to start timer
+    AwaitingTimerAgreement --> InProgress : both timers mutually confirmed (v2 6.6)
+
+    InProgress --> AwaitingStopAgreement : both prompted to stop timer
+    AwaitingStopAgreement --> Completed : both timers confirmed to stop
+
+    AwaitingStopAgreement --> StalledAutoResolved : timers disagree, unresolved 24h after stop (v2 6.4)
+    StalledAutoResolved --> Completed : locked to LOWER logged duration + staff flag
+
+    Completed --> AwaitingPaymentAck : both prompted to confirm payment (v2 6.2)
+    AwaitingPaymentAck --> Reviewed : both parties acknowledge payment
+    AwaitingPaymentAck --> StaffFlagged : no payment ack from either side
+
+    Reviewed --> Closed : payout / close-out
+    StaffFlagged --> Closed : after staff review
+
+    Closed --> [*]
+    Declined --> [*]
+    Expired --> [*]
+    Cancelled --> [*]
+
+    note right of InProgress
+        Tutor shows as "occupied" in other
+        students' search ONLY once both timers
+        are mutually confirmed - closes the
+        fake-session loophole (v2 6.6).
+    end note
+
+    note right of StalledAutoResolved
+        v1's open "stall forever" case is now
+        resolved: 24h timeout auto-resolves to
+        the lower of the two logged durations
+        (protects the paying student), marks the
+        session stalled, and flags it for staff.
+        Either party may still file a report to
+        contest afterward (v2 6.4).
+    end note
+
+    note right of AwaitingPaymentAck
+        New in v2: both parties tap "payment
+        settled" (off-platform) before a session
+        can be reviewed. Missing acks auto-flag
+        for staff instead of silently closing (v2 6.2).
+    end note

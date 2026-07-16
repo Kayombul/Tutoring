@@ -1,0 +1,68 @@
+import { Transform, Type } from 'class-transformer';
+import {
+  IsBoolean,
+  IsEmail,
+  IsEnum,
+  IsIn,
+  IsInt,
+  IsNumber,
+  IsOptional,
+  IsString,
+  Max,
+  MaxLength,
+  Min,
+  MinLength,
+} from 'class-validator';
+import { report_status, staff_role, subscription_status } from '../../generated/prisma/client';
+
+class Pagination {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) page: number = 1;
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(100) pageSize: number = 20;
+}
+
+export class ListUsersQuery extends Pagination {
+  @IsOptional() @IsString() @MaxLength(100) q?: string;
+  @IsOptional() @IsIn(['student', 'tutor']) role?: 'student' | 'tutor';
+  @IsOptional() @Transform(({ value }) => value === true || value === 'true') @IsBoolean() banned?: boolean;
+}
+
+export class ListReportsQuery extends Pagination {
+  @IsOptional() @IsEnum(report_status) status?: report_status;
+}
+
+export class ListSubscriptionsQuery extends Pagination {
+  @IsOptional() @IsEnum(subscription_status) status?: subscription_status;
+}
+
+export class PaginationQuery extends Pagination {}
+
+export class BanDto {
+  @IsOptional() @IsString() @MaxLength(500) reason?: string;
+}
+
+export class NoteDto {
+  @IsOptional() @IsString() @MaxLength(1000) note?: string;
+}
+
+export class IssueStrikeDto {
+  @IsNumber({ maxDecimalPlaces: 2 }) @Min(0) @Max(5) weight!: number;
+}
+
+export class RejectVerificationDto {
+  @IsOptional() @IsString() @MaxLength(1000) reason?: string;
+}
+
+export class ExtendTrialDto {
+  @IsInt() @Min(1) @Max(365) days!: number;
+}
+
+export class CompDto {
+  @IsInt() @Min(1) @Max(24) months!: number;
+}
+
+export class CreateStaffDto {
+  @IsString() @MinLength(1) @MaxLength(120) name!: string;
+  @IsEmail() email!: string;
+  @IsString() @MinLength(8) @MaxLength(128) password!: string;
+  @IsEnum(staff_role) role!: staff_role;
+}

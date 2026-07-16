@@ -1,0 +1,129 @@
+import { Injectable, Logger } from '@nestjs/common';
+import { ConfigService } from '@nestjs/config';
+import { Cron, CronExpression } from '@nestjs/schedule';
+import { PrismaService } from '../prisma/prisma.service';
+import { SubscriptionsService } from './subscriptions.service';
+import { payment_purpose, subscription_status } from '../generated/prisma/client';
+
+/**
+ * Drives the subscription clock (FR-10.2/10.3). Mobile money can't silently auto-charge,
+ * so a "renewal" is: at the due date the subscription enters grace (still listed) and a
+ * fresh collection is requested; the webhook later flips it to active, or the grace window
+ * lapses and it expires (leaving search). Both subscription.status and the search cache
+ * tutor_profile.subscription_state are kept in lockstep.
+ */
+@Injectable()
+export class SubscriptionMaintenanceService {
+  private readonly logger = new Logger(SubscriptionMaintenanceService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+    private readonly subscriptions: SubscriptionsService,
+  ) {}
+
+  @Cron(CronExpression.EVERY_DAY_AT_1AM)
+  async runScheduled(): Promise<void> {
+    await this.runAll();
+  }
+
+  async runAll() {
+    const renewalsProcessed = await this.processRenewals();
+    const graceLapsed = await this.processGraceLapses();
+    return { renewalsProcessed, graceLapsed };
+  }
+
+  /** Move due trial/active subscriptions into grace and request a collection. */
+  async processRenewals(): Promise<number> {
+    const today = this.startOfTodayUtc();
+    const subs = await this.prisma.subscription.findMany({
+      where: { status: { in: [subscription_status.trial, subscription_status.active] } },
+      include: { tutor_profile: { select: { trial_end_date: true } } },
+    });
+
+    let processed = 0;
+    for (const sub of subs) {
+      const due =
+        sub.status === subscription_status.trial
+          ? sub.tutor_profile.trial_end_date
+          : sub.renewal_date;
+      if (!due || due > today) {
+        continue; // trial not started yet, or not due
+      }
+
+      if (!sub.auto_renew) {
+        // Opted out of renewal — the period has ended, so it expires (FR-10.5).
+        await this.setStatus(sub.tutor_id, subscription_status.expired, { grace_until: null });
+        processed++;
+        continue;
+      }
+
+      const graceUntil = this.addDays(due, this.graceDays());
+      await this.setStatus(sub.tutor_id, subscription_status.grace, { grace_until: graceUntil });
+
+      if (this.subscriptions.hasPaymentMethod(sub) && this.subscriptions.isPriceConfigured()) {
+        const purpose =
+          sub.status === subscription_status.trial
+            ? payment_purpose.subscription_trial_start
+            : payment_purpose.subscription_renewal;
+        try {
+          await this.subscriptions.createCollection(sub.tutor_id, purpose);
+        } catch (err) {
+          this.logger.warn(
+            `Collection request failed for tutor ${sub.tutor_id}: ${(err as Error).message}`,
+          );
+        }
+      }
+      processed++;
+    }
+    return processed;
+  }
+
+  /** Expire subscriptions whose grace window has lapsed (they leave search). */
+  async processGraceLapses(): Promise<number> {
+    const today = this.startOfTodayUtc();
+    const lapsed = await this.prisma.subscription.findMany({
+      where: { status: subscription_status.grace, grace_until: { lt: today } },
+      select: { tutor_id: true },
+    });
+    for (const s of lapsed) {
+      await this.setStatus(s.tutor_id, subscription_status.expired, { grace_until: null });
+    }
+    return lapsed.length;
+  }
+
+  // --- helpers ---
+
+  /** Update subscription.status and mirror it to the search cache atomically. */
+  private async setStatus(
+    tutorId: bigint,
+    status: subscription_status,
+    extra?: { grace_until?: Date | null; renewal_date?: Date | null },
+  ): Promise<void> {
+    await this.prisma.$transaction(async (txClient) => {
+      const tx = txClient as unknown as PrismaService;
+      await tx.subscription.update({ where: { tutor_id: tutorId }, data: { status, ...extra } });
+      await tx.tutor_profile.update({
+        where: { user_id: tutorId },
+        data: { subscription_state: status },
+      });
+    });
+  }
+
+  private graceDays(): number {
+    const n = Number(this.config.get<string>('SUBSCRIPTION_GRACE_DAYS'));
+    return Number.isFinite(n) && n > 0 ? n : 5;
+  }
+
+  private startOfTodayUtc(): Date {
+    const d = new Date();
+    d.setUTCHours(0, 0, 0, 0);
+    return d;
+  }
+
+  private addDays(from: Date, days: number): Date {
+    const d = new Date(from);
+    d.setUTCDate(d.getUTCDate() + days);
+    return d;
+  }
+}

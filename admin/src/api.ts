@@ -1,0 +1,267 @@
+// ── API client: token storage + transparent refresh on 401 ──────────────────
+
+const ACCESS = 'pt_staff_access'
+const REFRESH = 'pt_staff_refresh'
+
+export const tokens = {
+  get access() {
+    return localStorage.getItem(ACCESS)
+  },
+  get refresh() {
+    return localStorage.getItem(REFRESH)
+  },
+  set(access: string, refresh: string) {
+    localStorage.setItem(ACCESS, access)
+    localStorage.setItem(REFRESH, refresh)
+  },
+  clear() {
+    localStorage.removeItem(ACCESS)
+    localStorage.removeItem(REFRESH)
+  },
+}
+
+export class ApiError extends Error {
+  status: number
+  constructor(status: number, message: string) {
+    super(message)
+    this.status = status
+  }
+}
+
+let onUnauthorized: (() => void) | null = null
+export function setUnauthorizedHandler(fn: () => void) {
+  onUnauthorized = fn
+}
+
+let refreshing: Promise<boolean> | null = null
+async function doRefresh(): Promise<boolean> {
+  const rt = tokens.refresh
+  if (!rt) return false
+  try {
+    const res = await fetch('/api/admin/auth/refresh', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ refreshToken: rt }),
+    })
+    if (!res.ok) return false
+    const j = await res.json()
+    tokens.set(j.accessToken, j.refreshToken)
+    return true
+  } catch {
+    return false
+  }
+}
+function tryRefresh(): Promise<boolean> {
+  if (!refreshing) refreshing = doRefresh().finally(() => (refreshing = null))
+  return refreshing
+}
+
+async function raw<T>(
+  method: string,
+  path: string,
+  body?: unknown,
+  withAuth = true,
+  retry = true,
+): Promise<T> {
+  const headers: Record<string, string> = {}
+  if (body !== undefined) headers['Content-Type'] = 'application/json'
+  if (withAuth && tokens.access) headers['Authorization'] = `Bearer ${tokens.access}`
+
+  const res = await fetch(`/api${path}`, {
+    method,
+    headers,
+    body: body !== undefined ? JSON.stringify(body) : undefined,
+  })
+
+  if (res.status === 401 && withAuth && retry && tokens.refresh) {
+    if (await tryRefresh()) return raw<T>(method, path, body, withAuth, false)
+    tokens.clear()
+    onUnauthorized?.()
+    throw new ApiError(401, 'Your session has expired. Sign in again.')
+  }
+
+  if (!res.ok) {
+    let msg = res.statusText
+    try {
+      const j = await res.json()
+      msg = Array.isArray(j.message) ? j.message.join(', ') : j.message || msg
+    } catch {
+      /* non-JSON error body */
+    }
+    if (res.status === 401 && withAuth) {
+      tokens.clear()
+      onUnauthorized?.()
+    }
+    throw new ApiError(res.status, msg)
+  }
+
+  if (res.status === 204) return undefined as T
+  return res.json() as Promise<T>
+}
+
+function qs(params: Record<string, string | number | boolean | undefined>): string {
+  const p = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) if (v !== undefined && v !== '') p.set(k, String(v))
+  const s = p.toString()
+  return s ? `?${s}` : ''
+}
+
+// ── Types ────────────────────────────────────────────────────────────────
+
+export type StaffRole = 'moderator' | 'admin'
+export interface Staff {
+  id: string
+  name: string
+  email: string | null
+  role: StaffRole
+  isActive: boolean
+  createdAt: string
+}
+export interface AuthResult {
+  staff: Staff
+  accessToken: string
+  refreshToken: string
+}
+export interface Paged<T> {
+  items: T[]
+  page: number
+  pageSize: number
+  total: number
+}
+export interface Dashboard {
+  users: number
+  students: number
+  tutors: number
+  banned: number
+  sessionsThisWeek: number
+  openReports: number
+  flaggedSessions: number
+  paidSubscriptions: number
+  trialSubscriptions: number
+  pendingVerifications: number
+}
+export interface UserRow {
+  id: string
+  name: string
+  email: string | null
+  phone: string
+  isStudent: boolean
+  isTutor: boolean
+  isBanned: boolean
+  createdAt: string
+}
+export interface UserDetail extends UserRow {
+  strikeCount: number
+  strikeWeight: number
+  tutor: {
+    verificationState: string
+    subscriptionState: string
+    noShowCount: number
+    defaultRate: number | null
+  } | null
+}
+export interface Party {
+  id: string
+  name: string
+}
+export interface ReportRow {
+  id: string
+  reporter: Party
+  target: Party
+  reportType: string
+  reason: string
+  status: string
+  sessionId: string | null
+  createdAt: string
+}
+export interface FlaggedSession {
+  id: string
+  status: string
+  staffFlagReason: string | null
+  student: Party
+  tutor: Party
+  course: string
+  disputeResolutionValue: number | null
+  updatedAt: string
+}
+export interface VerificationDoc {
+  id: string
+  type: string
+  fileRef: string
+  status: string
+  createdAt: string
+}
+export interface VerificationItem {
+  tutorId: string
+  name: string
+  email: string | null
+  verificationState: string
+  documents: VerificationDoc[]
+}
+export interface SubscriptionRow {
+  tutorId: string
+  name: string
+  email: string | null
+  status: string
+  plan: string
+  provider: string | null
+  amount: number | null
+  currency: string
+  autoRenew: boolean
+  renewalDate: string | null
+  graceUntil: string | null
+}
+export interface AuditRow {
+  id: string
+  staff: string
+  action: string
+  targetUser: string | null
+  targetSession: string | null
+  detail: unknown
+  createdAt: string
+}
+
+// ── Endpoint helpers ───────────────────────────────────────────────────────
+
+export const api = {
+  login: (email: string, password: string) =>
+    raw<AuthResult>('POST', '/admin/auth/login', { email, password }, false),
+  logout: (refreshToken: string) =>
+    raw<void>('POST', '/admin/auth/logout', { refreshToken }, false),
+  me: () => raw<Staff>('GET', '/admin/auth/me'),
+
+  dashboard: () => raw<Dashboard>('GET', '/admin/dashboard'),
+  audit: (page: number) => raw<Paged<AuditRow>>('GET', `/admin/audit${qs({ page })}`),
+
+  users: (p: { q?: string; role?: string; banned?: boolean; page: number }) =>
+    raw<Paged<UserRow>>('GET', `/admin/users${qs(p)}`),
+  user: (id: string) => raw<UserDetail>('GET', `/admin/users/${id}`),
+  ban: (id: string, reason: string) => raw<unknown>('POST', `/admin/users/${id}/ban`, { reason }),
+  unban: (id: string) => raw<unknown>('POST', `/admin/users/${id}/unban`, {}),
+
+  reports: (p: { status?: string; page: number }) =>
+    raw<Paged<ReportRow>>('GET', `/admin/reports${qs(p)}`),
+  resolveReport: (id: string, note: string) =>
+    raw<unknown>('POST', `/admin/reports/${id}/resolve`, { note }),
+  strike: (id: string, weight: number) =>
+    raw<unknown>('POST', `/admin/reports/${id}/strike`, { weight }),
+  flagged: (page: number) =>
+    raw<Paged<FlaggedSession>>('GET', `/admin/sessions/flagged${qs({ page })}`),
+  forceResolve: (id: string, note: string) =>
+    raw<unknown>('POST', `/admin/sessions/${id}/force-resolve`, { note }),
+
+  verifications: (page: number) =>
+    raw<Paged<VerificationItem>>('GET', `/admin/verifications${qs({ page })}`),
+  approve: (tutorId: string) => raw<unknown>('POST', `/admin/verifications/${tutorId}/approve`, {}),
+  reject: (tutorId: string, reason: string) =>
+    raw<unknown>('POST', `/admin/verifications/${tutorId}/reject`, { reason }),
+
+  subscriptions: (p: { status?: string; page: number }) =>
+    raw<Paged<SubscriptionRow>>('GET', `/admin/subscriptions${qs(p)}`),
+  comp: (tutorId: string, months: number) =>
+    raw<unknown>('POST', `/admin/subscriptions/${tutorId}/comp`, { months }),
+  cancelSub: (tutorId: string) =>
+    raw<unknown>('POST', `/admin/subscriptions/${tutorId}/cancel`, {}),
+  extendTrial: (tutorId: string, days: number) =>
+    raw<unknown>('POST', `/admin/subscriptions/${tutorId}/extend-trial`, { days }),
+}

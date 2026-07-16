@@ -1,0 +1,687 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>PeerTute — MVP Wireframes (v2)</title>
+<style>
+  :root {
+    --ink:#2b2b2b; --line:#c4c4c4; --line2:#dcdcdc; --fill:#ededed; --fill2:#f5f5f5;
+    --muted:#8a8a8a; --accent:#5b5b5b;
+  }
+  * { box-sizing: border-box; }
+  body {
+    font-family: -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+    color: var(--ink); margin: 0; padding: 28px; background: #fafafa;
+  }
+  header { max-width: 1200px; margin: 0 auto 6px; }
+  h1 { font-size: 24px; margin: 0 0 4px; }
+  .sub { color: var(--muted); margin: 0 0 18px; font-size: 14px; }
+  .legend {
+    max-width: 1200px; margin: 0 auto 22px; font-size: 12.5px; color:#555;
+    background:#fff; border:1px solid var(--line2); border-radius:8px; padding:10px 14px;
+  }
+  .flow { max-width: 1200px; margin: 0 auto 10px; }
+  .flow h2 { font-size: 17px; margin: 26px 0 2px; color:#111; }
+  .flow p.flowdesc { color: var(--muted); font-size:13px; margin:0 0 14px; }
+  .row { display:flex; flex-wrap:wrap; gap:22px; }
+
+  /* phone frame */
+  .phone {
+    width: 250px; border:2px solid var(--ink); border-radius:20px; background:#fff;
+    padding:8px; display:flex; flex-direction:column;
+  }
+  .screen { border:1px solid var(--line2); border-radius:12px; overflow:hidden; min-height:440px; display:flex; flex-direction:column; }
+  .status { height:16px; background:var(--fill); border-bottom:1px solid var(--line2); }
+  .appbar {
+    display:flex; align-items:center; gap:8px; padding:9px 11px; border-bottom:1px solid var(--line2);
+    font-size:12.5px; font-weight:600;
+  }
+  .appbar .back { color:var(--muted); font-weight:400; }
+  .body { padding:11px; flex:1; display:flex; flex-direction:column; gap:9px; font-size:11.5px; }
+  .cap { text-align:center; font-size:12px; color:#444; margin-top:8px; font-weight:600; }
+  .capref { text-align:center; font-size:11px; color:var(--muted); margin-top:1px; }
+
+  /* primitives */
+  .field { border:1px solid var(--line); border-radius:7px; padding:7px 8px; color:var(--muted); background:var(--fill2); }
+  .btn { border:1px solid var(--ink); border-radius:7px; padding:8px; text-align:center; font-weight:600; background:var(--fill); }
+  .btn.ghost { background:#fff; font-weight:400; color:#444; }
+  .lbl { color:var(--muted); font-size:10.5px; text-transform:uppercase; letter-spacing:.4px; }
+  .card { border:1px solid var(--line2); border-radius:9px; padding:8px; display:flex; gap:8px; align-items:center; }
+  .avatar { width:30px; height:30px; border-radius:50%; background:var(--fill); border:1px solid var(--line); flex:none; }
+  .lines { flex:1; display:flex; flex-direction:column; gap:4px; }
+  .ln { height:7px; background:var(--fill); border-radius:3px; }
+  .ln.s { width:55%; } .ln.m { width:75%; } .ln.l { width:92%; }
+  .pill { display:inline-block; border:1px solid var(--line); border-radius:20px; padding:3px 8px; font-size:10px; color:#555; background:#fff; }
+  .row2 { display:flex; gap:6px; }
+  .grow { flex:1; }
+  .tabbar { display:flex; border-top:1px solid var(--line2); }
+  .tabbar div { flex:1; text-align:center; padding:7px 0; font-size:10px; color:var(--muted); border-right:1px solid var(--line2); }
+  .tabbar div:last-child { border-right:none; }
+  .timer { border:1px dashed var(--accent); border-radius:9px; padding:10px; text-align:center; }
+  .big { font-size:20px; font-weight:700; letter-spacing:1px; }
+  .note { background:#f0f0f0; border-left:3px solid var(--accent); padding:6px 8px; font-size:10.5px; color:#444; border-radius:4px; }
+  .chat-in, .chat-out { max-width:80%; padding:6px 8px; border-radius:10px; font-size:10.5px; }
+  .chat-in { background:var(--fill); align-self:flex-start; }
+  .chat-out { background:#e2e2e2; align-self:flex-end; }
+  .star { letter-spacing:2px; font-size:16px; color:#666; }
+  @media print { body { background:#fff; } .phone { break-inside:avoid; } }
+</style>
+</head>
+<body>
+<header>
+  <h1>PeerTute — MVP Wireframes</h1>
+  <p class="sub">Low-fidelity · synced to Product Spec v2 · July 2026</p>
+</header>
+
+<div class="legend">
+  <strong>How to read these:</strong> grey boxes = images/avatars, grey lines = text content, outlined boxes = buttons/fields.
+  These are deliberately unstyled to keep the focus on layout and flow, not visual design. Captions cite the requirement/spec reference.
+  To export: browser Print (Ctrl/Cmd + P) → Save as PDF.
+</div>
+
+<!-- STUDENT FLOW -->
+<div class="flow">
+  <h2>Student flow</h2>
+  <p class="flowdesc">Signup → set academic context → find a tutor → book → session → pay-ack → review.</p>
+  <div class="row">
+
+    <!-- 1 Signup -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">PeerTute</div>
+        <div class="body">
+          <div style="height:40px"></div>
+          <div class="lbl">Create account</div>
+          <div class="field">Full name</div>
+          <div class="field">Email</div>
+          <div class="field">Phone number</div>
+          <div class="field">Password</div>
+          <div class="btn">Sign up</div>
+          <div class="btn ghost">Log in instead</div>
+          <div class="note">One account, both roles (Student / Tutor) via flags — FR-1.3</div>
+        </div>
+      </div></div>
+      <div class="cap">1 · Sign up / Log in</div>
+      <div class="capref">FR-1.1 / FR-1.2</div>
+    </div>
+
+    <!-- 2 Onboarding -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Set up profile</div>
+        <div class="body">
+          <div class="lbl">University</div>
+          <div class="field">Copperbelt University ▾</div>
+          <div class="lbl">School</div>
+          <div class="field">School of ... ▾</div>
+          <div class="lbl">Program</div>
+          <div class="field">BSc Computer Science ▾</div>
+          <div class="grow"></div>
+          <div class="btn">Continue</div>
+        </div>
+      </div></div>
+      <div class="cap">2 · University / School / Program</div>
+      <div class="capref">FR-1.4</div>
+    </div>
+
+    <!-- 3 Course select -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Pick a course</div>
+        <div class="body">
+          <div class="field">Search courses…</div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">CS201</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">CS210</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">MA101</span></div>
+          <div class="note">Course drives who you can search — FR-2.1</div>
+        </div>
+      </div></div>
+      <div class="cap">3 · Select course</div>
+      <div class="capref">FR-2.1</div>
+    </div>
+
+    <!-- 4 Search + filter -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Tutors · CS201</div>
+        <div class="body">
+          <div class="row2"><div class="field grow">Filter ▾</div><div class="field">Rate ▾</div></div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">★4.8</span></div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">★4.6</span></div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">busy</span></div>
+          <div class="note">"Occupied" tutors flagged — set only when both timers confirmed (v2 6.6)</div>
+        </div>
+      </div></div>
+      <div class="cap">4 · Search &amp; filter tutors</div>
+      <div class="capref">FR-2.2</div>
+    </div>
+
+    <!-- 5 Tutor profile -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Tutor profile</div>
+        <div class="body">
+          <div style="display:flex;gap:9px;align-items:center"><div class="avatar" style="width:44px;height:44px"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div><span class="pill">✓ Verified</span></div></div>
+          <div class="lbl">Teaches</div>
+          <div class="row2"><span class="pill">CS201</span><span class="pill">CS210</span></div>
+          <div class="lbl">Rate</div><div class="ln s"></div>
+          <div class="lbl">Reviews</div>
+          <div class="ln l"></div><div class="ln m"></div>
+          <div class="row2"><div class="btn ghost grow">Message</div><div class="btn grow">Request</div></div>
+        </div>
+      </div></div>
+      <div class="cap">5 · Tutor profile</div>
+      <div class="capref">FR-2.3 · verify 6.1</div>
+    </div>
+
+    <!-- 6 Booking request -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Booking request</div>
+        <div class="body">
+          <div class="lbl">Course</div><div class="field">CS201 ▾</div>
+          <div class="lbl">Proposed rate / period</div><div class="field">K__ / __ hrs</div>
+          <div class="lbl">Meetup location (curated)</div>
+          <div class="field">Main Library ▾</div>
+          <div class="note">Location picked from curated public on-campus spots — v2 6.8</div>
+          <div class="grow"></div>
+          <div class="btn">Send request</div>
+          <div class="capref" style="margin:0">Auto-declines after 12h if ignored — FR-4.2</div>
+        </div>
+      </div></div>
+      <div class="cap">6 · Send booking request</div>
+      <div class="capref">FR-2.4 / FR-2.6</div>
+    </div>
+
+    <!-- 7 Chat -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Chat · Tutor</div>
+        <div class="body">
+          <div class="chat-in">Hi, are you free Tue 3pm?</div>
+          <div class="chat-out">Yes — K80/hr works?</div>
+          <div class="chat-in">Great, see you at the library.</div>
+          <div class="grow"></div>
+          <div class="row2"><div class="field grow">Message…</div><div class="btn">▷</div></div>
+        </div>
+      </div></div>
+      <div class="cap">7 · In-app messaging</div>
+      <div class="capref">FR-5.1</div>
+    </div>
+
+    <!-- 8 Session timer -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Session · CS201</div>
+        <div class="body">
+          <div class="timer"><div class="lbl">Your timer</div><div class="big">00:42:15</div></div>
+          <div class="row2"><div class="btn ghost grow">Pause</div><div class="btn grow">Stop</div></div>
+          <div class="note">Both sides run their own timer. "In progress" (and occupied flag) only after <b>both</b> confirm start — v2 6.6</div>
+          <div class="card"><div class="lines"><div class="lbl">Tutor timer</div><div class="ln s"></div></div><span class="pill">running</span></div>
+        </div>
+      </div></div>
+      <div class="cap">8 · Dual-timer session</div>
+      <div class="capref">FR-4.3 / FR-4.4</div>
+    </div>
+
+    <!-- 9 Payment ack -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Confirm payment</div>
+        <div class="body">
+          <div style="height:20px"></div>
+          <div class="lbl">Session complete · 1h 05m</div>
+          <div class="note">Payment happens off-platform. Confirm it was settled so both sides have a record — v2 6.2</div>
+          <div class="btn">Payment settled ✓</div>
+          <div class="capref" style="margin:6px 0 0">Both parties must ack before Review. Missing ack → staff flag.</div>
+          <div class="grow"></div>
+          <div class="card"><div class="lines"><div class="lbl">Tutor</div><div class="ln s"></div></div><span class="pill">waiting</span></div>
+        </div>
+      </div></div>
+      <div class="cap">9 · Payment acknowledgment</div>
+      <div class="capref">FR-4.6 · v2 6.2</div>
+    </div>
+
+    <!-- 10 Review -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Leave a review</div>
+        <div class="body">
+          <div style="height:14px"></div>
+          <div class="lbl">Rate your tutor</div>
+          <div class="star">★ ★ ★ ★ ☆</div>
+          <div class="field" style="min-height:70px">Comment…</div>
+          <div class="btn">Submit review</div>
+          <div class="note">Two-directional: the tutor also rates you (v2 6.5)</div>
+        </div>
+      </div></div>
+      <div class="cap">10 · Two-directional review</div>
+      <div class="capref">FR-2.9 / FR-6.1</div>
+    </div>
+
+    <!-- 11 Report -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Report / flag</div>
+        <div class="body">
+          <div class="lbl">Type</div>
+          <div class="btn ghost">No-show flag (lightweight)</div>
+          <div class="btn ghost">Misconduct report</div>
+          <div class="lbl">Details</div>
+          <div class="field" style="min-height:60px">Describe…</div>
+          <div class="btn">Submit</div>
+          <div class="note">No-show is separate & lighter than misconduct — v2 6.6</div>
+        </div>
+      </div></div>
+      <div class="cap">11 · Report / no-show flag</div>
+      <div class="capref">FR-2.10 / FR-6.2</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- TUTOR FLOW -->
+<div class="flow">
+  <h2>Tutor flow</h2>
+  <p class="flowdesc">Register → verify (result slip + live photo) → set courses/rate → handle requests → rate students.</p>
+  <div class="row">
+
+    <!-- 12 Become tutor -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Become a tutor</div>
+        <div class="body">
+          <div class="note">Free 30-day trial starts at your <b>first confirmed booking</b>, not now — v2 6.3</div>
+          <div class="lbl">Specializations</div><div class="field">Add courses ▾</div>
+          <div class="lbl">Default rate</div><div class="field">K__ / hr</div>
+          <div class="lbl">Default hours</div><div class="field">__ hrs</div>
+          <div class="grow"></div>
+          <div class="btn">Continue to verification</div>
+        </div>
+      </div></div>
+      <div class="cap">12 · Register as tutor</div>
+      <div class="capref">FR-3.1–3.3 / 7.1</div>
+    </div>
+
+    <!-- 13 Verification -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar"><span class="back">‹</span> Verification</div>
+        <div class="body">
+          <div class="lbl">Result slip (prev. year)</div>
+          <div class="btn ghost">⬆ Upload document</div>
+          <div class="lbl">Live-photo ID check</div>
+          <div class="btn ghost">◎ Take selfie</div>
+          <div class="note">Both required at launch — closes the forgeable-slip gap (v2 6.1). Staff review before profile goes live.</div>
+          <div class="grow"></div>
+          <div class="btn">Submit for review</div>
+          <div class="capref" style="margin:0">Status: Pending ▾</div>
+        </div>
+      </div></div>
+      <div class="cap">13 · Verify (slip + live photo)</div>
+      <div class="capref">FR-3.4 · v2 6.1</div>
+    </div>
+
+    <!-- 14 Incoming request -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Incoming request</div>
+        <div class="body">
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div></div></div>
+          <div class="lbl">Course</div><div class="ln s"></div>
+          <div class="lbl">Proposed</div><div class="ln m"></div>
+          <div class="lbl">Location</div><div class="ln m"></div>
+          <div class="grow"></div>
+          <div class="row2"><div class="btn ghost grow">Decline</div><div class="btn grow">Accept</div></div>
+          <div class="capref" style="margin:0">Expires in 12h — FR-4.1/4.2</div>
+        </div>
+      </div></div>
+      <div class="cap">14 · Accept / decline request</div>
+      <div class="capref">FR-3.5</div>
+    </div>
+
+    <!-- 15 Rate student -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Rate student</div>
+        <div class="body">
+          <div style="height:14px"></div>
+          <div class="lbl">How was the session?</div>
+          <div class="star">★ ★ ★ ★ ★</div>
+          <div class="field" style="min-height:60px">Comment…</div>
+          <div class="btn ghost">Flag no-show</div>
+          <div class="btn">Submit</div>
+          <div class="note">Tutors rate students too — no longer blind to bad actors (v2 6.5)</div>
+        </div>
+      </div></div>
+      <div class="cap">15 · Review / flag student</div>
+      <div class="capref">FR-3.8 / 6.1</div>
+    </div>
+
+    <!-- 16 Tutor dashboard -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">My tutoring</div>
+        <div class="body">
+          <div class="card"><div class="lines"><div class="lbl">Trial</div><div class="ln s"></div></div><span class="pill">28d left</span></div>
+          <div class="lbl">Upcoming sessions</div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">Tue</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">Thu</span></div>
+          <div class="lbl">Rating</div><div class="star">★ 4.8</div>
+        </div>
+        <div class="tabbar"><div>Home</div><div>Requests</div><div>Chat</div><div>Profile</div></div>
+      </div></div>
+      <div class="cap">16 · Tutor dashboard</div>
+      <div class="capref">nav / overview</div>
+    </div>
+
+    <!-- 17 Subscription & payment -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Subscription</div>
+        <div class="body">
+          <div class="card"><div class="lines"><div class="lbl">Status</div><div class="ln s"></div></div><span class="pill">Trial · 28d</span></div>
+          <div class="lbl">Plan</div>
+          <div class="card"><div class="lines"><div class="ln m"></div></div><span class="pill">K__/mo</span></div>
+          <div class="lbl">Mobile money provider</div>
+          <div class="row2"><span class="pill">MTN</span><span class="pill">Airtel</span><span class="pill">Zamtel</span></div>
+          <div class="lbl">Payer number</div>
+          <div class="field">09__ ______ (from signup ▾)</div>
+          <div class="btn">Subscribe / Pay now</div>
+          <div class="card"><div class="lines"><div class="lbl">Auto-renew</div></div><span class="pill">On</span></div>
+          <div class="note">You approve a mobile-money prompt each cycle — FR-10</div>
+        </div>
+      </div></div>
+      <div class="cap">17 · Subscription &amp; payment</div>
+      <div class="capref">FR-7.6 / FR-10</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- PROFILES & HISTORY -->
+<div class="flow">
+  <h2>Profiles &amp; history</h2>
+  <p class="flowdesc">History is a view over past sessions — no new data needed. The student profile mirrors the tutor's: progress, streaks and badges apply to both sides.</p>
+  <div class="row">
+
+    <!-- 17 Student profile / progress -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">My profile</div>
+        <div class="body">
+          <div style="display:flex;gap:9px;align-items:center"><div class="avatar" style="width:44px;height:44px"></div><div class="lines"><div class="ln m"></div><span class="pill">Level 4</span></div></div>
+          <div class="row2">
+            <div class="card grow"><div class="lines"><div class="lbl">Tutors worked with</div><div class="big" style="font-size:16px">6</div></div></div>
+            <div class="card grow"><div class="lines"><div class="lbl">Sessions</div><div class="big" style="font-size:16px">14</div></div></div>
+          </div>
+          <div class="card"><div class="lines"><div class="lbl">Weekly streak</div><div class="ln s"></div></div><span class="pill">3 wks</span></div>
+          <div class="lbl">Top tutor (most sessions)</div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">×5</span></div>
+          <div class="lbl">Badges</div>
+          <div class="row2"><span class="pill">First session</span><span class="pill">Reliable</span></div>
+        </div>
+        <div class="tabbar"><div>Home</div><div>History</div><div>Chat</div><div>Profile</div></div>
+      </div></div>
+      <div class="cap">18 · Student profile &amp; progress</div>
+      <div class="capref">FR-2.12 / FR-8.4</div>
+    </div>
+
+    <!-- 18 Student history -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">History</div>
+        <div class="body">
+          <div class="row2"><span class="pill">All</span><span class="pill">Completed</span><span class="pill">Cancelled</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">★ done</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">done</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">cancelled</span></div>
+          <div class="card"><div class="lines"><div class="ln s"></div><div class="ln s"></div></div><span class="pill">stalled</span></div>
+          <div class="note">Reads past booking_session rows — tap to re-book or review</div>
+        </div>
+        <div class="tabbar"><div>Home</div><div>History</div><div>Chat</div><div>Profile</div></div>
+      </div></div>
+      <div class="cap">19 · Session history (student)</div>
+      <div class="capref">FR-2.13</div>
+    </div>
+
+    <!-- 19 Tutor history -->
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">History</div>
+        <div class="body">
+          <div class="row2">
+            <div class="card grow"><div class="lines"><div class="lbl">Taught</div><div class="big" style="font-size:16px">31</div></div></div>
+            <div class="card grow"><div class="lines"><div class="lbl">Students</div><div class="big" style="font-size:16px">12</div></div></div>
+          </div>
+          <div class="card"><div class="lines"><div class="lbl">Avg rating</div><div class="star">★ 4.8</div></div></div>
+          <div class="lbl">Recent sessions</div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">done</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">done</span></div>
+          <div class="note">Same view, tutor angle: students, ratings, outcomes</div>
+        </div>
+        <div class="tabbar"><div>Home</div><div>History</div><div>Requests</div><div>Profile</div></div>
+      </div></div>
+      <div class="cap">20 · Session history (tutor)</div>
+      <div class="capref">FR-3.11</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- STAFF / ADMIN CONSOLE -->
+<div class="flow">
+  <h2>Staff — internal admin console (separate app)</h2>
+  <p class="flowdesc">Not shipped in the user app. A <b>responsive web app</b> on the same backend — works on both PC and mobile (full multi-column dashboard on desktop; these phone frames show the collapsed mobile view). Full operational surface — metrics, users, moderation, verification, subscriptions, performance. Every state-changing staff action (ban, sub change, verify decision) is written to an <b>audit log</b> (admin_action).</p>
+  <div class="row">
+
+    <!-- A1 Dashboard -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Dashboard</div>
+        <div class="body">
+          <div class="row2">
+            <div class="card grow"><div class="lines"><div class="lbl">Active users</div><div class="big" style="font-size:15px">218</div></div></div>
+            <div class="card grow"><div class="lines"><div class="lbl">Sessions / wk</div><div class="big" style="font-size:15px">63</div></div></div>
+          </div>
+          <div class="row2">
+            <div class="card grow"><div class="lines"><div class="lbl">Open flags</div><div class="big" style="font-size:15px">7</div></div></div>
+            <div class="card grow"><div class="lines"><div class="lbl">Paid subs</div><div class="big" style="font-size:15px">41</div></div></div>
+          </div>
+          <div class="lbl">Sessions trend</div>
+          <div style="display:flex;gap:4px;align-items:flex-end;height:44px">
+            <div style="flex:1;height:40%;background:var(--fill)"></div><div style="flex:1;height:60%;background:var(--fill)"></div><div style="flex:1;height:50%;background:var(--fill)"></div><div style="flex:1;height:80%;background:var(--fill)"></div><div style="flex:1;height:70%;background:var(--fill)"></div><div style="flex:1;height:95%;background:var(--fill)"></div>
+          </div>
+        </div>
+      </div></div>
+      <div class="cap">A1 · Metrics dashboard</div>
+      <div class="capref">FR-9.1</div>
+    </div>
+
+    <!-- A2 User management -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Users</div>
+        <div class="body">
+          <div class="field">Search users…</div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">active</span></div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">2 strikes</span></div>
+          <div class="card"><div class="avatar"></div><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">banned</span></div>
+          <div class="row2"><div class="btn ghost grow">View</div><div class="btn grow">Ban / Unban</div></div>
+          <div class="note">Ban misconducting users, adjust strikes, impersonate-view for support</div>
+        </div>
+      </div></div>
+      <div class="cap">A2 · User management</div>
+      <div class="capref">FR-9.2</div>
+    </div>
+
+    <!-- A3 Moderation queue -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Moderation</div>
+        <div class="body">
+          <div class="row2"><span class="pill">Reports</span><span class="pill">No-shows</span><span class="pill">Stalled</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">no-show</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">misconduct</span></div>
+          <div class="row2"><div class="btn ghost grow">Dismiss</div><div class="btn grow">Strike</div></div>
+          <div class="note">Weighted strikes; low weight if no shared history — v2 6.6</div>
+        </div>
+      </div></div>
+      <div class="cap">A3 · Reports &amp; strikes</div>
+      <div class="capref">FR-9.3 / 6.3</div>
+    </div>
+
+    <!-- A4 Verification -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Verify tutor</div>
+        <div class="body">
+          <div class="row2"><div class="card grow"><div class="lbl">Result slip</div></div><div class="card grow"><div class="lbl">Live photo</div></div></div>
+          <div class="lbl">Match?</div>
+          <div class="row2"><div class="btn ghost grow">Reject</div><div class="btn grow">Approve</div></div>
+          <div class="note">Slip-vs-selfie identity check (v2 6.1). Credential types per institution (6.7).</div>
+        </div>
+      </div></div>
+      <div class="cap">A4 · Verification review</div>
+      <div class="capref">FR-9.4 / 6.1</div>
+    </div>
+
+    <!-- A5 Subscriptions -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Subscriptions</div>
+        <div class="body">
+          <div class="row2"><span class="pill">Trial</span><span class="pill">Active</span><span class="pill">Past due</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">28d trial</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">active</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">past due</span></div>
+          <div class="row2"><div class="btn ghost grow">Extend / comp</div><div class="btn grow">Cancel</div></div>
+          <div class="note">Manage plans, extend trials, comp or cancel — logged to audit</div>
+        </div>
+      </div></div>
+      <div class="cap">A5 · Subscription management</div>
+      <div class="capref">FR-9.5</div>
+    </div>
+
+    <!-- A6 Performance -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Performance</div>
+        <div class="body">
+          <div class="row2"><span class="pill">Tutors</span><span class="pill">Students</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">★4.9 · 40</span></div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">★4.5 · 22</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">3 no-show</span></div>
+          <div class="note">Rating, completion %, no-shows, XP — spot top and problem accounts</div>
+        </div>
+      </div></div>
+      <div class="cap">A6 · Performance analytics</div>
+      <div class="capref">FR-9.6</div>
+    </div>
+
+    <!-- A7 Stalled + audit -->
+    <div>
+      <div class="phone" style="width:300px"><div class="screen" style="min-height:360px">
+        <div class="status"></div>
+        <div class="appbar">Admin · Stalled &amp; audit</div>
+        <div class="body">
+          <div class="lbl">Auto-resolved sessions</div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">→ lower</span></div>
+          <div class="lbl">Audit log (admin_action)</div>
+          <div class="card"><div class="lines"><div class="ln l"></div><div class="ln s"></div></div><span class="pill">ban</span></div>
+          <div class="card"><div class="lines"><div class="ln m"></div><div class="ln s"></div></div><span class="pill">verify</span></div>
+          <div class="note">Every staff action recorded: who, what, when, target — accountability</div>
+        </div>
+      </div></div>
+      <div class="cap">A7 · Stalled review + audit log</div>
+      <div class="capref">FR-9.3 / 9.7</div>
+    </div>
+
+  </div>
+</div>
+
+<!-- ENGAGEMENT (Phase 2 preview) -->
+<div class="flow">
+  <h2>Engagement &amp; ranking — Phase 2 preview</h2>
+  <p class="flowdesc">Data hooks (the xp_event ledger) ship in the MVP; these screens come in Phase 2. Score motivates; only eligible XP gives a small, capped search boost — see PeerTute_Engagement.md.</p>
+  <div class="row">
+
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">My progress</div>
+        <div class="body">
+          <div class="timer"><div class="lbl">Level 7</div><div class="big">1,240 XP</div></div>
+          <div class="card"><div class="lines"><div class="lbl">Weekly streak</div><div class="ln s"></div></div><span class="pill">5 wks</span></div>
+          <div class="lbl">Badges</div>
+          <div class="row2"><span class="pill">10 sessions</span><span class="pill">5×5★</span></div>
+          <div class="note">Level &amp; badges are cosmetic — never affect search (FR-8.2)</div>
+        </div>
+        <div class="tabbar"><div>Home</div><div>League</div><div>Chat</div><div>Profile</div></div>
+      </div></div>
+      <div class="cap">E1 · Progress / profile</div>
+      <div class="capref">FR-8.4</div>
+    </div>
+
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Gold League · resets Sun</div>
+        <div class="body">
+          <div class="card"><span class="pill">1</span><div class="lines"><div class="ln m"></div></div><span class="pill">980</span></div>
+          <div class="card" style="border-color:#999"><span class="pill">2</span><div class="lines"><div class="ln m"></div></div><span class="pill">840</span></div>
+          <div class="card"><span class="pill">3</span><div class="lines"><div class="ln s"></div></div><span class="pill">610</span></div>
+          <div class="note">Per-campus, weekly reset keeps new users competitive (FR-8.4)</div>
+        </div>
+      </div></div>
+      <div class="cap">E2 · Weekly league</div>
+      <div class="capref">FR-8.4</div>
+    </div>
+
+    <div>
+      <div class="phone"><div class="screen">
+        <div class="status"></div>
+        <div class="appbar">Tutor · visibility</div>
+        <div class="body">
+          <div class="lbl">Search standing</div>
+          <div class="card"><div class="lines"><div class="lbl">Rating (primary)</div><div class="ln l"></div></div><span class="pill">★4.8</span></div>
+          <div class="card"><div class="lines"><div class="lbl">Activity boost (capped)</div><div class="ln s"></div></div><span class="pill">+small</span></div>
+          <div class="note">Boost only from eligible XP (paid, non-stalled sessions), verified tutors, capped so quality always wins — FR-8.3</div>
+        </div>
+      </div></div>
+      <div class="cap">E3 · Capped boost explainer</div>
+      <div class="capref">FR-8.3 / 8.5</div>
+    </div>
+
+  </div>
+</div>
+
+</body>
+</html>

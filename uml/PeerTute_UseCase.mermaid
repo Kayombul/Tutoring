@@ -1,0 +1,73 @@
+%% PeerTute — Use Case Diagram (v2, synced to Product Spec v2)
+%% Actors connect to the use cases they can perform. Mermaid has no native
+%% use-case notation, so the system boundary is drawn as a subgraph and use
+%% cases are stadium-shaped nodes. New v2 cases tagged in labels.
+flowchart LR
+    student(("Student"))
+    tutor(("Tutor"))
+    staff(("Staff"))
+
+    subgraph PeerTute["PeerTute System"]
+        direction TB
+        UC1(["Sign up / Log in"])
+        UC2(["Set university / school / program"])
+        UC3(["Search & filter tutors"])
+        UC4(["Send booking request"])
+        UC5(["Negotiate price & period"])
+        UC6(["In-app messaging"])
+        UC7(["Confirm session & curated location (v2)"])
+        UC8(["Start / stop own timer"])
+        UC9(["Mutually confirm timer / terms (v2)"])
+        UC10(["Acknowledge payment settled (v2)"])
+        UC11(["Leave two-directional review (v2)"])
+        UC12(["Report misconduct / no-show flag (v2)"])
+        UC13(["Share session with a contact (v2)"])
+
+        UC14(["Register as tutor"])
+        UC15(["Set specialization & courses"])
+        UC16(["Set default rate & hours"])
+        UC17(["Upload result slip + live-photo ID (v2)"])
+        UC18(["Accept / decline booking request"])
+
+        UC19(["Review reports & no-show flags"])
+        UC20(["Review verification documents"])
+        UC21(["Manage weighted strikes / bans (v2)"])
+        UC22(["Review stalled / auto-resolved sessions (v2)"])
+    end
+
+    %% Student associations
+    student --- UC1
+    student --- UC2
+    student --- UC3
+    student --- UC4
+    student --- UC5
+    student --- UC6
+    student --- UC7
+    student --- UC8
+    student --- UC9
+    student --- UC10
+    student --- UC11
+    student --- UC12
+    student --- UC13
+
+    %% Tutor associations
+    tutor --- UC1
+    tutor --- UC14
+    tutor --- UC15
+    tutor --- UC16
+    tutor --- UC17
+    tutor --- UC18
+    tutor --- UC6
+    tutor --- UC7
+    tutor --- UC8
+    tutor --- UC9
+    tutor --- UC10
+    tutor --- UC11
+    tutor --- UC12
+    tutor --- UC13
+
+    %% Staff associations (internal admin app)
+    staff --- UC19
+    staff --- UC20
+    staff --- UC21
+    staff --- UC22

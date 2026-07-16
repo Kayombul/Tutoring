@@ -1,0 +1,244 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../../core/models.dart';
+import '../../core/peer_api.dart';
+import '../../shared/widgets.dart';
+import '../../theme/app_theme.dart';
+import 'tutor_detail_screen.dart';
+
+/// Find tab: pick a course (the academic hierarchy auto-collapses when a level has a
+/// single option) and browse tutors who teach it (FR-2.1 / FR-2.2).
+class SearchScreen extends StatefulWidget {
+  const SearchScreen({super.key});
+  @override
+  State<SearchScreen> createState() => _SearchScreenState();
+}
+
+class _SearchScreenState extends State<SearchScreen> {
+  late final PeerApi _api = context.read<PeerApi>();
+
+  List<Ref> _unis = [];
+  List<Ref> _schools = [];
+  List<Ref> _programs = [];
+  List<Course> _courses = [];
+  String? _uniId, _schoolId, _programId, _courseId;
+  bool _availableOnly = false;
+
+  bool _loadingPicker = true;
+  String? _pickerError;
+
+  bool _searching = false;
+  String? _searchError;
+  Paged<TutorSummary>? _results;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadUnis();
+  }
+
+  Future<void> _loadUnis() async {
+    setState(() {
+      _loadingPicker = true;
+      _pickerError = null;
+    });
+    try {
+      _unis = await _api.universities();
+      if (_unis.length == 1) {
+        await _selectUni(_unis.first.id, notify: false);
+      }
+    } catch (e) {
+      _pickerError = e.toString();
+    } finally {
+      if (mounted) setState(() => _loadingPicker = false);
+    }
+  }
+
+  Future<void> _selectUni(String id, {bool notify = true}) async {
+    _uniId = id;
+    _schoolId = _programId = _courseId = null;
+    _schools = _programs = [];
+    _courses = [];
+    _results = null;
+    _schools = await _api.schools(id);
+    if (_schools.length == 1) await _selectSchool(_schools.first.id, notify: false);
+    if (notify && mounted) setState(() {});
+  }
+
+  Future<void> _selectSchool(String id, {bool notify = true}) async {
+    _schoolId = id;
+    _programId = _courseId = null;
+    _programs = await _api.programs(id);
+    _courses = [];
+    _results = null;
+    if (_programs.length == 1) await _selectProgram(_programs.first.id, notify: false);
+    if (notify && mounted) setState(() {});
+  }
+
+  Future<void> _selectProgram(String id, {bool notify = true}) async {
+    _programId = id;
+    _courseId = null;
+    _courses = await _api.courses(id);
+    _results = null;
+    if (notify && mounted) setState(() {});
+  }
+
+  Future<void> _selectCourse(String id) async {
+    setState(() => _courseId = id);
+    await _search();
+  }
+
+  Future<void> _search() async {
+    if (_courseId == null) return;
+    setState(() {
+      _searching = true;
+      _searchError = null;
+    });
+    try {
+      _results = await _api.searchTutors(courseId: _courseId, availableOnly: _availableOnly);
+    } catch (e) {
+      _searchError = e.toString();
+    } finally {
+      if (mounted) setState(() => _searching = false);
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_loadingPicker) return const LoadingView();
+    if (_pickerError != null) return ErrorView(_pickerError!, onRetry: _loadUnis);
+
+    return Column(
+      children: [
+        _pickerCard(),
+        Expanded(child: _resultsArea()),
+      ],
+    );
+  }
+
+  Widget _pickerCard() {
+    return Container(
+      color: AppColors.card,
+      padding: const EdgeInsets.fromLTRB(16, 12, 16, 14),
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          if (_unis.length > 1)
+            _dropdown('University', _uniId, _unis.map((u) => (u.id, u.name)).toList(), (v) => _selectUni(v!)),
+          if (_schools.length > 1)
+            _dropdown('School', _schoolId, _schools.map((s) => (s.id, s.name)).toList(), (v) => _selectSchool(v!)),
+          if (_programs.length > 1)
+            _dropdown('Program', _programId, _programs.map((p) => (p.id, p.name)).toList(), (v) => _selectProgram(v!)),
+          _dropdown('Course', _courseId, _courses.map((c) => (c.id, c.label)).toList(),
+              _courses.isEmpty ? null : (v) => _selectCourse(v!)),
+          const SizedBox(height: 6),
+          Row(children: [
+            const Text('Available now only', style: TextStyle(fontSize: 13.5)),
+            const Spacer(),
+            Switch(
+              value: _availableOnly,
+              onChanged: (v) {
+                setState(() => _availableOnly = v);
+                _search();
+              },
+            ),
+          ]),
+        ],
+      ),
+    );
+  }
+
+  Widget _dropdown(String label, String? value, List<(String, String)> items,
+      ValueChanged<String?>? onChanged) {
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 10),
+      child: DropdownButtonFormField<String>(
+        initialValue: value,
+        isExpanded: true,
+        decoration: InputDecoration(labelText: label, isDense: true),
+        hint: Text('Select ${label.toLowerCase()}'),
+        items: [for (final (id, name) in items) DropdownMenuItem(value: id, child: Text(name, overflow: TextOverflow.ellipsis))],
+        onChanged: onChanged,
+      ),
+    );
+  }
+
+  Widget _resultsArea() {
+    if (_courseId == null) {
+      return const EmptyView(
+          icon: Icons.search_rounded, title: 'Pick a course', message: 'Choose a course to see tutors who teach it.');
+    }
+    if (_searching) return const LoadingView();
+    if (_searchError != null) return ErrorView(_searchError!, onRetry: _search);
+    final items = _results?.items ?? [];
+    if (items.isEmpty) {
+      return const EmptyView(
+          icon: Icons.person_search_rounded,
+          title: 'No tutors yet',
+          message: 'No verified tutors teach this course right now. Check back soon.');
+    }
+    return RefreshIndicator(
+      onRefresh: _search,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: items.length,
+        itemBuilder: (_, i) => _TutorCard(
+          tutor: items[i],
+          onTap: () => Navigator.of(context).push(MaterialPageRoute(
+            builder: (_) => TutorDetailScreen(tutorId: items[i].id, courseId: _courseId!),
+          )),
+        ),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+      ),
+    );
+  }
+}
+
+class _TutorCard extends StatelessWidget {
+  const _TutorCard({required this.tutor, required this.onTap});
+  final TutorSummary tutor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Row(children: [
+            InitialsAvatar(tutor.name, radius: 24),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                Row(children: [
+                  Expanded(child: Text(tutor.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
+                  if (tutor.occupied) const StatusPill('in_progress'),
+                ]),
+                const SizedBox(height: 4),
+                Row(children: [
+                  const Icon(Icons.star_rounded, size: 17, color: AppColors.honey),
+                  const SizedBox(width: 3),
+                  Text(tutor.reviewCount == 0 ? 'New' : tutor.averageRating.toStringAsFixed(1),
+                      style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
+                  if (tutor.reviewCount > 0)
+                    Text('  (${tutor.reviewCount})', style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                  const Spacer(),
+                  if (tutor.defaultRate != null)
+                    Text('K${tutor.defaultRate!.toStringAsFixed(0)}/hr',
+                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
+                ]),
+                if (tutor.bio != null && tutor.bio!.isNotEmpty) ...[
+                  const SizedBox(height: 6),
+                  Text(tutor.bio!, maxLines: 2, overflow: TextOverflow.ellipsis,
+                      style: const TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.35)),
+                ],
+              ]),
+            ),
+          ]),
+        ),
+      ),
+    );
+  }
+}

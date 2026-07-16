@@ -1,0 +1,182 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from './audit.service';
+import { toBigId } from '../common/ids';
+import {
+  admin_action_type,
+  Prisma,
+  report_status,
+  report_type,
+  session_status,
+} from '../generated/prisma/client';
+
+const BAN_THRESHOLD = 3;
+const FLAGGED_STATUSES: session_status[] = [session_status.stalled, session_status.staff_flagged];
+
+@Injectable()
+export class AdminModerationService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async listReports(opts: { status?: report_status; page: number; pageSize: number }) {
+    const where: Prisma.reportWhereInput = { status: opts.status ?? report_status.open };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.report.count({ where }),
+      this.prisma.report.findMany({
+        where,
+        orderBy: { created_at: 'asc' },
+        skip: (opts.page - 1) * opts.pageSize,
+        take: opts.pageSize,
+        include: {
+          app_user_report_reporter_idToapp_user: { select: { id: true, name: true } },
+          app_user_report_target_idToapp_user: { select: { id: true, name: true } },
+        },
+      }),
+    ]);
+    return {
+      items: rows.map((r) => ({
+        id: r.id.toString(),
+        reporter: { id: r.app_user_report_reporter_idToapp_user.id.toString(), name: r.app_user_report_reporter_idToapp_user.name },
+        target: { id: r.app_user_report_target_idToapp_user.id.toString(), name: r.app_user_report_target_idToapp_user.name },
+        reportType: r.report_type,
+        reason: r.reason,
+        status: r.status,
+        sessionId: r.session_id?.toString() ?? null,
+        createdAt: r.created_at.toISOString(),
+      })),
+      page: opts.page,
+      pageSize: opts.pageSize,
+      total,
+    };
+  }
+
+  async resolveReport(staffId: string, reportId: string, note?: string) {
+    const rid = toBigId(reportId, 'reportId');
+    const report = await this.prisma.report.findUnique({ where: { id: rid }, select: { id: true, target_id: true } });
+    if (!report) {
+      throw new NotFoundException('Report not found');
+    }
+    await this.prisma.$transaction([
+      this.prisma.report.update({
+        where: { id: rid },
+        data: { status: report_status.resolved, reviewed_by_staff_id: BigInt(staffId) },
+      }),
+      this.audit.log(admin_action_type.report_resolved, {
+        staffId,
+        targetUser: report.target_id,
+        detail: { reportId, note: note ?? null },
+      }),
+    ]);
+    return { id: reportId, status: report_status.resolved };
+  }
+
+  /**
+   * Manually issue a weighted strike from a report (FR-6.3 — the path for no-shared-history
+   * reports that require staff review before counting). Recomputes the ban threshold.
+   */
+  async issueStrike(staffId: string, reportId: string, weight: number) {
+    if (!(weight >= 0 && weight <= 5)) {
+      throw new BadRequestException('weight must be between 0 and 5');
+    }
+    const rid = toBigId(reportId, 'reportId');
+    const report = await this.prisma.report.findUnique({
+      where: { id: rid },
+      select: { id: true, target_id: true, report_type: true },
+    });
+    if (!report) {
+      throw new NotFoundException('Report not found');
+    }
+    const targetId = report.target_id;
+
+    const banned = await this.prisma.$transaction(async (txClient) => {
+      const tx = txClient as unknown as PrismaService;
+      await tx.strike_record.create({ data: { user_id: targetId, report_id: rid, weight } });
+      const tp = await tx.tutor_profile.findUnique({ where: { user_id: targetId }, select: { user_id: true } });
+      if (tp) {
+        await tx.tutor_profile.update({
+          where: { user_id: targetId },
+          data: {
+            strike_count: { increment: 1 },
+            ...(report.report_type === report_type.no_show ? { no_show_count: { increment: 1 } } : {}),
+          },
+        });
+      }
+      const agg = await tx.strike_record.aggregate({ where: { user_id: targetId }, _sum: { weight: true } });
+      const total = agg._sum.weight == null ? 0 : Number(agg._sum.weight);
+      let didBan = false;
+      if (total >= BAN_THRESHOLD) {
+        await tx.app_user.update({ where: { id: targetId }, data: { is_banned: true } });
+        didBan = true;
+      }
+      await tx.admin_action.create({
+        data: {
+          staff_id: BigInt(staffId),
+          action: admin_action_type.strike_issued,
+          target_user: targetId,
+          detail: { reportId, weight, totalWeight: total, autoBanned: didBan },
+        },
+      });
+      return didBan;
+    });
+
+    return { reportId, weight, targetBanned: banned };
+  }
+
+  async listFlaggedSessions(opts: { page: number; pageSize: number }) {
+    const where: Prisma.booking_sessionWhereInput = { status: { in: FLAGGED_STATUSES } };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.booking_session.count({ where }),
+      this.prisma.booking_session.findMany({
+        where,
+        orderBy: { updated_at: 'asc' },
+        skip: (opts.page - 1) * opts.pageSize,
+        take: opts.pageSize,
+        include: {
+          app_user_booking_session_student_idToapp_user: { select: { id: true, name: true } },
+          app_user_booking_session_tutor_idToapp_user: { select: { id: true, name: true } },
+          course: { select: { code: true, title: true } },
+        },
+      }),
+    ]);
+    return {
+      items: rows.map((s) => ({
+        id: s.id.toString(),
+        status: s.status,
+        staffFlagReason: s.staff_flag_reason,
+        student: { id: s.app_user_booking_session_student_idToapp_user.id.toString(), name: s.app_user_booking_session_student_idToapp_user.name },
+        tutor: { id: s.app_user_booking_session_tutor_idToapp_user.id.toString(), name: s.app_user_booking_session_tutor_idToapp_user.name },
+        course: `${s.course.code} — ${s.course.title}`,
+        disputeResolutionValue: s.dispute_resolution_value,
+        updatedAt: s.updated_at.toISOString(),
+      })),
+      page: opts.page,
+      pageSize: opts.pageSize,
+      total,
+    };
+  }
+
+  async forceResolveSession(staffId: string, sessionId: string, note?: string) {
+    const sid = toBigId(sessionId, 'sessionId');
+    const session = await this.prisma.booking_session.findUnique({ where: { id: sid }, select: { id: true, status: true } });
+    if (!session) {
+      throw new NotFoundException('Session not found');
+    }
+    if (!FLAGGED_STATUSES.includes(session.status)) {
+      throw new BadRequestException('Only stalled or staff-flagged sessions can be force-resolved');
+    }
+    await this.prisma.$transaction([
+      this.prisma.booking_session.update({
+        where: { id: sid },
+        data: { status: session_status.closed, staff_flag_reason: null, updated_at: new Date() },
+      }),
+      this.audit.log(admin_action_type.session_force_resolved, {
+        staffId,
+        targetSession: sid,
+        detail: { note: note ?? null, previousStatus: session.status },
+      }),
+    ]);
+    return { id: sessionId, status: session_status.closed };
+  }
+}

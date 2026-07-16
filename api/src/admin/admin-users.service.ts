@@ -1,0 +1,120 @@
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { AuditService } from './audit.service';
+import { toBigId } from '../common/ids';
+import { admin_action_type, Prisma } from '../generated/prisma/client';
+
+@Injectable()
+export class AdminUsersService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly audit: AuditService,
+  ) {}
+
+  async listUsers(opts: {
+    q?: string;
+    role?: 'student' | 'tutor';
+    banned?: boolean;
+    page: number;
+    pageSize: number;
+  }) {
+    const where: Prisma.app_userWhereInput = {
+      ...(opts.q ? { OR: [{ name: { contains: opts.q, mode: 'insensitive' } }, { email: { contains: opts.q } }] } : {}),
+      ...(opts.role === 'student' ? { is_student: true } : {}),
+      ...(opts.role === 'tutor' ? { is_tutor: true } : {}),
+      ...(opts.banned != null ? { is_banned: opts.banned } : {}),
+    };
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.app_user.count({ where }),
+      this.prisma.app_user.findMany({
+        where,
+        orderBy: { id: 'desc' },
+        skip: (opts.page - 1) * opts.pageSize,
+        take: opts.pageSize,
+      }),
+    ]);
+    return {
+      items: rows.map((u) => ({
+        id: u.id.toString(),
+        name: u.name,
+        email: u.email,
+        phone: u.phone,
+        isStudent: u.is_student,
+        isTutor: u.is_tutor,
+        isBanned: u.is_banned,
+        createdAt: u.created_at.toISOString(),
+      })),
+      page: opts.page,
+      pageSize: opts.pageSize,
+      total,
+    };
+  }
+
+  async getUser(id: string) {
+    const uid = toBigId(id);
+    const user = await this.prisma.app_user.findUnique({
+      where: { id: uid },
+      include: {
+        tutor_profile: { include: { subscription: true } },
+        student_profile: true,
+      },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const strikes = await this.prisma.strike_record.aggregate({
+      where: { user_id: uid },
+      _sum: { weight: true },
+      _count: { _all: true },
+    });
+    return {
+      id: user.id.toString(),
+      name: user.name,
+      email: user.email,
+      phone: user.phone,
+      isStudent: user.is_student,
+      isTutor: user.is_tutor,
+      isBanned: user.is_banned,
+      createdAt: user.created_at.toISOString(),
+      strikeCount: strikes._count._all,
+      strikeWeight: strikes._sum.weight == null ? 0 : Number(strikes._sum.weight),
+      tutor: user.tutor_profile
+        ? {
+            verificationState: user.tutor_profile.verification_state,
+            subscriptionState: user.tutor_profile.subscription_state,
+            noShowCount: user.tutor_profile.no_show_count,
+            defaultRate: user.tutor_profile.default_rate == null ? null : Number(user.tutor_profile.default_rate),
+          }
+        : null,
+    };
+  }
+
+  async ban(staffId: string, id: string, reason?: string) {
+    const uid = toBigId(id);
+    const user = await this.prisma.app_user.findUnique({ where: { id: uid }, select: { is_banned: true } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    if (user.is_banned) {
+      throw new BadRequestException('User is already banned');
+    }
+    await this.prisma.$transaction([
+      this.prisma.app_user.update({ where: { id: uid }, data: { is_banned: true } }),
+      this.audit.log(admin_action_type.user_ban, { staffId, targetUser: uid, detail: { reason: reason ?? null } }),
+    ]);
+    return { id, isBanned: true };
+  }
+
+  async unban(staffId: string, id: string) {
+    const uid = toBigId(id);
+    const user = await this.prisma.app_user.findUnique({ where: { id: uid }, select: { is_banned: true } });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    await this.prisma.$transaction([
+      this.prisma.app_user.update({ where: { id: uid }, data: { is_banned: false } }),
+      this.audit.log(admin_action_type.user_unban, { staffId, targetUser: uid }),
+    ]);
+    return { id, isBanned: false };
+  }
+}

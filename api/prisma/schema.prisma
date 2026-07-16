@@ -1,0 +1,549 @@
+generator client {
+  provider     = "prisma-client"
+  output       = "../src/generated/prisma"
+  moduleFormat = "cjs"
+  runtime      = "nodejs"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model accepted_credential_type {
+  id            BigInt     @id @default(autoincrement())
+  university_id BigInt
+  doc_type      doc_type
+  university    university @relation(fields: [university_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([university_id, doc_type])
+}
+
+model admin_action {
+  id              BigInt            @id @default(autoincrement())
+  staff_id        BigInt
+  action          admin_action_type
+  target_user     BigInt?
+  target_session  BigInt?
+  detail          Json?
+  created_at      DateTime          @default(now()) @db.Timestamptz(6)
+  staff_user      staff_user        @relation(fields: [staff_id], references: [id], onUpdate: NoAction)
+  booking_session booking_session?  @relation(fields: [target_session], references: [id], onUpdate: NoAction)
+  app_user        app_user?         @relation(fields: [target_user], references: [id], onUpdate: NoAction)
+
+  @@index([created_at], map: "idx_admin_action_created")
+  @@index([staff_id], map: "idx_admin_action_staff")
+  @@index([target_user], map: "idx_admin_action_target")
+}
+
+model app_user {
+  id                                                   BigInt               @id @default(autoincrement())
+  email                                                String               @unique @db.Citext
+  password_hash                                        String
+  name                                                 String
+  phone                                                String
+  is_student                                           Boolean              @default(false)
+  is_tutor                                             Boolean              @default(false)
+  is_banned                                            Boolean              @default(false)
+  created_at                                           DateTime             @default(now()) @db.Timestamptz(6)
+  admin_action                                         admin_action[]
+  booking_session_booking_session_student_idToapp_user booking_session[]    @relation("booking_session_student_idToapp_user")
+  booking_session_booking_session_tutor_idToapp_user   booking_session[]    @relation("booking_session_tutor_idToapp_user")
+  engagement_stats                                     engagement_stats?
+  message                                              message[]
+  report_report_reporter_idToapp_user                  report[]             @relation("report_reporter_idToapp_user")
+  report_report_target_idToapp_user                    report[]             @relation("report_target_idToapp_user")
+  review_review_author_idToapp_user                    review[]             @relation("review_author_idToapp_user")
+  review_review_target_idToapp_user                    review[]             @relation("review_target_idToapp_user")
+  session_share                                        session_share[]
+  strike_record                                        strike_record[]
+  student_profile                                      student_profile?
+  tutor_profile                                        tutor_profile?
+  user_badge                                           user_badge[]
+  user_refresh_token                                   user_refresh_token[]
+  xp_event                                             xp_event[]
+}
+
+model badge {
+  id          BigInt       @id @default(autoincrement())
+  code        String       @unique
+  name        String
+  description String?
+  icon_ref    String?
+  user_badge  user_badge[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model booking_session {
+  id                                            BigInt           @id @default(autoincrement())
+  student_id                                    BigInt
+  tutor_id                                      BigInt
+  course_id                                     BigInt
+  meetup_location_id                            BigInt?
+  location_note                                 String?
+  agreed_rate                                   Decimal?         @db.Decimal(10, 2)
+  agreed_period                                 String?
+  status                                        session_status   @default(requested)
+  request_expires_at                            DateTime?        @db.Timestamptz(6)
+  student_timer_start                           DateTime?        @db.Timestamptz(6)
+  student_timer_end                             DateTime?        @db.Timestamptz(6)
+  tutor_timer_start                             DateTime?        @db.Timestamptz(6)
+  tutor_timer_end                               DateTime?        @db.Timestamptz(6)
+  timer_agreement                               timer_agreement  @default(pending)
+  contract_ack                                  Boolean          @default(false)
+  payment_ack_student                           Boolean          @default(false)
+  payment_ack_tutor                             Boolean          @default(false)
+  dispute_resolution_value                      Int?
+  created_at                                    DateTime         @default(now()) @db.Timestamptz(6)
+  updated_at                                    DateTime         @default(now()) @db.Timestamptz(6)
+  confirmed_at                                  DateTime?        @db.Timestamptz(6)
+  completed_at                                  DateTime?        @db.Timestamptz(6)
+  payment_ack_deadline                          DateTime?        @db.Timestamptz(6)
+  staff_flag_reason                             String?
+  admin_action                                  admin_action[]
+  course                                        course           @relation(fields: [course_id], references: [id], onUpdate: NoAction)
+  meetup_location                               meetup_location? @relation(fields: [meetup_location_id], references: [id], onUpdate: NoAction)
+  app_user_booking_session_student_idToapp_user app_user         @relation("booking_session_student_idToapp_user", fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user_booking_session_tutor_idToapp_user   app_user         @relation("booking_session_tutor_idToapp_user", fields: [tutor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  message                                       message[]
+  report                                        report[]
+  review                                        review[]
+  session_share                                 session_share[]
+  xp_event                                      xp_event[]
+
+  @@index([student_id], map: "idx_session_student")
+  @@index([tutor_id, status], map: "idx_session_tutor_status")
+}
+
+model course {
+  id                   BigInt                 @id @default(autoincrement())
+  program_id           BigInt
+  code                 String
+  title                String
+  booking_session      booking_session[]
+  program              program                @relation(fields: [program_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tutor_specialization tutor_specialization[]
+
+  @@unique([program_id, code])
+  @@index([program_id], map: "idx_course_program")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model engagement_stats {
+  user_id              BigInt   @id
+  lifetime_xp          Int      @default(0)
+  eligible_xp          Int      @default(0)
+  level                Int      @default(1)
+  weekly_xp            Int      @default(0)
+  current_streak_weeks Int      @default(0)
+  longest_streak_weeks Int      @default(0)
+  league_tier          String?
+  updated_at           DateTime @default(now()) @db.Timestamptz(6)
+  app_user             app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([weekly_xp(sort: Desc)], map: "idx_engstats_weeklyxp")
+}
+
+model meetup_location {
+  id              BigInt            @id @default(autoincrement())
+  university_id   BigInt
+  name            String
+  is_active       Boolean           @default(true)
+  booking_session booking_session[]
+  university      university        @relation(fields: [university_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([university_id, name])
+  @@index([university_id], map: "idx_meetuploc_university")
+}
+
+model message {
+  id              BigInt          @id @default(autoincrement())
+  session_id      BigInt
+  sender_id       BigInt
+  body            String
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  app_user        app_user        @relation(fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  booking_session booking_session @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([session_id], map: "idx_message_session")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model payment_transaction {
+  id               BigInt          @id @default(autoincrement())
+  tutor_id         BigInt
+  provider         momo_provider
+  payer_number_ref String
+  amount           Decimal         @db.Decimal(10, 2)
+  currency         String          @default("ZMW") @db.Char(3)
+  status           payment_status  @default(pending)
+  purpose          payment_purpose @default(subscription_renewal)
+  external_ref     String?
+  failure_reason   String?
+  requested_at     DateTime        @default(now()) @db.Timestamptz(6)
+  completed_at     DateTime?       @db.Timestamptz(6)
+  tutor_profile    tutor_profile   @relation(fields: [tutor_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([external_ref], map: "idx_paytxn_external_ref")
+  @@index([requested_at], map: "idx_paytxn_requested")
+  @@index([status], map: "idx_paytxn_status")
+  @@index([tutor_id], map: "idx_paytxn_tutor")
+}
+
+model program {
+  id              BigInt            @id @default(autoincrement())
+  school_id       BigInt
+  name            String
+  course          course[]
+  school          school            @relation(fields: [school_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  student_profile student_profile[]
+
+  @@unique([school_id, name])
+  @@index([school_id], map: "idx_program_school")
+}
+
+model report {
+  id                                    BigInt           @id @default(autoincrement())
+  reporter_id                           BigInt
+  target_id                             BigInt
+  session_id                            BigInt?
+  report_type                           report_type      @default(misconduct)
+  reason                                String
+  status                                report_status    @default(open)
+  reviewed_by_staff_id                  BigInt?
+  created_at                            DateTime         @default(now()) @db.Timestamptz(6)
+  app_user_report_reporter_idToapp_user app_user         @relation("report_reporter_idToapp_user", fields: [reporter_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  staff_user                            staff_user?      @relation(fields: [reviewed_by_staff_id], references: [id], onUpdate: NoAction)
+  booking_session                       booking_session? @relation(fields: [session_id], references: [id], onUpdate: NoAction)
+  app_user_report_target_idToapp_user   app_user         @relation("report_target_idToapp_user", fields: [target_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  strike_record                         strike_record[]
+
+  @@index([target_id], map: "idx_report_target")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model review {
+  id                                  BigInt          @id @default(autoincrement())
+  session_id                          BigInt
+  author_id                           BigInt
+  target_id                           BigInt
+  rating                              Int             @db.SmallInt
+  comment                             String?
+  created_at                          DateTime        @default(now()) @db.Timestamptz(6)
+  app_user_review_author_idToapp_user app_user        @relation("review_author_idToapp_user", fields: [author_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  booking_session                     booking_session @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user_review_target_idToapp_user app_user        @relation("review_target_idToapp_user", fields: [target_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([session_id, author_id])
+  @@index([target_id], map: "idx_review_target")
+}
+
+model schema_migrations {
+  filename   String   @id
+  checksum   String
+  applied_at DateTime @default(now()) @db.Timestamptz(6)
+}
+
+model school {
+  id              BigInt            @id @default(autoincrement())
+  university_id   BigInt
+  name            String
+  program         program[]
+  university      university        @relation(fields: [university_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  student_profile student_profile[]
+
+  @@unique([university_id, name])
+  @@index([university_id], map: "idx_school_university")
+}
+
+model session_share {
+  id              BigInt          @id @default(autoincrement())
+  session_id      BigInt
+  shared_by_id    BigInt
+  contact_ref     String
+  created_at      DateTime        @default(now()) @db.Timestamptz(6)
+  booking_session booking_session @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user        app_user        @relation(fields: [shared_by_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+model staff_user {
+  id                    BigInt                  @id @default(autoincrement())
+  name                  String
+  role                  staff_role              @default(moderator)
+  created_at            DateTime                @default(now()) @db.Timestamptz(6)
+  email                 String?                 @unique @db.Citext
+  password_hash         String?
+  is_active             Boolean                 @default(true)
+  admin_action          admin_action[]
+  report                report[]
+  staff_refresh_token   staff_refresh_token[]
+  verification_document verification_document[]
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model strike_record {
+  id        BigInt   @id @default(autoincrement())
+  user_id   BigInt
+  report_id BigInt?
+  weight    Decimal  @default(1.0) @db.Decimal(3, 2)
+  issued_at DateTime @default(now()) @db.Timestamptz(6)
+  report    report?  @relation(fields: [report_id], references: [id], onUpdate: NoAction)
+  app_user  app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_strike_user")
+}
+
+model student_profile {
+  user_id       BigInt      @id
+  university_id BigInt?
+  school_id     BigInt?
+  program_id    BigInt?
+  bio           String?
+  program       program?    @relation(fields: [program_id], references: [id], onUpdate: NoAction)
+  school        school?     @relation(fields: [school_id], references: [id], onUpdate: NoAction)
+  university    university? @relation(fields: [university_id], references: [id], onUpdate: NoAction)
+  app_user      app_user    @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model subscription {
+  tutor_id           BigInt              @id
+  plan               String              @default("standard")
+  status             subscription_status @default(trial)
+  renewal_date       DateTime?           @db.Date
+  payment_method_ref String?
+  provider           momo_provider?
+  payer_number_ref   String?
+  amount             Decimal?            @db.Decimal(10, 2)
+  currency           String              @default("ZMW") @db.Char(3)
+  billing_cycle      String              @default("monthly")
+  grace_until        DateTime?           @db.Date
+  auto_renew         Boolean             @default(true)
+  tutor_profile      tutor_profile       @relation(fields: [tutor_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tutor_profile {
+  user_id               BigInt                  @id
+  university_id         BigInt?
+  verification_state    verification_status     @default(unverified)
+  default_rate          Decimal?                @db.Decimal(10, 2)
+  default_hours         Int?
+  bio                   String?
+  trial_start_date      DateTime?               @db.Date
+  trial_end_date        DateTime?               @db.Date
+  subscription_state    subscription_status     @default(trial)
+  strike_count          Int                     @default(0) @db.SmallInt
+  no_show_count         Int                     @default(0) @db.SmallInt
+  engagement_boost      Decimal                 @default(0) @db.Decimal(4, 3)
+  payment_transaction   payment_transaction[]
+  subscription          subscription?
+  university            university?             @relation(fields: [university_id], references: [id], onUpdate: NoAction)
+  app_user              app_user                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tutor_specialization  tutor_specialization[]
+  verification_document verification_document[]
+
+  @@index([default_rate], map: "idx_tutor_rate")
+}
+
+model tutor_specialization {
+  tutor_id      BigInt
+  course_id     BigInt
+  course        course        @relation(fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tutor_profile tutor_profile @relation(fields: [tutor_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([tutor_id, course_id])
+  @@index([course_id], map: "idx_tutorspec_course")
+}
+
+model university {
+  id                       BigInt                     @id @default(autoincrement())
+  name                     String                     @unique
+  accepted_credential_type accepted_credential_type[]
+  meetup_location          meetup_location[]
+  school                   school[]
+  student_profile          student_profile[]
+  tutor_profile            tutor_profile[]
+}
+
+model user_badge {
+  user_id    BigInt
+  badge_id   BigInt
+  awarded_at DateTime @default(now()) @db.Timestamptz(6)
+  badge      badge    @relation(fields: [badge_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user   app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, badge_id])
+  @@index([user_id], map: "idx_userbadge_user")
+}
+
+model verification_document {
+  id                   BigInt        @id @default(autoincrement())
+  tutor_id             BigInt
+  type                 doc_type
+  file_ref             String
+  status               doc_status    @default(pending)
+  reviewed_by_staff_id BigInt?
+  created_at           DateTime      @default(now()) @db.Timestamptz(6)
+  staff_user           staff_user?   @relation(fields: [reviewed_by_staff_id], references: [id], onUpdate: NoAction)
+  tutor_profile        tutor_profile @relation(fields: [tutor_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model xp_event {
+  id              BigInt           @id @default(autoincrement())
+  user_id         BigInt
+  session_id      BigInt?
+  type            xp_event_type
+  bucket          xp_bucket
+  points          Int
+  created_at      DateTime         @default(now()) @db.Timestamptz(6)
+  booking_session booking_session? @relation(fields: [session_id], references: [id], onUpdate: NoAction)
+  app_user        app_user         @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([created_at], map: "idx_xp_event_created")
+  @@index([user_id], map: "idx_xp_event_user")
+}
+
+model user_refresh_token {
+  id         BigInt    @id @default(autoincrement())
+  user_id    BigInt
+  token_hash String    @unique
+  expires_at DateTime  @db.Timestamptz(6)
+  revoked_at DateTime? @db.Timestamptz(6)
+  created_at DateTime  @default(now()) @db.Timestamptz(6)
+  app_user   app_user  @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id], map: "idx_refresh_user")
+}
+
+model staff_refresh_token {
+  id         BigInt     @id @default(autoincrement())
+  staff_id   BigInt
+  token_hash String     @unique
+  expires_at DateTime   @db.Timestamptz(6)
+  revoked_at DateTime?  @db.Timestamptz(6)
+  created_at DateTime   @default(now()) @db.Timestamptz(6)
+  staff_user staff_user @relation(fields: [staff_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([staff_id], map: "idx_staff_refresh_staff")
+}
+
+enum admin_action_type {
+  user_ban
+  user_unban
+  strike_issued
+  strike_removed
+  verification_approved
+  verification_rejected
+  subscription_extended
+  subscription_comped
+  subscription_cancelled
+  report_resolved
+  session_force_resolved
+  other
+}
+
+enum doc_status {
+  pending
+  approved
+  rejected
+}
+
+enum doc_type {
+  result_slip
+  live_photo
+  institution_credential
+  admissions_letter
+  union_stamp
+  national_id
+  student_id
+}
+
+enum momo_provider {
+  mtn
+  airtel
+  zamtel
+  other
+}
+
+enum payment_purpose {
+  subscription_trial_start
+  subscription_renewal
+  subscription_reactivation
+  other
+}
+
+enum payment_status {
+  pending
+  successful
+  failed
+  cancelled
+}
+
+enum report_status {
+  open
+  reviewed
+  resolved
+}
+
+enum report_type {
+  misconduct
+  no_show
+  other
+}
+
+enum session_status {
+  requested
+  confirmed
+  in_progress
+  completed
+  cancelled
+  declined
+  expired
+  stalled
+  closed
+  staff_flagged
+}
+
+enum staff_role {
+  moderator
+  admin
+}
+
+enum subscription_status {
+  trial
+  active
+  grace
+  past_due
+  cancelled
+  expired
+}
+
+enum timer_agreement {
+  pending
+  start_agreed
+  stop_agreed
+  disputed
+}
+
+enum verification_status {
+  unverified
+  pending
+  approved
+  rejected
+}
+
+enum xp_bucket {
+  eligible
+  cosmetic
+}
+
+enum xp_event_type {
+  session_completed_paid
+  review_received_high
+  review_left
+  fast_response
+  no_show_free_session
+  weekly_streak
+  badge_unlocked
+}

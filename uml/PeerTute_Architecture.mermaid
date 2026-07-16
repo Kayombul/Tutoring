@@ -1,0 +1,29 @@
+%% PeerTute — System Architecture (MVP)
+flowchart TB
+    subgraph Clients
+        direction LR
+        app["Flutter App<br/>(Student + Tutor roles)"]
+        admin["Admin Web App<br/>(Staff · responsive PC + mobile)"]
+    end
+
+    subgraph Backend["Backend"]
+        api["REST API — NestJS<br/>auth · search · booking state machine<br/>dual-timer rule · reviews · reports · strikes"]
+        ws["WebSocket Gateway<br/>chat · live session status"]
+    end
+
+    db[("PostgreSQL<br/>single source of truth")]
+    storage[["Object Storage (S3/R2)<br/>verification documents"]]
+    fcm{{"Push Notifications (FCM)<br/>booking events"}}
+
+    app -- HTTPS / REST + JWT --> api
+    admin -- HTTPS / REST + JWT --> api
+    app <-- WebSocket --> ws
+    ws --- api
+
+    api -- SQL --> db
+    api -- signed URLs --> storage
+    api -- triggers --> fcm
+    fcm -. push .-> app
+
+    note1["Payments settled off-platform<br/>(subscription billing = Phase 2)"]
+    api -.-> note1
