@@ -1,5 +1,6 @@
 import 'dart:convert';
 import 'package:http/http.dart' as http;
+import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'config.dart';
 
@@ -52,6 +53,52 @@ class ApiClient {
   Future<dynamic> get(String path) => _send('GET', path);
   Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body);
   Future<dynamic> put(String path, [Object? body]) => _send('PUT', path, body);
+
+  /// Multipart upload with one transparent refresh retry. Returns the decoded JSON body.
+  Future<dynamic> postMultipart(
+    String path, {
+    required String fileField,
+    required String filename,
+    required List<int> bytes,
+    required String contentType,
+    Map<String, String> fields = const {},
+    bool retry = true,
+  }) async {
+    final res = await _rawMultipart(path, fileField, filename, bytes, contentType, fields);
+    if (res.statusCode == 401 && retry && _refresh != null) {
+      if (await _tryRefresh()) {
+        return postMultipart(path,
+            fileField: fileField,
+            filename: filename,
+            bytes: bytes,
+            contentType: contentType,
+            fields: fields,
+            retry: false);
+      }
+      await clearTokens();
+      onUnauthorized?.call();
+      throw ApiException(401, 'Your session has expired. Please sign in again.');
+    }
+    if (res.statusCode >= 400) throw _errorFrom(res);
+    if (res.body.isEmpty) return null;
+    return jsonDecode(res.body);
+  }
+
+  Future<http.Response> _rawMultipart(String path, String fileField, String filename,
+      List<int> bytes, String contentType, Map<String, String> fields) async {
+    final uri = Uri.parse('${AppConfig.apiBaseUrl}$path');
+    final req = http.MultipartRequest('POST', uri);
+    if (_access != null) req.headers['Authorization'] = 'Bearer $_access';
+    req.fields.addAll(fields);
+    req.files.add(http.MultipartFile.fromBytes(
+      fileField,
+      bytes,
+      filename: filename,
+      contentType: MediaType.parse(contentType),
+    ));
+    final streamed = await req.send();
+    return http.Response.fromStream(streamed);
+  }
 
   Future<dynamic> _send(String method, String path, [Object? body, bool retry = true]) async {
     final res = await _raw(method, path, body, withAuth: true);

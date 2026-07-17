@@ -1,13 +1,15 @@
+import 'dart:typed_data';
 import 'package:flutter/material.dart';
+import 'package:file_picker/file_picker.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 
-/// Tutor verification (FR-3.4): submit a stamped result slip + a live-photo-to-ID selfie
-/// for staff review. Real file capture/upload to object storage is a follow-up; here we
-/// attach references and move the profile to 'pending'.
+/// Tutor verification (FR-3.4): upload a stamped result slip (image/PDF) + a live-photo-to-ID
+/// selfie (camera) for staff review, then move the profile to 'pending'.
 class VerificationScreen extends StatefulWidget {
   const VerificationScreen({super.key});
   @override
@@ -17,23 +19,73 @@ class VerificationScreen extends StatefulWidget {
 class _VerificationScreenState extends State<VerificationScreen> {
   late final PeerApi _api = context.read<PeerApi>();
   late Future<MyTutorProfile> _future = _api.myTutorProfile();
-  bool _slip = false;
-  bool _photo = false;
+  String? _slipKey;
+  String? _photoKey;
+  bool _slipBusy = false;
+  bool _photoBusy = false;
   bool _submitting = false;
+
+  static const _mimeByExt = {
+    'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png',
+    'webp': 'image/webp', 'pdf': 'application/pdf',
+  };
 
   void _reload() => setState(() => _future = _api.myTutorProfile());
 
+  Future<void> _pickSlip() async {
+    setState(() => _slipBusy = true);
+    try {
+      final r = await FilePicker.platform.pickFiles(
+        type: FileType.custom,
+        allowedExtensions: ['jpg', 'jpeg', 'png', 'webp', 'pdf'],
+        withData: true,
+      );
+      final f = r?.files.single;
+      if (f == null || f.bytes == null) return;
+      final ext = (f.extension ?? 'png').toLowerCase();
+      final key = await _api.uploadVerificationDocument(
+        type: 'result_slip',
+        bytes: f.bytes!,
+        filename: f.name,
+        contentType: _mimeByExt[ext] ?? 'application/octet-stream',
+      );
+      if (mounted) setState(() => _slipKey = key);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _slipBusy = false);
+    }
+  }
+
+  Future<void> _pickPhoto() async {
+    setState(() => _photoBusy = true);
+    try {
+      final x = await ImagePicker().pickImage(source: ImageSource.camera, imageQuality: 85);
+      if (x == null) return;
+      final Uint8List bytes = await x.readAsBytes();
+      final ext = x.name.split('.').last.toLowerCase();
+      final key = await _api.uploadVerificationDocument(
+        type: 'live_photo',
+        bytes: bytes,
+        filename: x.name,
+        contentType: _mimeByExt[ext] ?? 'image/jpeg',
+      );
+      if (mounted) setState(() => _photoKey = key);
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _photoBusy = false);
+    }
+  }
+
   Future<void> _submit() async {
+    if (_slipKey == null || _photoKey == null) return;
     setState(() => _submitting = true);
     try {
-      final stamp = DateTime.now().millisecondsSinceEpoch;
-      await _api.submitVerification(
-        resultSlipRef: 'app-upload://result-slip/$stamp',
-        livePhotoRef: 'app-upload://live-photo/$stamp',
-      );
+      await _api.submitVerification(resultSlipRef: _slipKey!, livePhotoRef: _photoKey!);
       if (mounted) {
         showOk(context, 'Submitted for review');
-        _slip = _photo = false;
+        _slipKey = _photoKey = null;
         _reload();
       }
     } catch (e) {
@@ -86,12 +138,14 @@ class _VerificationScreenState extends State<VerificationScreen> {
           const Text('Students only see verified tutors. Provide two documents for staff to review.',
               style: TextStyle(color: AppColors.inkSoft, height: 1.4)),
           const SizedBox(height: 20),
-          _docTile('Stamped result slip', 'Proof you passed the course', _slip, () => setState(() => _slip = !_slip)),
+          _docTile('Stamped result slip', 'Image or PDF — proof you passed the course',
+              _slipKey != null, _slipBusy, _pickSlip),
           const SizedBox(height: 12),
-          _docTile('Live photo + ID', 'A selfie matched to your student ID', _photo, () => setState(() => _photo = !_photo)),
+          _docTile('Live photo + ID', 'A selfie matched to your student ID',
+              _photoKey != null, _photoBusy, _pickPhoto),
           const SizedBox(height: 24),
           FilledButton(
-            onPressed: (_slip && _photo && !_submitting) ? _submit : null,
+            onPressed: (_slipKey != null && _photoKey != null && !_submitting) ? _submit : null,
             child: _submitting
                 ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                 : const Text('Submit for verification'),
@@ -100,10 +154,10 @@ class _VerificationScreenState extends State<VerificationScreen> {
     }
   }
 
-  Widget _docTile(String title, String subtitle, bool attached, VoidCallback onTap) {
+  Widget _docTile(String title, String subtitle, bool attached, bool busy, VoidCallback onTap) {
     return InkWell(
       borderRadius: BorderRadius.circular(16),
-      onTap: onTap,
+      onTap: busy ? null : onTap,
       child: Container(
         padding: const EdgeInsets.all(16),
         decoration: BoxDecoration(
@@ -121,8 +175,11 @@ class _VerificationScreenState extends State<VerificationScreen> {
               Text(subtitle, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
             ]),
           ),
-          Text(attached ? 'Attached' : 'Attach',
-              style: TextStyle(color: attached ? AppColors.teal : AppColors.inkSoft, fontWeight: FontWeight.w600, fontSize: 13)),
+          if (busy)
+            const SizedBox(height: 18, width: 18, child: CircularProgressIndicator(strokeWidth: 2.2))
+          else
+            Text(attached ? 'Attached' : 'Attach',
+                style: TextStyle(color: attached ? AppColors.teal : AppColors.inkSoft, fontWeight: FontWeight.w600, fontSize: 13)),
         ]),
       ),
     );
