@@ -125,7 +125,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
               margin: const EdgeInsets.only(bottom: 16),
               padding: const EdgeInsets.all(14),
               decoration: BoxDecoration(color: AppColors.dangerBg, borderRadius: BorderRadius.circular(14)),
-              child: const Row(children: [
+              child: Row(children: [
                 Icon(Icons.info_outline_rounded, color: AppColors.danger, size: 20),
                 SizedBox(width: 10),
                 Expanded(child: Text('Your last submission was rejected. Please re-submit.',
@@ -135,7 +135,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           const Text('Get verified to appear in search',
               style: TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
           const SizedBox(height: 6),
-          const Text('Students only see verified tutors. Provide two documents for staff to review.',
+          Text('Students only see verified tutors. Provide two documents for staff to review.',
               style: TextStyle(color: AppColors.inkSoft, height: 1.4)),
           const SizedBox(height: 20),
           _docTile('Stamped result slip', 'Image or PDF — proof you passed the course',
@@ -172,7 +172,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(title, style: const TextStyle(fontWeight: FontWeight.w600)),
-              Text(subtitle, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+              Text(subtitle, style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
             ]),
           ),
           if (busy)
@@ -198,7 +198,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
           const SizedBox(height: 20),
           Text(title, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w700)),
           const SizedBox(height: 8),
-          Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.inkSoft, height: 1.4)),
+          Text(message, textAlign: TextAlign.center, style: TextStyle(color: AppColors.inkSoft, height: 1.4)),
         ]),
       ),
     );

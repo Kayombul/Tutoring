@@ -58,7 +58,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     const SizedBox(height: 32),
                     Text('Welcome back', style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 6),
-                    const Text('Sign in to find a tutor or manage your sessions.',
+                    Text('Sign in to find a tutor or manage your sessions.',
                         style: TextStyle(color: AppColors.inkSoft)),
                     const SizedBox(height: 24),
                     TextFormField(
@@ -88,7 +88,7 @@ class _LoginScreenState extends State<LoginScreen> {
                     ),
                     const SizedBox(height: 18),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      const Text('New to PeerTute?', style: TextStyle(color: AppColors.inkSoft)),
+                      Text('New to PeerTute?', style: TextStyle(color: AppColors.inkSoft)),
                       TextButton(onPressed: () => context.go('/signup'), child: const Text('Create an account')),
                     ]),
                   ],
@@ -110,14 +110,14 @@ class _Brand extends StatelessWidget {
       Container(
         width: 46, height: 46,
         decoration: BoxDecoration(
-          gradient: const LinearGradient(colors: [AppColors.teal, AppColors.tealDark]),
+          gradient: LinearGradient(colors: [AppColors.teal, AppColors.tealDark]),
           borderRadius: BorderRadius.circular(13),
         ),
         child: const Icon(Icons.school_rounded, color: Colors.white, size: 26),
       ),
       const SizedBox(width: 12),
-      Column(crossAxisAlignment: CrossAxisAlignment.start, children: const [
-        Text('PeerTute', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
+      Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        const Text('PeerTute', style: TextStyle(fontSize: 20, fontWeight: FontWeight.w800, letterSpacing: -0.3)),
         Text('Learn from your peers', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
       ]),
     ]);

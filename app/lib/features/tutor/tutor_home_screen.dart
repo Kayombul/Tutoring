@@ -61,7 +61,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
             ],
             SectionLabel(active.isEmpty ? 'Active' : 'Active (${active.length})'),
             if (active.isEmpty)
-              const Text('Nothing active right now.', style: TextStyle(color: AppColors.inkSoft))
+              Text('Nothing active right now.', style: TextStyle(color: AppColors.inkSoft))
             else
               ...active.map(_activeCard),
           ]),
@@ -84,19 +84,19 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(s.student.name, style: const TextStyle(fontWeight: FontWeight.w700)),
                   Text(s.course.label, maxLines: 1, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                 ]),
               ),
             ]),
             if (s.meetupLocation != null || (s.locationNote?.isNotEmpty ?? false)) ...[
               const SizedBox(height: 8),
               Row(children: [
-                const Icon(Icons.place_outlined, size: 16, color: AppColors.inkSoft),
+                Icon(Icons.place_outlined, size: 16, color: AppColors.inkSoft),
                 const SizedBox(width: 6),
                 Expanded(
                   child: Text(
                     [s.meetupLocation?.name, s.locationNote].where((e) => e != null && e.isNotEmpty).join(' · '),
-                    style: const TextStyle(color: AppColors.inkSoft, fontSize: 13),
+                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
                   ),
                 ),
               ]),
@@ -148,10 +148,10 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                   ]),
                   const SizedBox(height: 2),
                   Text('${s.course.code} · ${DateFormat.MMMd().add_jm().format(s.createdAt)}',
-                      style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                 ]),
               ),
-              const Icon(Icons.chevron_right_rounded, color: AppColors.inkSoft),
+              Icon(Icons.chevron_right_rounded, color: AppColors.inkSoft),
             ]),
           ),
         ),

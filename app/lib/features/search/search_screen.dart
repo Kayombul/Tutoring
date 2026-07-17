@@ -218,21 +218,21 @@ class _TutorCard extends StatelessWidget {
                 ]),
                 const SizedBox(height: 4),
                 Row(children: [
-                  const Icon(Icons.star_rounded, size: 17, color: AppColors.honey),
+                  Icon(Icons.star_rounded, size: 17, color: AppColors.honey),
                   const SizedBox(width: 3),
                   Text(tutor.reviewCount == 0 ? 'New' : tutor.averageRating.toStringAsFixed(1),
                       style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13.5)),
                   if (tutor.reviewCount > 0)
-                    Text('  (${tutor.reviewCount})', style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                    Text('  (${tutor.reviewCount})', style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                   const Spacer(),
                   if (tutor.defaultRate != null)
                     Text('K${tutor.defaultRate!.toStringAsFixed(0)}/hr',
-                        style: const TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
+                        style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
                 ]),
                 if (tutor.bio != null && tutor.bio!.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(tutor.bio!, maxLines: 2, overflow: TextOverflow.ellipsis,
-                      style: const TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.35)),
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.35)),
                 ],
               ]),
             ),

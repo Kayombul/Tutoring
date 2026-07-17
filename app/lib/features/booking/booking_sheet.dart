@@ -93,13 +93,13 @@ class _BookingSheetState extends State<BookingSheet> {
         children: [
           Text('Request a session', style: Theme.of(context).textTheme.titleLarge),
           const SizedBox(height: 4),
-          Text('with ${widget.tutor.name}', style: const TextStyle(color: AppColors.inkSoft)),
+          Text('with ${widget.tutor.name}', style: TextStyle(color: AppColors.inkSoft)),
           const SizedBox(height: 20),
           const SectionLabel('Meet at'),
           if (_loadingLocs)
             const Padding(padding: EdgeInsets.all(8), child: LinearProgressIndicator())
           else if (_locations.isEmpty)
-            const Text('No curated spots for this campus yet — add a note below.',
+            Text('No curated spots for this campus yet — add a note below.',
                 style: TextStyle(color: AppColors.inkSoft, fontSize: 13))
           else
             DropdownButtonFormField<String>(
@@ -125,7 +125,7 @@ class _BookingSheetState extends State<BookingSheet> {
           Container(
             padding: const EdgeInsets.all(12),
             decoration: BoxDecoration(color: AppColors.warnBg, borderRadius: BorderRadius.circular(12)),
-            child: const Row(children: [
+            child: Row(children: [
               Icon(Icons.info_outline_rounded, size: 18, color: AppColors.warn),
               SizedBox(width: 8),
               Expanded(

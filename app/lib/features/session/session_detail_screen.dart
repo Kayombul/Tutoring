@@ -114,7 +114,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           Text(view.counterpartyName, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
-          Text(s.course.label, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+          Text(s.course.label, style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
         ]),
       ),
       StatusPill(s.status),
@@ -131,9 +131,9 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
         border: Border.all(color: AppColors.teal.withValues(alpha: 0.18)),
       ),
       child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-        Text(p.title, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.tealDark)),
+        Text(p.title, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 16, color: AppColors.tealDark)),
         const SizedBox(height: 4),
-        Text(p.description, style: const TextStyle(height: 1.4, color: AppColors.ink)),
+        Text(p.description, style: TextStyle(height: 1.4, color: AppColors.ink)),
       ]),
     );
   }
@@ -148,7 +148,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Session timer', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          const Text('Both timers must agree — the server locks the lower time if they differ.',
+          Text('Both timers must agree — the server locks the lower time if they differ.',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
           const SizedBox(height: 14),
           _timerRow('You', view.iAmStudent ? s.studentTimerStart : s.tutorTimerStart,
@@ -211,13 +211,13 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Row(children: [
-          const Icon(Icons.place_outlined, color: AppColors.teal),
+          Icon(Icons.place_outlined, color: AppColors.teal),
           const SizedBox(width: 12),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
               Text(s.meetupLocation?.name ?? 'Meetup', style: const TextStyle(fontWeight: FontWeight.w600)),
               if (s.locationNote?.isNotEmpty ?? false)
-                Text(s.locationNote!, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                Text(s.locationNote!, style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
             ]),
           ),
         ]),
@@ -264,7 +264,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
 
   Widget _danger(String label, VoidCallback onTap) => OutlinedButton(
         onPressed: _busy ? null : onTap,
-        style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: const BorderSide(color: AppColors.dangerBg)),
+        style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger, side: BorderSide(color: AppColors.dangerBg)),
         child: Text(label),
       );
 

@@ -54,11 +54,11 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
                 Flexible(child: Text(t.name, style: const TextStyle(fontSize: 20, fontWeight: FontWeight.w800))),
                 if (t.verificationState == 'approved') ...[
                   const SizedBox(width: 6),
-                  const Icon(Icons.verified_rounded, size: 19, color: AppColors.teal),
+                  Icon(Icons.verified_rounded, size: 19, color: AppColors.teal),
                 ],
               ]),
               if (t.university != null)
-                Text(t.university!.name, style: const TextStyle(color: AppColors.inkSoft)),
+                Text(t.university!.name, style: TextStyle(color: AppColors.inkSoft)),
               const SizedBox(height: 6),
               _ratingRow(t.averageRating, t.reviewCount),
             ]),
@@ -90,7 +90,7 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
         const SizedBox(height: 20),
         SectionLabel('Reviews (${t.reviewCount})'),
         if (t.reviews.isEmpty)
-          const Text('No reviews yet — be the first to book.', style: TextStyle(color: AppColors.inkSoft))
+          Text('No reviews yet — be the first to book.', style: TextStyle(color: AppColors.inkSoft))
         else
           ...t.reviews.map(_reviewTile),
         const SizedBox(height: 8),
@@ -119,7 +119,7 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
           const SizedBox(width: 8),
           Text(r.author, style: const TextStyle(fontWeight: FontWeight.w600, fontSize: 13)),
           const Spacer(),
-          Text(DateFormat.yMMMd().format(r.createdAt), style: const TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+          Text(DateFormat.yMMMd().format(r.createdAt), style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
         ]),
         if (r.comment != null && r.comment!.isNotEmpty) ...[
           const SizedBox(height: 4),
@@ -135,7 +135,7 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
           child: Column(children: [
             Text(value, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 15)),
             const SizedBox(height: 2),
-            Text(label, style: const TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+            Text(label, style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
           ]),
         ),
       );

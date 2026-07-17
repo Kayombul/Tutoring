@@ -155,7 +155,7 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
         ],
         const SectionLabel('Courses you teach'),
         if (_courses.isEmpty)
-          const Text('Pick a program to choose courses.', style: TextStyle(color: AppColors.inkSoft))
+          Text('Pick a program to choose courses.', style: TextStyle(color: AppColors.inkSoft))
         else
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final c in _courses)

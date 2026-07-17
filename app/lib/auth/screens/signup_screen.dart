@@ -62,7 +62,7 @@ class _SignupScreenState extends State<SignupScreen> {
                   children: [
                     Text('Create your account', style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 6),
-                    const Text('Your phone number is also used for mobile-money if you tutor.',
+                    Text('Your phone number is also used for mobile-money if you tutor.',
                         style: TextStyle(color: AppColors.inkSoft)),
                     const SizedBox(height: 24),
                     TextFormField(
@@ -105,7 +105,7 @@ class _SignupScreenState extends State<SignupScreen> {
                     ),
                     const SizedBox(height: 16),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
-                      const Text('Already have an account?', style: TextStyle(color: AppColors.inkSoft)),
+                      Text('Already have an account?', style: TextStyle(color: AppColors.inkSoft)),
                       TextButton(onPressed: () => context.go('/login'), child: const Text('Sign in')),
                     ]),
                   ],

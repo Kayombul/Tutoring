@@ -1,26 +1,105 @@
 import 'package:flutter/material.dart';
 
+/// One brightness's worth of PeerTute brand + semantic colours. Both [_light] and
+/// [_dark] are the single source of truth — [AppColors]'s static getters and
+/// [buildAppTheme] both read from here, so there is exactly one place the palette
+/// is defined.
+class _Palette {
+  const _Palette({
+    required this.teal,
+    required this.tealDark,
+    required this.honey,
+    required this.ink,
+    required this.inkSoft,
+    required this.surface,
+    required this.card,
+    required this.line,
+    required this.ok,
+    required this.okBg,
+    required this.warn,
+    required this.warnBg,
+    required this.danger,
+    required this.dangerBg,
+    required this.neutral,
+    required this.neutralBg,
+  });
+
+  final Color teal, tealDark, honey, ink, inkSoft, surface, card, line;
+  final Color ok, okBg, warn, warnBg, danger, dangerBg, neutral, neutralBg;
+}
+
+const _light = _Palette(
+  teal: Color(0xFF0E8074),
+  tealDark: Color(0xFF0B615A),
+  honey: Color(0xFFE0A02E),
+  ink: Color(0xFF1B2422),
+  inkSoft: Color(0xFF5A6866),
+  surface: Color(0xFFFBF9F5), // warm off-white
+  card: Color(0xFFFFFFFF),
+  line: Color(0xFFE9E5DD),
+  ok: Color(0xFF157F5B),
+  okBg: Color(0xFFE4F3EC),
+  warn: Color(0xFF9A6412),
+  warnBg: Color(0xFFFBF0DA),
+  danger: Color(0xFFB4392B),
+  dangerBg: Color(0xFFFBE9E6),
+  neutral: Color(0xFF5A6866),
+  neutralBg: Color(0xFFEFEBE3),
+);
+
+const _dark = _Palette(
+  teal: Color(0xFF5DCAA5),
+  tealDark: Color(0xFF3FA184),
+  honey: Color(0xFFF0B84A),
+  ink: Color(0xFFEDEAE3),
+  inkSoft: Color(0xFF9BA8A5),
+  surface: Color(0xFF12181A),
+  card: Color(0xFF1B2320),
+  line: Color(0xFF2C3532),
+  ok: Color(0xFF5DCAA5),
+  okBg: Color(0xFF123D2E),
+  warn: Color(0xFFF0B84A),
+  warnBg: Color(0xFF3D2F10),
+  danger: Color(0xFFE87F72),
+  dangerBg: Color(0xFF3D1815),
+  neutral: Color(0xFF9BA8A5),
+  neutralBg: Color(0xFF262B27),
+);
+
+_Palette _paletteFor(Brightness b) => b == Brightness.dark ? _dark : _light;
+
 /// PeerTute brand + semantic colours. Teal anchors the brand (shared with the admin
 /// console); honey is the warm accent for highlights, ratings, and the Phase-2 XP hooks.
+///
+/// Every field is a getter over the palette for the current [setBrightness] value, so
+/// every existing `AppColors.x` call site across the app repaints correctly on a theme
+/// change without being rewritten — [ThemeController] keeps this in sync with the
+/// active [ThemeMode] and, in system mode, the live platform brightness.
 class AppColors {
-  static const teal = Color(0xFF0E8074);
-  static const tealDark = Color(0xFF0B615A);
-  static const honey = Color(0xFFE0A02E);
-  static const ink = Color(0xFF1B2422);
-  static const inkSoft = Color(0xFF5A6866);
-  static const surface = Color(0xFFFBF9F5); // warm off-white
-  static const card = Color(0xFFFFFFFF);
-  static const line = Color(0xFFE9E5DD);
+  static Brightness _brightness = Brightness.light;
+
+  static void setBrightness(Brightness b) => _brightness = b;
+
+  static _Palette get _p => _paletteFor(_brightness);
+
+  static Color get teal => _p.teal;
+  static Color get tealDark => _p.tealDark;
+  static Color get honey => _p.honey;
+  static Color get ink => _p.ink;
+  static Color get inkSoft => _p.inkSoft;
+  static Color get surface => _p.surface;
+  static Color get card => _p.card;
+  static Color get line => _p.line;
 
   // Semantic status (approved/active, pending/grace, flagged/expired, neutral).
-  static const ok = Color(0xFF157F5B);
-  static const okBg = Color(0xFFE4F3EC);
-  static const warn = Color(0xFF9A6412);
-  static const warnBg = Color(0xFFFBF0DA);
-  static const danger = Color(0xFFB4392B);
-  static const dangerBg = Color(0xFFFBE9E6);
-  static const neutral = Color(0xFF5A6866);
-  static const neutralBg = Color(0xFFEFEBE3);
+  static Color get ok => _p.ok;
+  static Color get okBg => _p.okBg;
+  static Color get warn => _p.warn;
+  static Color get warnBg => _p.warnBg;
+  static Color get danger => _p.danger;
+  static Color get dangerBg => _p.dangerBg;
+  static Color get neutral => _p.neutral;
+  static Color get neutralBg => _p.neutralBg;
 }
 
 /// A tone for a status pill/badge, derived from a backend status string.
@@ -53,46 +132,52 @@ StatusTone toneFor(String status) {
   }
 }
 
-ThemeData buildAppTheme() {
+/// Builds the [ThemeData] for one brightness. Called twice — once for
+/// [MaterialApp.theme], once for [MaterialApp.darkTheme] — so it takes the palette
+/// as a parameter rather than reading the mutable [AppColors] global, keeping both
+/// ThemeData trees deterministic regardless of the app's current brightness.
+ThemeData buildAppTheme(Brightness brightness) {
+  final p = _paletteFor(brightness);
+
   final scheme = ColorScheme.fromSeed(
-    seedColor: AppColors.teal,
-    brightness: Brightness.light,
+    seedColor: p.teal,
+    brightness: brightness,
   ).copyWith(
-    primary: AppColors.teal,
-    secondary: AppColors.honey,
-    surface: AppColors.surface,
-    onSurface: AppColors.ink,
+    primary: p.teal,
+    secondary: p.honey,
+    surface: p.surface,
+    onSurface: p.ink,
   );
 
   const radius = 16.0;
   final base = ThemeData(useMaterial3: true, colorScheme: scheme);
 
   return base.copyWith(
-    scaffoldBackgroundColor: AppColors.surface,
+    scaffoldBackgroundColor: p.surface,
     textTheme: base.textTheme
-        .apply(bodyColor: AppColors.ink, displayColor: AppColors.ink)
+        .apply(bodyColor: p.ink, displayColor: p.ink)
         .copyWith(
           headlineSmall: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.3),
           titleLarge: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.2),
           titleMedium: const TextStyle(fontWeight: FontWeight.w600),
           labelLarge: const TextStyle(fontWeight: FontWeight.w600),
         ),
-    appBarTheme: const AppBarTheme(
-      backgroundColor: AppColors.surface,
-      foregroundColor: AppColors.ink,
+    appBarTheme: AppBarTheme(
+      backgroundColor: p.surface,
+      foregroundColor: p.ink,
       elevation: 0,
       scrolledUnderElevation: 0.5,
       centerTitle: false,
       titleTextStyle: TextStyle(
-        color: AppColors.ink, fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.2),
+        color: p.ink, fontSize: 19, fontWeight: FontWeight.w700, letterSpacing: -0.2),
     ),
     cardTheme: CardThemeData(
-      color: AppColors.card,
+      color: p.card,
       elevation: 0,
       margin: EdgeInsets.zero,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(radius),
-        side: const BorderSide(color: AppColors.line),
+        side: BorderSide(color: p.line),
       ),
     ),
     filledButtonTheme: FilledButtonThemeData(
@@ -105,38 +190,38 @@ ThemeData buildAppTheme() {
     outlinedButtonTheme: OutlinedButtonThemeData(
       style: OutlinedButton.styleFrom(
         minimumSize: const Size(0, 52),
-        foregroundColor: AppColors.ink,
-        side: const BorderSide(color: AppColors.line),
+        foregroundColor: p.ink,
+        side: BorderSide(color: p.line),
         textStyle: const TextStyle(fontSize: 15, fontWeight: FontWeight.w600),
         shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(14)),
       ),
     ),
     inputDecorationTheme: InputDecorationTheme(
       filled: true,
-      fillColor: AppColors.card,
+      fillColor: p.card,
       contentPadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 15),
       border: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.line),
+        borderSide: BorderSide(color: p.line),
       ),
       enabledBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.line),
+        borderSide: BorderSide(color: p.line),
       ),
       focusedBorder: OutlineInputBorder(
         borderRadius: BorderRadius.circular(14),
-        borderSide: const BorderSide(color: AppColors.teal, width: 1.6),
+        borderSide: BorderSide(color: p.teal, width: 1.6),
       ),
     ),
     chipTheme: base.chipTheme.copyWith(
-      backgroundColor: AppColors.neutralBg,
+      backgroundColor: p.neutralBg,
       side: BorderSide.none,
       labelStyle: const TextStyle(fontWeight: FontWeight.w600, fontSize: 12.5),
     ),
-    dividerTheme: const DividerThemeData(color: AppColors.line, thickness: 1, space: 1),
+    dividerTheme: DividerThemeData(color: p.line, thickness: 1, space: 1),
     navigationBarTheme: NavigationBarThemeData(
-      backgroundColor: AppColors.card,
-      indicatorColor: AppColors.teal.withValues(alpha: 0.12),
+      backgroundColor: p.card,
+      indicatorColor: p.teal.withValues(alpha: 0.12),
       elevation: 0,
       height: 66,
       labelTextStyle: WidgetStateProperty.all(

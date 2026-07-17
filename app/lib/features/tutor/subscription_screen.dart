@@ -72,7 +72,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
       const SectionLabel('Mobile-money method'),
       Card(
         child: ListTile(
-          leading: const Icon(Icons.smartphone_rounded, color: AppColors.teal),
+          leading: Icon(Icons.smartphone_rounded, color: AppColors.teal),
           title: Text(s.hasPaymentMethod ? '${s.provider!.toUpperCase()} · ${s.maskedNumber}' : 'Not set up'),
           subtitle: Text(s.hasPaymentMethod ? 'Charged on renewal' : 'Add a number to pay'),
           trailing: TextButton(onPressed: _busy ? null : _editPaymentMethod, child: Text(s.hasPaymentMethod ? 'Change' : 'Add')),
@@ -94,15 +94,15 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         label: Text(price == null ? 'Pricing not set yet' : 'Pay ${_money(price, s.currency)} now'),
       ),
       if (price == null)
-        const Padding(
-          padding: EdgeInsets.only(top: 8),
+        Padding(
+          padding: const EdgeInsets.only(top: 8),
           child: Text('The monthly price hasn’t been set yet — check back soon.',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5), textAlign: TextAlign.center),
         ),
       const SizedBox(height: 24),
       const SectionLabel('Payment history'),
       if (_payments.isEmpty)
-        const Text('No payments yet.', style: TextStyle(color: AppColors.inkSoft))
+        Text('No payments yet.', style: TextStyle(color: AppColors.inkSoft))
       else
         ..._payments.map(_paymentTile),
     ]);
@@ -138,7 +138,7 @@ class _SubscriptionScreenState extends State<SubscriptionScreen> {
         Text(label, style: TextStyle(fontSize: 22, fontWeight: FontWeight.w800, color: color)),
         if (date.isNotEmpty) ...[
           const SizedBox(height: 4),
-          Text(date, style: const TextStyle(color: AppColors.inkSoft)),
+          Text(date, style: TextStyle(color: AppColors.inkSoft)),
         ],
       ]),
     );
@@ -217,7 +217,7 @@ class _PaymentMethodSheetState extends State<_PaymentMethodSheet> {
           decoration: const InputDecoration(labelText: 'Number', hintText: '+2609…'),
         ),
         const SizedBox(height: 8),
-        const Text('Only a masked reference is stored — never your full number.',
+        Text('Only a masked reference is stored — never your full number.',
             style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
         const SizedBox(height: 18),
         FilledButton(

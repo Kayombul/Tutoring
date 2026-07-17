@@ -30,8 +30,8 @@ class ProfileScreen extends StatelessWidget {
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(user.name, style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700)),
                   const SizedBox(height: 2),
-                  Text(user.email, style: const TextStyle(color: AppColors.inkSoft)),
-                  Text(user.phone, style: const TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                  Text(user.email, style: TextStyle(color: AppColors.inkSoft)),
+                  Text(user.phone, style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                 ]),
               ),
             ]),
@@ -63,7 +63,7 @@ class ProfileScreen extends StatelessWidget {
           Card(
             child: Column(children: [
               ListTile(
-                leading: const Icon(Icons.verified_rounded, color: AppColors.teal),
+                leading: Icon(Icons.verified_rounded, color: AppColors.teal),
                 title: const Text('Verification'),
                 subtitle: const Text('Go live in search'),
                 trailing: const Icon(Icons.chevron_right_rounded),
@@ -72,7 +72,7 @@ class ProfileScreen extends StatelessWidget {
               ),
               const Divider(height: 1),
               ListTile(
-                leading: const Icon(Icons.card_membership_rounded, color: AppColors.teal),
+                leading: Icon(Icons.card_membership_rounded, color: AppColors.teal),
                 title: const Text('Subscription'),
                 subtitle: const Text('Plan, mobile money & billing'),
                 trailing: const Icon(Icons.chevron_right_rounded),
@@ -105,7 +105,7 @@ class ProfileScreen extends StatelessWidget {
       title: Text(title, style: TextStyle(fontWeight: FontWeight.w600, color: enabled ? null : AppColors.inkSoft)),
       subtitle: Text(subtitle),
       trailing: !enabled
-          ? const Text('Not set up', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5))
+          ? Text('Not set up', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5))
           : active
               ? const StatusPill('active')
               : TextButton(onPressed: () => auth.setActiveRole(role), child: const Text('Switch')),

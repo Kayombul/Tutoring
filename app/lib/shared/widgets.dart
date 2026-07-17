@@ -65,9 +65,9 @@ class ErrorView extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(32),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
-            const Icon(Icons.cloud_off_rounded, size: 36, color: AppColors.inkSoft),
+            Icon(Icons.cloud_off_rounded, size: 36, color: AppColors.inkSoft),
             const SizedBox(height: 12),
-            Text(message, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.inkSoft)),
+            Text(message, textAlign: TextAlign.center, style: TextStyle(color: AppColors.inkSoft)),
             if (onRetry != null) ...[
               const SizedBox(height: 16),
               OutlinedButton(onPressed: onRetry, child: const Text('Try again')),
@@ -93,7 +93,7 @@ class EmptyView extends StatelessWidget {
             Text(title, style: const TextStyle(fontSize: 16, fontWeight: FontWeight.w700)),
             if (message != null) ...[
               const SizedBox(height: 6),
-              Text(message!, textAlign: TextAlign.center, style: const TextStyle(color: AppColors.inkSoft)),
+              Text(message!, textAlign: TextAlign.center, style: TextStyle(color: AppColors.inkSoft)),
             ],
           ]),
         ),
@@ -108,7 +108,7 @@ class SectionLabel extends StatelessWidget {
   Widget build(BuildContext context) => Padding(
         padding: const EdgeInsets.only(bottom: 10, top: 4),
         child: Text(text.toUpperCase(),
-            style: const TextStyle(
+            style: TextStyle(
                 fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: AppColors.inkSoft)),
       );
 }
