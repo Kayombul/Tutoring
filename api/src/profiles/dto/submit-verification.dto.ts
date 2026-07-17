@@ -1,9 +1,9 @@
 import { IsString, MaxLength, MinLength } from 'class-validator';
 
 /**
- * A tutor submits for verification (FR-3.4). The refs point to files the client has
- * already uploaded to object storage (S3/R2) via signed URLs — the API stores only the
- * reference, never the file. Staff review these in the admin app.
+ * A tutor submits for verification (FR-3.4). The refs are storage keys returned by
+ * POST /api/me/verification-documents (the client uploads the bytes first). The API stores
+ * only the key; staff view the documents in the admin app.
  */
 export class SubmitVerificationDto {
   @IsString()
