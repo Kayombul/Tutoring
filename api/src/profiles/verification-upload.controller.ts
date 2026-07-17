@@ -14,8 +14,13 @@ import { VerificationUploadService } from './verification-upload.service';
 import { UploadVerificationDocumentDto } from './dto/upload-verification-document.dto';
 import type { AuthUser } from '../auth/types';
 
-// Hard ceiling (abuse guard). The real per-file limit (UPLOAD_MAX_BYTES) is enforced in the service.
-const MULTER_CEILING_BYTES = 26214400; // 25 MiB
+// Multer's ceiling tracks the configured business cap (UPLOAD_MAX_BYTES), with a small margin
+// so an oversize request is rejected by the service's explicit check (which returns a 400)
+// rather than by multer itself.
+const rawMax = Number(process.env.UPLOAD_MAX_BYTES);
+const MAX_UPLOAD_BYTES =
+  Number.isFinite(rawMax) && rawMax > 0 ? rawMax : 8388608;
+const MULTER_CEILING_BYTES = MAX_UPLOAD_BYTES + 1048576 * 4;
 
 @UseGuards(JwtAuthGuard)
 @Controller('me')

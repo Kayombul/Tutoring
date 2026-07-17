@@ -84,8 +84,8 @@ describe('Admin backend (e2e)', () => {
   it('runs the verification loop: submit → approve → discoverable', async () => {
     expect(await inSearch(u.tutor.id)).toBe(false); // unverified
     await sPost('/api/me/tutor-verification', u.tutor.token, {
-      resultSlipRef: 's3://slips/x.jpg',
-      livePhotoRef: 's3://selfies/x.jpg',
+      resultSlipRef: `verification/${u.tutor.id}/slip.jpg`,
+      livePhotoRef: `verification/${u.tutor.id}/selfie.jpg`,
     }).expect(200);
 
     const queue = await sGet('/api/admin/verifications', modTok).expect(200);

@@ -43,9 +43,8 @@ export class VerificationUploadService {
         `Unsupported file type for ${type}: ${file.mimetype}`,
       );
     }
-    const max = Number(
-      this.config.get<string>('UPLOAD_MAX_BYTES') ?? DEFAULT_MAX_BYTES,
-    );
+    const raw = Number(this.config.get<string>('UPLOAD_MAX_BYTES'));
+    const max = Number.isFinite(raw) && raw > 0 ? raw : DEFAULT_MAX_BYTES;
     if (file.size > max) throw new BadRequestException('File is too large');
 
     const key = keyFor(uid.toString(), type, file.mimetype);

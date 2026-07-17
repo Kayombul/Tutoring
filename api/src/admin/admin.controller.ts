@@ -152,6 +152,7 @@ export class AdminController {
       'Content-Type': obj.contentType,
       'Content-Length': String(obj.body.length),
       'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
     });
     res.send(obj.body);
   }

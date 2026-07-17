@@ -210,6 +210,15 @@ export class ProfilesService {
     const uid = toBigId(userId);
     await this.assertTutorExists(uid);
 
+    const prefix = `verification/${uid}/`;
+    for (const ref of [dto.resultSlipRef, dto.livePhotoRef]) {
+      if (!ref.startsWith(prefix)) {
+        throw new BadRequestException(
+          'Document reference does not belong to you',
+        );
+      }
+    }
+
     // Capture the keys of any prior pending docs so we can purge their bytes after the swap.
     const superseded = await this.prisma.verification_document.findMany({
       where: { tutor_id: uid, status: 'pending' },

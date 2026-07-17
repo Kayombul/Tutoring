@@ -113,6 +113,15 @@ describe('Verification uploads (e2e)', () => {
       .expect(400);
   });
 
+  it('rejects a verification submit with a ref outside the caller namespace', async () => {
+    await post('/api/me/tutor-verification', tutorTok)
+      .send({
+        resultSlipRef: 'verification/999999/abc.png',
+        livePhotoRef: 'verification/999999/def.png',
+      })
+      .expect(400);
+  });
+
   it('forbids a non-tutor from uploading', async () => {
     await post('/api/me/verification-documents', studentTok)
       .field('type', 'result_slip')
