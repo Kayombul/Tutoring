@@ -39,6 +39,9 @@ dependencies:
   http: ^1.6.0
   shared_preferences: ^2.5.5
   intl: ^0.20.3
+  file_picker: ^8.1.4
+  image_picker: ^1.1.2
+  http_parser: ^4.0.2
 
 dev_dependencies:
   flutter_test:

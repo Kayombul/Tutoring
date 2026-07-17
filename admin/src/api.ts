@@ -265,3 +265,18 @@ export const api = {
   extendTrial: (tutorId: string, days: number) =>
     raw<unknown>('POST', `/admin/subscriptions/${tutorId}/extend-trial`, { days }),
 }
+
+/** Fetch a binary document (with token + one refresh retry) as a Blob. */
+export async function getBlob(path: string, retry = true): Promise<Blob> {
+  const headers: Record<string, string> = {}
+  if (tokens.access) headers['Authorization'] = `Bearer ${tokens.access}`
+  const res = await fetch(`/api${path}`, { headers })
+  if (res.status === 401 && retry && tokens.refresh) {
+    if (await tryRefresh()) return getBlob(path, false)
+    tokens.clear()
+    onUnauthorized?.()
+    throw new ApiError(401, 'Your session has expired. Sign in again.')
+  }
+  if (!res.ok) throw new ApiError(res.status, res.statusText)
+  return res.blob()
+}

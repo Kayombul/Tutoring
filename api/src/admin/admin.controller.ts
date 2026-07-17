@@ -1,4 +1,5 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import { Body, Controller, Get, HttpCode, Param, Post, Query, Res, UseGuards } from '@nestjs/common';
+import type { Response } from 'express';
 import { StaffJwtGuard } from './auth/staff-jwt.guard';
 import { RolesGuard } from './auth/roles.guard';
 import { Roles } from './auth/roles.decorator';
@@ -142,6 +143,18 @@ export class AdminController {
     @Body() dto: RejectVerificationDto,
   ) {
     return this.verification.reject(staff.staffId, tutorId, dto.reason);
+  }
+
+  @Get('verification-documents/:id/content')
+  async documentContent(@Param('id') id: string, @Res() res: Response) {
+    const obj = await this.verification.getDocumentContent(id);
+    res.set({
+      'Content-Type': obj.contentType,
+      'Content-Length': String(obj.body.length),
+      'Cache-Control': 'private, no-store',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(obj.body);
   }
 
   // --- subscriptions (FR-9.5) ---

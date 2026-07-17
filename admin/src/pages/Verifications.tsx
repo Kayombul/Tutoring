@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import { api } from '../api'
-import { Empty, ErrorBanner, ListSkeleton, Modal, Pager, Pill, fmtDate, runAction, useAsync } from '../ui'
+import { DocThumb } from '../components/DocThumb'
+import { Empty, ErrorBanner, ListSkeleton, Modal, Pager, Pill, runAction, useAsync } from '../ui'
 
 export function Verifications() {
   const [page, setPage] = useState(1)
@@ -34,7 +35,7 @@ export function Verifications() {
                 <div className="rec-fields">
                   {v.documents.length === 0 && <span className="muted">No documents submitted</span>}
                   {v.documents.map((d) => (
-                    <span key={d.id}><b>{d.type.replace(/_/g, ' ')}</b><span className="mono" title={d.fileRef}>{d.fileRef.slice(0, 22)}{d.fileRef.length > 22 ? '…' : ''}</span> · {fmtDate(d.createdAt)}</span>
+                    <DocThumb key={d.id} id={d.id} type={d.type} />
                   ))}
                 </div>
               </div>

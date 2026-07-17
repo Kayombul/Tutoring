@@ -1,6 +1,7 @@
 import {
   BadRequestException,
   ConflictException,
+  Inject,
   Injectable,
   NotFoundException,
 } from '@nestjs/common';
@@ -11,6 +12,8 @@ import { TutorRegistrationDto } from './dto/tutor-registration.dto';
 import { UpdateTutorProfileDto } from './dto/update-tutor-profile.dto';
 import { SubmitVerificationDto } from './dto/submit-verification.dto';
 import { doc_type, verification_status } from '../generated/prisma/client';
+import { STORAGE_PROVIDER } from '../storage/storage.provider';
+import type { StorageProvider } from '../storage/storage.provider';
 
 interface ResolvedHierarchy {
   universityId: bigint | null;
@@ -20,7 +23,10 @@ interface ResolvedHierarchy {
 
 @Injectable()
 export class ProfilesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+  ) {}
 
   // --- Student ---
 
@@ -34,23 +40,32 @@ export class ProfilesService {
     }
     return {
       userId: p.user_id.toString(),
-      university: p.university ? { id: p.university.id.toString(), name: p.university.name } : null,
-      school: p.school ? { id: p.school.id.toString(), name: p.school.name } : null,
-      program: p.program ? { id: p.program.id.toString(), name: p.program.name } : null,
+      university: p.university
+        ? { id: p.university.id.toString(), name: p.university.name }
+        : null,
+      school: p.school
+        ? { id: p.school.id.toString(), name: p.school.name }
+        : null,
+      program: p.program
+        ? { id: p.program.id.toString(), name: p.program.name }
+        : null,
       bio: p.bio,
     };
   }
 
   async updateStudentProfile(userId: string, dto: UpdateStudentProfileDto) {
     const uid = toBigId(userId);
-    const existing = await this.prisma.student_profile.findUnique({ where: { user_id: uid } });
+    const existing = await this.prisma.student_profile.findUnique({
+      where: { user_id: uid },
+    });
     if (!existing) {
       throw new NotFoundException('Student profile not found');
     }
 
     // Merge provided ids over current, then validate/derive the resulting hierarchy.
     const merged = {
-      universityId: dto.universityId ?? existing.university_id?.toString() ?? null,
+      universityId:
+        dto.universityId ?? existing.university_id?.toString() ?? null,
       schoolId: dto.schoolId ?? existing.school_id?.toString() ?? null,
       programId: dto.programId ?? existing.program_id?.toString() ?? null,
     };
@@ -72,7 +87,9 @@ export class ProfilesService {
 
   async registerTutor(userId: string, dto: TutorRegistrationDto) {
     const uid = toBigId(userId);
-    const existing = await this.prisma.tutor_profile.findUnique({ where: { user_id: uid } });
+    const existing = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: uid },
+    });
     if (existing) {
       throw new ConflictException('Already registered as a tutor');
     }
@@ -82,7 +99,10 @@ export class ProfilesService {
     const courseIds = await this.resolveCourseIds(dto.courseIds ?? []);
 
     await this.prisma.$transaction([
-      this.prisma.app_user.update({ where: { id: uid }, data: { is_tutor: true } }),
+      this.prisma.app_user.update({
+        where: { id: uid },
+        data: { is_tutor: true },
+      }),
       this.prisma.tutor_profile.create({
         data: {
           user_id: uid,
@@ -108,7 +128,10 @@ export class ProfilesService {
       where: { user_id: toBigId(userId) },
       include: {
         university: true,
-        tutor_specialization: { include: { course: true }, orderBy: { course_id: 'asc' } },
+        tutor_specialization: {
+          include: { course: true },
+          orderBy: { course_id: 'asc' },
+        },
       },
     });
     if (!p) {
@@ -116,7 +139,9 @@ export class ProfilesService {
     }
     return {
       userId: p.user_id.toString(),
-      university: p.university ? { id: p.university.id.toString(), name: p.university.name } : null,
+      university: p.university
+        ? { id: p.university.id.toString(), name: p.university.name }
+        : null,
       verificationState: p.verification_state,
       defaultRate: p.default_rate == null ? null : Number(p.default_rate),
       defaultHours: p.default_hours,
@@ -147,8 +172,12 @@ export class ProfilesService {
       where: { user_id: uid },
       data: {
         ...(universityId !== undefined ? { university_id: universityId } : {}),
-        ...(dto.defaultRate !== undefined ? { default_rate: dto.defaultRate } : {}),
-        ...(dto.defaultHours !== undefined ? { default_hours: dto.defaultHours } : {}),
+        ...(dto.defaultRate !== undefined
+          ? { default_rate: dto.defaultRate }
+          : {}),
+        ...(dto.defaultHours !== undefined
+          ? { default_hours: dto.defaultHours }
+          : {}),
         ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
       },
     });
@@ -174,26 +203,65 @@ export class ProfilesService {
   /**
    * Submit verification documents (FR-3.4): a stamped result slip + a live-photo-to-ID
    * selfie. Moves the tutor to 'pending' for staff review in the admin app. Re-submitting
-   * replaces any prior pending documents.
+   * replaces any prior pending documents; the superseded documents' bytes are purged from
+   * storage on a best-effort basis after the DB swap commits.
    */
   async submitVerification(userId: string, dto: SubmitVerificationDto) {
     const uid = toBigId(userId);
     await this.assertTutorExists(uid);
+
+    const prefix = `verification/${uid}/`;
+    for (const ref of [dto.resultSlipRef, dto.livePhotoRef]) {
+      if (!ref.startsWith(prefix)) {
+        throw new BadRequestException(
+          'Document reference does not belong to you',
+        );
+      }
+    }
+
+    // Capture the keys of any prior pending docs so we can purge their bytes after the swap.
+    const superseded = await this.prisma.verification_document.findMany({
+      where: { tutor_id: uid, status: 'pending' },
+      select: { file_ref: true },
+    });
+
     await this.prisma.$transaction([
       this.prisma.verification_document.deleteMany({
         where: { tutor_id: uid, status: 'pending' },
       }),
       this.prisma.verification_document.create({
-        data: { tutor_id: uid, type: doc_type.result_slip, file_ref: dto.resultSlipRef },
+        data: {
+          tutor_id: uid,
+          type: doc_type.result_slip,
+          file_ref: dto.resultSlipRef,
+        },
       }),
       this.prisma.verification_document.create({
-        data: { tutor_id: uid, type: doc_type.live_photo, file_ref: dto.livePhotoRef },
+        data: {
+          tutor_id: uid,
+          type: doc_type.live_photo,
+          file_ref: dto.livePhotoRef,
+        },
       }),
       this.prisma.tutor_profile.update({
         where: { user_id: uid },
         data: { verification_state: verification_status.pending },
       }),
     ]);
+
+    // Best-effort: never fail the submit because an orphaned blob could not be deleted.
+    for (const doc of superseded) {
+      if (
+        doc.file_ref === dto.resultSlipRef ||
+        doc.file_ref === dto.livePhotoRef
+      )
+        continue;
+      try {
+        await this.storage.delete(doc.file_ref);
+      } catch {
+        /* orphan cleanup is non-critical */
+      }
+    }
     return this.getTutorProfile(userId);
   }
 
@@ -209,9 +277,13 @@ export class ProfilesService {
     schoolId: string | null;
     programId: string | null;
   }): Promise<ResolvedHierarchy> {
-    let universityId = input.universityId ? toBigId(input.universityId, 'universityId') : null;
+    let universityId = input.universityId
+      ? toBigId(input.universityId, 'universityId')
+      : null;
     let schoolId = input.schoolId ? toBigId(input.schoolId, 'schoolId') : null;
-    const programId = input.programId ? toBigId(input.programId, 'programId') : null;
+    const programId = input.programId
+      ? toBigId(input.programId, 'programId')
+      : null;
 
     if (programId !== null) {
       const program = await this.prisma.program.findUnique({
@@ -222,20 +294,31 @@ export class ProfilesService {
         throw new BadRequestException('program not found');
       }
       if (schoolId !== null && program.school_id !== schoolId) {
-        throw new BadRequestException('program does not belong to the given school');
+        throw new BadRequestException(
+          'program does not belong to the given school',
+        );
       }
       schoolId = program.school_id;
-      if (universityId !== null && program.school.university_id !== universityId) {
-        throw new BadRequestException('school does not belong to the given university');
+      if (
+        universityId !== null &&
+        program.school.university_id !== universityId
+      ) {
+        throw new BadRequestException(
+          'school does not belong to the given university',
+        );
       }
       universityId = program.school.university_id;
     } else if (schoolId !== null) {
-      const school = await this.prisma.school.findUnique({ where: { id: schoolId } });
+      const school = await this.prisma.school.findUnique({
+        where: { id: schoolId },
+      });
       if (!school) {
         throw new BadRequestException('school not found');
       }
       if (universityId !== null && school.university_id !== universityId) {
-        throw new BadRequestException('school does not belong to the given university');
+        throw new BadRequestException(
+          'school does not belong to the given university',
+        );
       }
       universityId = school.university_id;
     } else if (universityId !== null) {
@@ -247,7 +330,9 @@ export class ProfilesService {
 
   /** Validate every course id exists; return them as BigInts (deduplicated). */
   private async resolveCourseIds(courseIdStrings: string[]): Promise<bigint[]> {
-    const ids = [...new Set(courseIdStrings)].map((c) => toBigId(c, 'courseId'));
+    const ids = [...new Set(courseIdStrings)].map((c) =>
+      toBigId(c, 'courseId'),
+    );
     if (ids.length === 0) {
       return [];
     }
@@ -262,7 +347,10 @@ export class ProfilesService {
   }
 
   private async assertUniversityExists(id: bigint): Promise<void> {
-    const found = await this.prisma.university.findUnique({ where: { id }, select: { id: true } });
+    const found = await this.prisma.university.findUnique({
+      where: { id },
+      select: { id: true },
+    });
     if (!found) {
       throw new BadRequestException('university not found');
     }
@@ -274,7 +362,9 @@ export class ProfilesService {
       select: { user_id: true },
     });
     if (!found) {
-      throw new NotFoundException('Tutor profile not found — register as a tutor first');
+      throw new NotFoundException(
+        'Tutor profile not found — register as a tutor first',
+      );
     }
   }
 }

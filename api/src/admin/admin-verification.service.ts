@@ -1,14 +1,17 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Inject, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from './audit.service';
 import { toBigId } from '../common/ids';
 import { admin_action_type, doc_status, verification_status } from '../generated/prisma/client';
+import { STORAGE_PROVIDER, StorageObjectNotFoundError } from '../storage/storage.provider';
+import type { StorageProvider, StoredObject } from '../storage/storage.provider';
 
 @Injectable()
 export class AdminVerificationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
   ) {}
 
   /** Tutors awaiting verification review (FR-9.4), with their submitted documents. */
@@ -81,6 +84,22 @@ export class AdminVerificationService {
       }),
     ]);
     return { tutorId, verificationState: verification_status.rejected };
+  }
+
+  /** Load a verification document's bytes for staff review (FR-9.4). */
+  async getDocumentContent(documentId: string): Promise<StoredObject> {
+    const id = toBigId(documentId, 'documentId');
+    const doc = await this.prisma.verification_document.findUnique({
+      where: { id },
+      select: { file_ref: true },
+    });
+    if (!doc) throw new NotFoundException('Document not found');
+    try {
+      return await this.storage.getObject(doc.file_ref);
+    } catch (e) {
+      if (e instanceof StorageObjectNotFoundError) throw new NotFoundException('Document file not found');
+      throw e;
+    }
   }
 
   private async assertTutor(tutorId: string): Promise<bigint> {

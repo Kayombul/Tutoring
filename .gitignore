@@ -36,3 +36,7 @@ Thumbs.db
 .idea/
 .vscode/*
 !.vscode/extensions.json
+
+# SDD + graphify scratch
+.superpowers/
+graphify-out/

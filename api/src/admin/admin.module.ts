@@ -12,6 +12,7 @@ import { AdminModerationService } from './admin-moderation.service';
 import { AdminVerificationService } from './admin-verification.service';
 import { AdminSubscriptionsService } from './admin-subscriptions.service';
 import { AdminDashboardService } from './admin-dashboard.service';
+import { StorageModule } from '../storage/storage.module';
 
 /**
  * Internal admin/staff API. Self-contained auth (separate JWT secret + staff_user table),
@@ -19,7 +20,7 @@ import { AdminDashboardService } from './admin-dashboard.service';
  * consumes these under /api/admin.
  */
 @Module({
-  imports: [JwtModule.register({})],
+  imports: [JwtModule.register({}), StorageModule],
   controllers: [StaffAuthController, AdminController],
   providers: [
     StaffAuthService,

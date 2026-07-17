@@ -120,6 +120,24 @@ class PeerApi {
   Future<void> submitVerification({required String resultSlipRef, required String livePhotoRef}) =>
       _api.post('/me/tutor-verification', {'resultSlipRef': resultSlipRef, 'livePhotoRef': livePhotoRef});
 
+  /// Uploads one verification document (result slip or live photo); returns its storage key.
+  Future<String> uploadVerificationDocument({
+    required String type, // 'result_slip' | 'live_photo'
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+  }) async {
+    final res = await _api.postMultipart(
+      '/me/verification-documents',
+      fileField: 'file',
+      filename: filename,
+      bytes: bytes,
+      contentType: contentType,
+      fields: {'type': type},
+    );
+    return (res as Map<String, dynamic>)['key'] as String;
+  }
+
   // --- tutor: subscription (FR-7.6) ---
   Future<Subscription> subscription() async =>
       Subscription.fromJson(await _api.get('/me/subscription') as Map<String, dynamic>);
