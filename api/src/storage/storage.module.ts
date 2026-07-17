@@ -7,7 +7,9 @@ import { S3Storage } from './s3.storage';
 
 /** Picks the storage driver from env — `local` (default) or `s3`. */
 export function createStorageProvider(config: ConfigService): StorageProvider {
-  const driver = (config.get<string>('STORAGE_DRIVER') ?? 'local').toLowerCase();
+  const driver = (
+    config.get<string>('STORAGE_DRIVER') ?? 'local'
+  ).toLowerCase();
   if (driver === 's3') {
     const req = (k: string): string => {
       const v = config.get<string>(k);
@@ -20,7 +22,9 @@ export function createStorageProvider(config: ConfigService): StorageProvider {
       bucket: req('STORAGE_S3_BUCKET'),
       accessKeyId: req('STORAGE_S3_ACCESS_KEY_ID'),
       secretAccessKey: req('STORAGE_S3_SECRET_ACCESS_KEY'),
-      forcePathStyle: (config.get<string>('STORAGE_S3_FORCE_PATH_STYLE') ?? 'false') === 'true',
+      forcePathStyle:
+        (config.get<string>('STORAGE_S3_FORCE_PATH_STYLE') ?? 'false') ===
+        'true',
     });
   }
   const dir = config.get<string>('STORAGE_LOCAL_DIR') ?? '../.dev/uploads';
@@ -29,7 +33,11 @@ export function createStorageProvider(config: ConfigService): StorageProvider {
 
 @Module({
   providers: [
-    { provide: STORAGE_PROVIDER, inject: [ConfigService], useFactory: createStorageProvider },
+    {
+      provide: STORAGE_PROVIDER,
+      inject: [ConfigService],
+      useFactory: createStorageProvider,
+    },
   ],
   exports: [STORAGE_PROVIDER],
 })

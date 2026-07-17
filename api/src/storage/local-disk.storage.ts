@@ -1,6 +1,10 @@
 import { promises as fs } from 'fs';
 import * as path from 'path';
-import { StorageProvider, StoredObject, StorageObjectNotFoundError } from './storage.provider';
+import {
+  StorageProvider,
+  StoredObject,
+  StorageObjectNotFoundError,
+} from './storage.provider';
 import { mimeForKey } from './mime';
 
 /** Filesystem-backed storage for dev. Content-type is re-derived from the key extension. */
@@ -24,7 +28,8 @@ export class LocalDiskStorage implements StorageProvider {
       const body = await fs.readFile(full);
       return { body, contentType: mimeForKey(key) };
     } catch (e) {
-      if ((e as NodeJS.ErrnoException).code === 'ENOENT') throw new StorageObjectNotFoundError(key);
+      if ((e as NodeJS.ErrnoException).code === 'ENOENT')
+        throw new StorageObjectNotFoundError(key);
       throw e;
     }
   }

@@ -128,9 +128,11 @@ describe('Verification uploads (e2e)', () => {
       .expect(200);
     const staffTok = login.body.accessToken as string;
 
-    // Find our pending tutor's documents in the queue.
+    // Find our pending tutor's documents in the queue. Use a large pageSize so the
+    // newly-created tutor (highest user_id, ordered last) is not paged off page 1.
     const queue = await request(BASE)
       .get('/api/admin/verifications')
+      .query({ pageSize: 100 })
       .set('Authorization', `Bearer ${staffTok}`)
       .expect(200);
     const mine = queue.body.items.find((v: { email: string }) => v.email === `${tag}_Tutor@peertute.test`);
