@@ -119,4 +119,41 @@ describe('Verification uploads (e2e)', () => {
       .attach('file', PNG, { filename: 'slip.png', contentType: 'image/png' })
       .expect(403);
   });
+
+  it('lets staff fetch a document image, and 404s an unknown id', async () => {
+    // Staff login (bootstrap admin).
+    const login = await request(BASE)
+      .post('/api/admin/auth/login')
+      .send({ email: 'admin@peertute.local', password: 'ChangeMe123!' })
+      .expect(200);
+    const staffTok = login.body.accessToken as string;
+
+    // Find our pending tutor's documents in the queue.
+    const queue = await request(BASE)
+      .get('/api/admin/verifications')
+      .set('Authorization', `Bearer ${staffTok}`)
+      .expect(200);
+    const mine = queue.body.items.find((v: { email: string }) => v.email === `${tag}_Tutor@peertute.test`);
+    expect(mine).toBeTruthy();
+    const docId = mine.documents[0].id as string;
+
+    const content = await request(BASE)
+      .get(`/api/admin/verification-documents/${docId}/content`)
+      .set('Authorization', `Bearer ${staffTok}`)
+      .expect(200);
+    expect(content.headers['content-type']).toContain('image/png');
+    expect(Number(content.headers['content-length'])).toBeGreaterThan(0);
+
+    await request(BASE)
+      .get('/api/admin/verification-documents/99999999/content')
+      .set('Authorization', `Bearer ${staffTok}`)
+      .expect(404);
+  });
+
+  it('rejects a non-staff caller', async () => {
+    await request(BASE)
+      .get('/api/admin/verification-documents/1/content')
+      .set('Authorization', `Bearer ${tutorTok}`)
+      .expect(401);
+  });
 });
