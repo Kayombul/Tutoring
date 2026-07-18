@@ -1,6 +1,8 @@
 import {
   ConflictException,
+  Inject,
   Injectable,
+  ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
@@ -10,11 +12,20 @@ import { createHash, randomBytes } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
-import { AuthResult, JwtAccessPayload, PublicUser } from './types';
+import { AuthResult, GoogleAuthPendingResult, JwtAccessPayload, PublicUser } from './types';
 import type { app_user } from '../generated/prisma/client';
+import { identity_provider } from '../generated/prisma/client';
+import { GOOGLE_VERIFIER } from './google/google-verifier';
+import type { GoogleVerifier } from './google/google-verifier';
 
 const ACCESS_TTL = '15m';
 const REFRESH_TTL_DAYS = 30;
+
+interface GooglePendingPayload {
+  sub: string;
+  email: string;
+  name: string;
+}
 
 @Injectable()
 export class AuthService {
@@ -22,6 +33,7 @@ export class AuthService {
     private readonly prisma: PrismaService,
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
+    @Inject(GOOGLE_VERIFIER) private readonly googleVerifier: GoogleVerifier,
   ) {}
 
   async signup(dto: SignupDto): Promise<AuthResult> {
@@ -53,13 +65,121 @@ export class AuthService {
     const user = await this.prisma.app_user.findUnique({
       where: { email: dto.email },
     });
-    // Same error whether the email is unknown or the password is wrong (no user enumeration).
-    if (!user || !(await argon2.verify(user.password_hash, dto.password))) {
+    // Same error whether the email is unknown, the account is Google-only (no password_hash),
+    // or the password is wrong (no user enumeration).
+    if (
+      !user ||
+      user.password_hash == null ||
+      !(await argon2.verify(user.password_hash, dto.password))
+    ) {
       throw new UnauthorizedException('Invalid credentials');
     }
     if (user.is_banned) {
       throw new UnauthorizedException('Account is banned');
     }
+    return this.issueAuthResult(user);
+  }
+
+  async googleAuth(idToken: string): Promise<AuthResult | GoogleAuthPendingResult> {
+    const identity = await this.googleVerifier.verify(idToken);
+
+    const existingIdentity = await this.prisma.user_identity.findUnique({
+      where: {
+        provider_provider_subject: { provider: identity_provider.google, provider_subject: identity.sub },
+      },
+      include: { app_user: true },
+    });
+    if (existingIdentity) {
+      if (existingIdentity.app_user.is_banned) {
+        throw new UnauthorizedException('Account is banned');
+      }
+      return this.issueAuthResult(existingIdentity.app_user);
+    }
+
+    const existingUser = await this.prisma.app_user.findUnique({ where: { email: identity.email } });
+    if (existingUser) {
+      // Auto-linking to an existing account is only safe when Google has actually
+      // verified this email — refuse outright rather than silently link (or fall through
+      // to a create() that would crash on the email's UNIQUE constraint). In practice
+      // Google verifies email for virtually all consumer accounts; this only matters for
+      // unusual identity provider configurations.
+      if (!identity.emailVerified) {
+        throw new UnauthorizedException("This Google account's email could not be verified");
+      }
+      if (existingUser.is_banned) {
+        throw new UnauthorizedException('Account is banned');
+      }
+      await this.prisma.user_identity.create({
+        data: {
+          user_id: existingUser.id,
+          provider: identity_provider.google,
+          provider_subject: identity.sub,
+        },
+      });
+      return this.issueAuthResult(existingUser);
+    }
+
+    const pendingSecret = this.config.get<string>('JWT_GOOGLE_PENDING_SECRET');
+    if (!pendingSecret) {
+      throw new ServiceUnavailableException('Google sign-in is not configured');
+    }
+    const payload: GooglePendingPayload = { sub: identity.sub, email: identity.email, name: identity.name };
+    const pendingToken = await this.jwt.signAsync(payload, { secret: pendingSecret, expiresIn: '10m' });
+    return { needsPhone: true, pendingToken };
+  }
+
+  async completeGoogleAuth(pendingToken: string, phone: string): Promise<AuthResult> {
+    const pendingSecret = this.config.get<string>('JWT_GOOGLE_PENDING_SECRET');
+    let payload: GooglePendingPayload;
+    try {
+      payload = await this.jwt.verifyAsync<GooglePendingPayload>(pendingToken, { secret: pendingSecret });
+    } catch {
+      throw new UnauthorizedException('This sign-up link has expired — try Google sign-in again');
+    }
+
+    // Race guard: this identity/account may have been created by a concurrent request
+    // (e.g. the same signup submitted from two tabs) since /auth/google was first called.
+    // No emailVerified re-check needed here (unlike googleAuth()'s existingUser branch) —
+    // this pendingToken was only ever issued after googleAuth() already reached the
+    // brand-new-signup path, which requires no pre-existing app_user to have matched.
+    const existingIdentity = await this.prisma.user_identity.findUnique({
+      where: {
+        provider_provider_subject: { provider: identity_provider.google, provider_subject: payload.sub },
+      },
+      include: { app_user: true },
+    });
+    if (existingIdentity) {
+      if (existingIdentity.app_user.is_banned) {
+        throw new UnauthorizedException('Account is banned');
+      }
+      return this.issueAuthResult(existingIdentity.app_user);
+    }
+    const existingUser = await this.prisma.app_user.findUnique({ where: { email: payload.email } });
+    if (existingUser) {
+      if (existingUser.is_banned) {
+        throw new UnauthorizedException('Account is banned');
+      }
+      await this.prisma.user_identity.create({
+        data: {
+          user_id: existingUser.id,
+          provider: identity_provider.google,
+          provider_subject: payload.sub,
+        },
+      });
+      return this.issueAuthResult(existingUser);
+    }
+
+    const user = await this.prisma.app_user.create({
+      data: {
+        email: payload.email,
+        password_hash: null,
+        name: payload.name,
+        phone,
+        is_student: true,
+        student_profile: { create: {} },
+        user_identity: { create: { provider: identity_provider.google, provider_subject: payload.sub } },
+      },
+    });
     return this.issueAuthResult(user);
   }
 

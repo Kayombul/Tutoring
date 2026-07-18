@@ -29,3 +29,10 @@ export interface AuthResult {
   accessToken: string;
   refreshToken: string;
 }
+
+/** Returned from POST /auth/google when the Google identity has no PeerTute account yet —
+ * the client must collect a phone number and call /auth/google/complete with this token. */
+export interface GoogleAuthPendingResult {
+  needsPhone: true;
+  pendingToken: string;
+}
