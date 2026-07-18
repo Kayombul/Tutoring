@@ -10,6 +10,8 @@ import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
+import { GoogleAuthDto } from './dto/google-auth.dto';
+import { CompleteGoogleAuthDto } from './dto/complete-google-auth.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthResult, AuthUser, PublicUser } from './types';
@@ -34,6 +36,18 @@ export class AuthController {
   @HttpCode(200)
   refresh(@Body() dto: RefreshDto): Promise<AuthResult> {
     return this.auth.refresh(dto.refreshToken);
+  }
+
+  @Post('google')
+  @HttpCode(200)
+  googleAuth(@Body() dto: GoogleAuthDto) {
+    return this.auth.googleAuth(dto.idToken);
+  }
+
+  @Post('google/complete')
+  @HttpCode(200)
+  completeGoogleAuth(@Body() dto: CompleteGoogleAuthDto) {
+    return this.auth.completeGoogleAuth(dto.pendingToken, dto.phone);
   }
 
   // No access-token guard: logout must work even after the access token has expired.

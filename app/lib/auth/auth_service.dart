@@ -2,6 +2,22 @@ import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
 import 'models.dart';
 
+enum GoogleSignInOutcome { loggedIn, needsPhone }
+
+/// Result of a Google sign-in attempt. [loggedIn] means tokens are already applied and
+/// the router's auth gate will navigate into the app. [needsPhone] means this was a
+/// brand-new Google identity — the caller must show a phone field and call
+/// [AuthService.completeGoogleSignup] with [pendingToken].
+class GoogleAuthResult {
+  GoogleAuthResult.loggedIn()
+      : outcome = GoogleSignInOutcome.loggedIn,
+        pendingToken = null;
+  GoogleAuthResult.needsPhone(this.pendingToken) : outcome = GoogleSignInOutcome.needsPhone;
+
+  final GoogleSignInOutcome outcome;
+  final String? pendingToken;
+}
+
 /// Session + active-role state for the app. A single account can hold Student
 /// and/or Tutor roles (FR-1.3); [activeRole] drives which experience is shown and
 /// can be switched in-app for accounts that have both.
@@ -55,6 +71,23 @@ class AuthService extends ChangeNotifier {
     final res = await _api.post('/auth/login', {
       'email': email,
       'password': password,
+    }) as Map<String, dynamic>;
+    await _applyAuthResult(res);
+  }
+
+  Future<GoogleAuthResult> googleSignIn(String idToken) async {
+    final res = await _api.post('/auth/google', {'idToken': idToken}) as Map<String, dynamic>;
+    if (res['needsPhone'] == true) {
+      return GoogleAuthResult.needsPhone(res['pendingToken'] as String);
+    }
+    await _applyAuthResult(res);
+    return GoogleAuthResult.loggedIn();
+  }
+
+  Future<void> completeGoogleSignup({required String pendingToken, required String phone}) async {
+    final res = await _api.post('/auth/google/complete', {
+      'pendingToken': pendingToken,
+      'phone': phone,
     }) as Map<String, dynamic>;
     await _applyAuthResult(res);
   }
