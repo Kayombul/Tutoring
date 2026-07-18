@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { NavLink, Outlet, useLocation } from 'react-router-dom'
 import { api } from '../api'
 import { useAuth } from '../auth'
-import { Icon, initials, ToastHost } from '../ui'
+import { Icon, initials, ThemeToggle, ToastHost } from '../ui'
 
 const NAV = [
   { to: '/', end: true, icon: 'dashboard', label: 'Dashboard', count: () => 0 },
@@ -75,6 +75,7 @@ export function Layout() {
             </div>
             <span className={`role-tag ${staff?.role === 'moderator' ? 'mod' : ''}`}>{staff?.role}</span>
           </div>
+          <ThemeToggle />
           <button className="btn ghost sm" onClick={logout} title="Sign out"><Icon name="logout" /></button>
         </header>
         <main className="main">
