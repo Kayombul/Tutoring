@@ -4,6 +4,7 @@ import '../../auth/auth_service.dart';
 import '../../auth/models.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
+import '../../theme/theme_controller.dart';
 import '../tutor/become_tutor_screen.dart';
 import '../tutor/subscription_screen.dart';
 import '../tutor/verification_screen.dart';
@@ -14,6 +15,7 @@ class ProfileScreen extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
+    final theme = context.watch<ThemeController>();
     final user = auth.user;
     if (user == null) return const SizedBox.shrink();
 
@@ -82,6 +84,33 @@ class ProfileScreen extends StatelessWidget {
             ]),
           ),
         ],
+        const SizedBox(height: 24),
+        const SectionLabel('Appearance'),
+        Card(
+          child: Padding(
+            padding: const EdgeInsets.all(16),
+            child: Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                const Text('Theme', style: TextStyle(fontWeight: FontWeight.w600)),
+                SegmentedButton<ThemeMode>(
+                  style: SegmentedButton.styleFrom(
+                    visualDensity: VisualDensity.compact,
+                    textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                  ),
+                  segments: const [
+                    ButtonSegment(value: ThemeMode.system, label: Text('System')),
+                    ButtonSegment(value: ThemeMode.light, label: Text('Light')),
+                    ButtonSegment(value: ThemeMode.dark, label: Text('Dark')),
+                  ],
+                  selected: {theme.mode},
+                  onSelectionChanged: (s) => context.read<ThemeController>().setMode(s.first),
+                  showSelectedIcon: false,
+                ),
+              ],
+            ),
+          ),
+        ),
         const SizedBox(height: 28),
         FilledButton.tonalIcon(
           style: FilledButton.styleFrom(
