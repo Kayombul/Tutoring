@@ -2,10 +2,10 @@ import request from 'supertest';
 import { Client } from 'pg';
 
 /**
- * Google Sign-In against a RUNNING server. Uses RealGoogleVerifier's non-prod sentinel-token
- * bypass (see api/src/auth/google/real-google-verifier.ts) to exercise the full
- * verify → link/create → issue-tokens flow without a live Google API call. See
- * app.e2e-spec.ts for the HTTP-integration rationale.
+ * Google Sign-In against a RUNNING server. Uses RealGoogleVerifier's opt-in sentinel-token
+ * bypass (ALLOW_TEST_GOOGLE_TOKENS=true, see api/src/auth/google/real-google-verifier.ts) to
+ * exercise the full verify → link/create → issue-tokens flow without a live Google API call.
+ * See app.e2e-spec.ts for the HTTP-integration rationale.
  */
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
 const DB_URL =
