@@ -119,6 +119,35 @@ describe('Google Sign-In (e2e)', () => {
     expect(row.rows[0].n).toBe(0);
   });
 
+  it('refuses to link an unverified Google identity that only matches an account created AFTER the initial call', async () => {
+    const email = `${tag}_late_unverified@peertute.test`;
+    const gToken = fakeGoogleToken({
+      sub: `${tag}-sub-late-unverified`,
+      email,
+      name: 'Late Unverified',
+      emailVerified: false,
+    });
+    const first = await request(BASE).post('/api/auth/google').send({ idToken: gToken }).expect(200);
+    expect(first.body.needsPhone).toBe(true);
+
+    // A DIFFERENT account is created for the same email in the window before /complete.
+    await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email, password: 'SuperSecret123', name: 'Real Owner', phone: '+260970000007' })
+      .expect(201);
+
+    await request(BASE)
+      .post('/api/auth/google/complete')
+      .send({ pendingToken: first.body.pendingToken, phone: '+260970000008' })
+      .expect(401);
+
+    const row = await db.query(
+      `SELECT count(*)::int AS n FROM user_identity ui JOIN app_user u ON u.id=ui.user_id WHERE u.email=$1`,
+      [email],
+    );
+    expect(row.rows[0].n).toBe(0);
+  });
+
   it('rejects password login on a Google-only account with a generic error', async () => {
     const email = `${tag}_googleonly@peertute.test`;
     const token = fakeGoogleToken({ sub: `${tag}-sub-googleonly`, email, name: 'Google Only' });

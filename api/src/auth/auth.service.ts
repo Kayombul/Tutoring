@@ -25,6 +25,7 @@ interface GooglePendingPayload {
   sub: string;
   email: string;
   name: string;
+  emailVerified: boolean;
 }
 
 @Injectable()
@@ -123,7 +124,12 @@ export class AuthService {
     if (!pendingSecret) {
       throw new ServiceUnavailableException('Google sign-in is not configured');
     }
-    const payload: GooglePendingPayload = { sub: identity.sub, email: identity.email, name: identity.name };
+    const payload: GooglePendingPayload = {
+      sub: identity.sub,
+      email: identity.email,
+      name: identity.name,
+      emailVerified: identity.emailVerified,
+    };
     const pendingToken = await this.jwt.signAsync(payload, { secret: pendingSecret, expiresIn: '10m' });
     return { needsPhone: true, pendingToken };
   }
@@ -139,9 +145,9 @@ export class AuthService {
 
     // Race guard: this identity/account may have been created by a concurrent request
     // (e.g. the same signup submitted from two tabs) since /auth/google was first called.
-    // No emailVerified re-check needed here (unlike googleAuth()'s existingUser branch) —
-    // this pendingToken was only ever issued after googleAuth() already reached the
-    // brand-new-signup path, which requires no pre-existing app_user to have matched.
+    // The existingUser branch below DOES re-check emailVerified (carried in the pending
+    // token) -- an app_user matching this email may not have existed when /auth/google
+    // ran, so that earlier call's own emailVerified gate never had a chance to apply here.
     const existingIdentity = await this.prisma.user_identity.findUnique({
       where: {
         provider_provider_subject: { provider: identity_provider.google, provider_subject: payload.sub },
@@ -156,6 +162,9 @@ export class AuthService {
     }
     const existingUser = await this.prisma.app_user.findUnique({ where: { email: payload.email } });
     if (existingUser) {
+      if (!payload.emailVerified) {
+        throw new UnauthorizedException("This Google account's email could not be verified");
+      }
       if (existingUser.is_banned) {
         throw new UnauthorizedException('Account is banned');
       }

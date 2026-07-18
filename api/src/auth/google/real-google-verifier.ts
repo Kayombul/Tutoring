@@ -6,18 +6,21 @@ import { GoogleIdentity, GoogleVerifier } from './google-verifier';
 const TEST_TOKEN_PREFIX = 'test-google-token:';
 
 /**
- * Verifies Google ID tokens. Outside production, a token shaped like
- * `test-google-token:<base64url(JSON GoogleIdentity)>` is decoded directly without ever
- * calling Google — this is how the e2e suite (which runs as HTTP calls against an
- * already-running server process, not an in-process test module) exercises the full
- * account-creation/linking flow without real credentials. See Task 2's plan note for why.
+ * Verifies Google ID tokens. When the explicit opt-in flag `ALLOW_TEST_GOOGLE_TOKENS` is set
+ * to exactly `'true'`, a token shaped like `test-google-token:<base64url(JSON GoogleIdentity)>`
+ * is decoded directly without ever calling Google — this is how the e2e suite (which runs as
+ * HTTP calls against an already-running server process, not an in-process test module)
+ * exercises the full account-creation/linking flow without real credentials. The gate is
+ * opt-in rather than an opt-out based on NODE_ENV so that an unset/misconfigured NODE_ENV can
+ * never accidentally enable the bypass in a real deployment.
  */
 @Injectable()
 export class RealGoogleVerifier implements GoogleVerifier {
   constructor(private readonly config: ConfigService) {}
 
   async verify(idToken: string): Promise<GoogleIdentity> {
-    if (this.config.get<string>('NODE_ENV') !== 'production' && idToken.startsWith(TEST_TOKEN_PREFIX)) {
+    const testTokensAllowed = this.config.get<string>('ALLOW_TEST_GOOGLE_TOKENS') === 'true';
+    if (testTokensAllowed && idToken.startsWith(TEST_TOKEN_PREFIX)) {
       try {
         const decoded = JSON.parse(
           Buffer.from(idToken.slice(TEST_TOKEN_PREFIX.length), 'base64url').toString('utf8'),
@@ -28,7 +31,9 @@ export class RealGoogleVerifier implements GoogleVerifier {
       }
     }
     if (idToken.startsWith(TEST_TOKEN_PREFIX)) {
-      // A sentinel-shaped token reaching this point means NODE_ENV=production — refuse it.
+      // A sentinel-shaped token reaching this point means ALLOW_TEST_GOOGLE_TOKENS is not
+      // 'true' -- refuse it. Fail-closed: an unset/misconfigured flag never enables the
+      // bypass, unlike a NODE_ENV-based opt-out check would.
       throw new UnauthorizedException('Invalid Google sign-in token');
     }
 
