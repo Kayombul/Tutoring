@@ -157,10 +157,15 @@ ThemeData buildAppTheme(Brightness brightness) {
     textTheme: base.textTheme
         .apply(bodyColor: p.ink, displayColor: p.ink)
         .copyWith(
-          headlineSmall: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.3),
-          titleLarge: const TextStyle(fontWeight: FontWeight.w700, letterSpacing: -0.2),
-          titleMedium: const TextStyle(fontWeight: FontWeight.w600),
-          labelLarge: const TextStyle(fontWeight: FontWeight.w600),
+          // These four overrides replace the whole TextStyle object (copyWith does not
+          // merge), so each must repeat `color: p.ink` explicitly — otherwise they'd
+          // silently drop the .apply() color above and fall back to an unresolved
+          // color that happens to read fine in light mode (dark-on-light either way)
+          // but renders low-contrast in dark mode.
+          headlineSmall: TextStyle(color: p.ink, fontWeight: FontWeight.w700, letterSpacing: -0.3),
+          titleLarge: TextStyle(color: p.ink, fontWeight: FontWeight.w700, letterSpacing: -0.2),
+          titleMedium: TextStyle(color: p.ink, fontWeight: FontWeight.w600),
+          labelLarge: TextStyle(color: p.ink, fontWeight: FontWeight.w600),
         ),
     appBarTheme: AppBarTheme(
       backgroundColor: p.surface,
