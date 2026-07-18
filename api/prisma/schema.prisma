@@ -38,7 +38,7 @@ model admin_action {
 model app_user {
   id                                                   BigInt               @id @default(autoincrement())
   email                                                String               @unique @db.Citext
-  password_hash                                        String
+  password_hash                                        String?
   name                                                 String
   phone                                                String
   is_student                                           Boolean              @default(false)
@@ -59,6 +59,7 @@ model app_user {
   student_profile                                      student_profile?
   tutor_profile                                        tutor_profile?
   user_badge                                           user_badge[]
+  user_identity                                        user_identity[]
   user_refresh_token                                   user_refresh_token[]
   xp_event                                             xp_event[]
 }
@@ -428,6 +429,19 @@ model staff_refresh_token {
   @@index([staff_id], map: "idx_staff_refresh_staff")
 }
 
+model user_identity {
+  id               BigInt            @id @default(autoincrement())
+  user_id          BigInt
+  provider         identity_provider
+  provider_subject String
+  linked_at        DateTime          @default(now()) @db.Timestamptz(6)
+  app_user         app_user          @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@unique([provider, provider_subject])
+  @@unique([user_id, provider])
+  @@index([user_id], map: "idx_user_identity_user")
+}
+
 enum admin_action_type {
   user_ban
   user_unban
@@ -546,4 +560,8 @@ enum xp_event_type {
   no_show_free_session
   weekly_streak
   badge_unlocked
+}
+
+enum identity_provider {
+  google
 }
