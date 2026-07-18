@@ -142,10 +142,13 @@ describe('Google Sign-In (e2e)', () => {
       .expect(401);
   });
 
-  it('rejects a malformed idToken', async () => {
+  it('refuses a non-sentinel idToken with 503 while GOOGLE_CLIENT_IDS is unset', async () => {
+    // The dev server (and this suite) runs with GOOGLE_CLIENT_IDS intentionally blank —
+    // real Cloud Console credentials don't exist yet. Any token that isn't the e2e
+    // sentinel format must be refused before ever reaching google-auth-library.
     await request(BASE)
       .post('/api/auth/google')
       .send({ idToken: 'garbage-not-a-sentinel-and-not-a-real-jwt' })
-      .expect(401);
+      .expect(503);
   });
 });
