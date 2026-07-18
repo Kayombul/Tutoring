@@ -226,3 +226,9 @@ the phone screen → `POST /auth/google/complete {pendingToken, phone}` → veri
   automatic and there's only one provider.
 - Google Sign-In on the admin console (explicitly out of scope per the locked decision above).
 - iOS.
+- **"Set password" for Google-only accounts** — a Profile-screen flow letting a Google-only user
+  (`password_hash IS NULL`) choose a password so they can subsequently log in either way. Improves
+  account recovery (not dependent on Google availability/access) and flexibility. Raised during spec
+  review (2026-07-18); deliberately deferred rather than built now — the schema already supports it
+  cleanly (just sets `password_hash` on the existing row, no migration needed), so this is a
+  self-contained addition whenever it's prioritized.
