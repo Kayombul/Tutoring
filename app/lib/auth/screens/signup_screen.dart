@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../auth_service.dart';
+import '../google_sign_in_button.dart';
 
 class SignupScreen extends StatefulWidget {
   const SignupScreen({super.key});
@@ -103,6 +104,17 @@ class _SignupScreenState extends State<SignupScreen> {
                               height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                           : const Text('Create account'),
                     ),
+                    const SizedBox(height: 16),
+                    Row(children: [
+                      Expanded(child: Divider(color: AppColors.line)),
+                      Padding(
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        child: Text('or', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
+                      ),
+                      Expanded(child: Divider(color: AppColors.line)),
+                    ]),
+                    const SizedBox(height: 16),
+                    const GoogleSignInButton(),
                     const SizedBox(height: 16),
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Text('Already have an account?', style: TextStyle(color: AppColors.inkSoft)),
