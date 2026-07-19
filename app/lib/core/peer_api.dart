@@ -1,5 +1,6 @@
 import 'api_client.dart';
 import 'models.dart';
+import '../features/tutor/tutor_analytics.dart';
 
 /// Typed façade over [ApiClient] — the app's single view of the PeerTute API surface.
 class PeerApi {
@@ -152,5 +153,11 @@ class PeerApi {
   Future<List<PaymentTxn>> payments() async {
     final res = await _api.get('/me/subscription/payments') as Map<String, dynamic>;
     return _list(res['items'], PaymentTxn.fromJson);
+  }
+
+  // --- tutor: analytics ---
+  Future<TutorAnalytics> tutorAnalytics({String range = '30d'}) async {
+    final json = await _api.get('/me/tutor-analytics?range=$range') as Map<String, dynamic>;
+    return TutorAnalytics.fromJson(json);
   }
 }
