@@ -85,7 +85,6 @@ describe('Academics + Profiles (e2e)', () => {
         universityId,
         defaultRate: 150.5,
         defaultHours: 2,
-        hourlyRate: 90,
         onlineRate: 60,
         bio: 'CS tutor',
         courseIds: courseIds.slice(0, 2),
@@ -93,19 +92,17 @@ describe('Academics + Profiles (e2e)', () => {
       .expect(201)
       .then((r) => {
         expect(r.body.defaultRate).toBe(150.5);
-        expect(r.body.hourlyRate).toBe(90);
         expect(r.body.onlineRate).toBe(60);
         expect(r.body.specializations).toHaveLength(2);
         expect(r.body.subscriptionState).toBe('trial');
         expect(r.body.verificationState).toBe('unverified');
       }));
 
-  it('updates hourlyRate and onlineRate independently of defaultRate', () =>
+  it('updates onlineRate independently of defaultRate', () =>
     auth(request(BASE).put('/api/me/tutor-profile'))
-      .send({ hourlyRate: 95, onlineRate: 65 })
+      .send({ onlineRate: 65 })
       .expect(200)
       .then((r) => {
-        expect(r.body.hourlyRate).toBe(95);
         expect(r.body.onlineRate).toBe(65);
         expect(r.body.defaultRate).toBe(150.5); // untouched by this update
       }));

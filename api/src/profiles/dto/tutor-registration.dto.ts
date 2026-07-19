@@ -32,12 +32,6 @@ export class TutorRegistrationDto {
   @IsNumber({ maxDecimalPlaces: 2 })
   @Min(0)
   @Max(100000)
-  hourlyRate?: number;
-
-  @IsOptional()
-  @IsNumber({ maxDecimalPlaces: 2 })
-  @Min(0)
-  @Max(100000)
   onlineRate?: number;
 
   @IsOptional()

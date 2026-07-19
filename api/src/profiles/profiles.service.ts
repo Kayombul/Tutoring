@@ -109,7 +109,6 @@ export class ProfilesService {
           university_id: universityId,
           default_rate: dto.defaultRate ?? null,
           default_hours: dto.defaultHours ?? null,
-          hourly_rate: dto.hourlyRate ?? null,
           online_rate: dto.onlineRate ?? null,
           bio: dto.bio ?? null,
           // trial clock intentionally NOT started here — it starts at the first confirmed
@@ -147,7 +146,6 @@ export class ProfilesService {
       verificationState: p.verification_state,
       defaultRate: p.default_rate == null ? null : Number(p.default_rate),
       defaultHours: p.default_hours,
-      hourlyRate: p.hourly_rate == null ? null : Number(p.hourly_rate),
       onlineRate: p.online_rate == null ? null : Number(p.online_rate),
       bio: p.bio,
       subscriptionState: p.subscription_state,
@@ -181,9 +179,6 @@ export class ProfilesService {
           : {}),
         ...(dto.defaultHours !== undefined
           ? { default_hours: dto.defaultHours }
-          : {}),
-        ...(dto.hourlyRate !== undefined
-          ? { hourly_rate: dto.hourlyRate }
           : {}),
         ...(dto.onlineRate !== undefined
           ? { online_rate: dto.onlineRate }
