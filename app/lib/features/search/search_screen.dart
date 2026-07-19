@@ -229,6 +229,17 @@ class _TutorCard extends StatelessWidget {
                     Text('K${tutor.defaultRate!.toStringAsFixed(0)}/hr',
                         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
                 ]),
+                if (tutor.hourlyRate != null || tutor.onlineRate != null) ...[
+                  const SizedBox(height: 4),
+                  Wrap(spacing: 10, children: [
+                    if (tutor.hourlyRate != null)
+                      Text('K${tutor.hourlyRate!.toStringAsFixed(0)}/hr',
+                          style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
+                    if (tutor.onlineRate != null)
+                      Text('K${tutor.onlineRate!.toStringAsFixed(0)} online',
+                          style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
+                ],
                 if (tutor.bio != null && tutor.bio!.isNotEmpty) ...[
                   const SizedBox(height: 6),
                   Text(tutor.bio!, maxLines: 2, overflow: TextOverflow.ellipsis,

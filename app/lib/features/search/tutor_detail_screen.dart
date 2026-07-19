@@ -77,6 +77,17 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
             ]),
           ),
         ),
+        if (t.hourlyRate != null || t.onlineRate != null) ...[
+          const SizedBox(height: 12),
+          Wrap(spacing: 16, runSpacing: 4, children: [
+            if (t.hourlyRate != null)
+              Text('Hourly: K${t.hourlyRate!.toStringAsFixed(0)}',
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.w600)),
+            if (t.onlineRate != null)
+              Text('Online: K${t.onlineRate!.toStringAsFixed(0)}',
+                  style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        ],
         if (t.bio != null && t.bio!.isNotEmpty) ...[
           const SizedBox(height: 20),
           const SectionLabel('About'),
