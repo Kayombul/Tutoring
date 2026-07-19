@@ -21,7 +21,7 @@ describe('Auth (e2e)', () => {
   afterAll(async () => {
     const client = new Client({ connectionString: DB_URL });
     await client.connect();
-    await client.query('DELETE FROM app_user WHERE email = $1', [email]); // cascades to tokens
+    await client.query("DELETE FROM app_user WHERE email LIKE 'e2e_auth_%'"); // cascades to tokens
     await client.end();
   });
 
@@ -87,6 +87,35 @@ describe('Auth (e2e)', () => {
     // The old token is now dead.
     await request(BASE).post('/api/auth/refresh').send({ refreshToken }).expect(401);
     refreshToken = rotated.body.refreshToken;
+  });
+
+  it('refresh reflects a role change made after the token was issued', async () => {
+    const tutorEmail = `e2e_auth_tutorrefresh_${Date.now()}@peertute.test`;
+    const signup = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: tutorEmail, password, name: 'Refresh Tutor', phone: '+260970000004' })
+      .expect(201);
+    expect(signup.body.user.isTutor).toBe(false);
+    const tutorAccess = signup.body.accessToken as string;
+    const tutorRefresh = signup.body.refreshToken as string;
+
+    const unis = await request(BASE)
+      .get('/api/universities')
+      .set('Authorization', `Bearer ${tutorAccess}`)
+      .expect(200);
+    const universityId = unis.body[0].id;
+
+    await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${tutorAccess}`)
+      .send({ universityId, defaultRate: 100, defaultHours: 2 })
+      .expect(201);
+
+    const refreshed = await request(BASE)
+      .post('/api/auth/refresh')
+      .send({ refreshToken: tutorRefresh })
+      .expect(200);
+    expect(refreshed.body.user.isTutor).toBe(true);
   });
 
   it('logs out and invalidates the refresh token', async () => {
