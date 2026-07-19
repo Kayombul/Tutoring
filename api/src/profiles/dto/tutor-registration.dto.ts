@@ -29,6 +29,18 @@ export class TutorRegistrationDto {
   defaultHours?: number;
 
   @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100000)
+  hourlyRate?: number;
+
+  @IsOptional()
+  @IsNumber({ maxDecimalPlaces: 2 })
+  @Min(0)
+  @Max(100000)
+  onlineRate?: number;
+
+  @IsOptional()
   @IsString()
   @MaxLength(1000)
   bio?: string;
