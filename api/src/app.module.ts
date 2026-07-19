@@ -15,6 +15,7 @@ import { ReportsModule } from './reports/reports.module';
 import { MessagesModule } from './messages/messages.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { AdminModule } from './admin/admin.module';
+import { AnalyticsModule } from './analytics/analytics.module';
 
 @Module({
   imports: [
@@ -30,6 +31,7 @@ import { AdminModule } from './admin/admin.module';
     AcademicsModule,
     ProfilesModule,
     TutorsModule,
+    AnalyticsModule,
     BookingsModule,
     ReviewsModule,
     ReportsModule,
