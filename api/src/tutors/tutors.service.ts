@@ -13,6 +13,8 @@ interface SearchRow {
   university_name: string | null;
   default_rate: number | null;
   default_hours: number | null;
+  hourly_rate: number | null;
+  online_rate: number | null;
   bio: string | null;
   avg_rating: number;
   review_count: number;
@@ -52,11 +54,19 @@ export class TutorsService {
     if (dto.universityId) {
       conditions.push(Prisma.sql`tp.university_id = ${toBigId(dto.universityId, 'universityId')}`);
     }
-    if (dto.minRate != null) {
-      conditions.push(Prisma.sql`tp.default_rate >= ${dto.minRate}`);
-    }
-    if (dto.maxRate != null) {
-      conditions.push(Prisma.sql`tp.default_rate <= ${dto.maxRate}`);
+    if (dto.minRate != null || dto.maxRate != null) {
+      const rateColumns = [
+        Prisma.sql`tp.default_rate`,
+        Prisma.sql`tp.hourly_rate`,
+        Prisma.sql`tp.online_rate`,
+      ];
+      const perColumnRangeChecks = rateColumns.map((col) => {
+        const bounds: Prisma.Sql[] = [];
+        if (dto.minRate != null) bounds.push(Prisma.sql`${col} >= ${dto.minRate}`);
+        if (dto.maxRate != null) bounds.push(Prisma.sql`${col} <= ${dto.maxRate}`);
+        return Prisma.sql`(${Prisma.join(bounds, ' AND ')})`;
+      });
+      conditions.push(Prisma.sql`(${Prisma.join(perColumnRangeChecks, ' OR ')})`);
     }
     if (dto.q) {
       conditions.push(Prisma.sql`u.name ILIKE ${'%' + dto.q + '%'}`);
@@ -78,6 +88,8 @@ export class TutorsService {
         univ.name                                         AS university_name,
         tp.default_rate::float                            AS default_rate,
         tp.default_hours::int                             AS default_hours,
+        tp.hourly_rate::float                             AS hourly_rate,
+        tp.online_rate::float                             AS online_rate,
         tp.bio                                            AS bio,
         COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
         COALESCE(rv.review_count, 0)::int                 AS review_count,
@@ -107,6 +119,8 @@ export class TutorsService {
           : null,
         defaultRate: r.default_rate,
         defaultHours: r.default_hours,
+        hourlyRate: r.hourly_rate,
+        onlineRate: r.online_rate,
         bio: r.bio,
         averageRating: Math.round(r.avg_rating * 100) / 100,
         reviewCount: r.review_count,
@@ -169,6 +183,8 @@ export class TutorsService {
         : null,
       defaultRate: tp.default_rate == null ? null : Number(tp.default_rate),
       defaultHours: tp.default_hours,
+      hourlyRate: tp.hourly_rate == null ? null : Number(tp.hourly_rate),
+      onlineRate: tp.online_rate == null ? null : Number(tp.online_rate),
       bio: tp.bio,
       verificationState: tp.verification_state,
       subscriptionState: tp.subscription_state,

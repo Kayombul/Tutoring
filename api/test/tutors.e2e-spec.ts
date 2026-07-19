@@ -74,6 +74,17 @@ describe('Tutor search (e2e)', () => {
     const t5 = await signup('TutorFive', tag);
     tutors.T5 = await registerTutor(t5.token, 120, [courseId1]); // stays unverified
 
+    const t6 = await signup('TutorSix', tag);
+    const reg6 = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t6.token}`)
+      .send({ universityId, hourlyRate: 200, onlineRate: 20, courseIds: [courseId1] })
+      .expect(201);
+    tutors.T6 = reg6.body.userId as string;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      tutors.T6,
+    ]);
+
     // Approve T1-T3 (verification = admin flow, simulated). Seed a 5★ review for T2 and
     // an in-progress session for T3.
     await db.query(
@@ -107,7 +118,7 @@ describe('Tutor search (e2e)', () => {
   it('finds eligible tutors for a course, rating-ranked, excluding unverified', async () => {
     const r = await get(`/api/tutors?courseId=${courseId1}`).expect(200);
     const ids = r.body.items.map((i: { id: string }) => i.id);
-    expect(r.body.total).toBe(3); // T1, T2, T3 (not the unverified T5)
+    expect(r.body.total).toBe(4); // T1, T2, T3, T6 (not the unverified T5)
     expect(ids).not.toContain(tutors.T5);
     expect(r.body.items[0].id).toBe(tutors.T2); // 5★ ranks first
     expect(r.body.items[0].averageRating).toBe(5);
@@ -118,16 +129,31 @@ describe('Tutor search (e2e)', () => {
     expect(all.body.items.find((i: { id: string }) => i.id === tutors.T3).occupied).toBe(true);
 
     const avail = await get(`/api/tutors?courseId=${courseId1}&availableOnly=true`).expect(200);
-    expect(avail.body.total).toBe(2);
+    expect(avail.body.total).toBe(3); // T1, T2, T6 (T3 occupied)
     expect(avail.body.items.map((i: { id: string }) => i.id)).not.toContain(tutors.T3);
   });
 
   it('filters by rate', async () => {
-    await get(`/api/tutors?courseId=${courseId1}&minRate=150`).expect(200).then((r) => expect(r.body.total).toBe(2));
+    // minRate=150: T2 (default 200), T3 (default 300), and T6 (hourly_rate 200 >= 150).
+    await get(`/api/tutors?courseId=${courseId1}&minRate=150`).expect(200).then((r) => expect(r.body.total).toBe(3));
+    // maxRate=150: T1 (default 100 <= 150) and T6 (online_rate 20 <= 150).
     await get(`/api/tutors?courseId=${courseId1}&maxRate=150`).expect(200).then((r) => {
-      expect(r.body.total).toBe(1);
-      expect(r.body.items[0].id).toBe(tutors.T1);
+      expect(r.body.total).toBe(2);
+      expect(r.body.items[0].id).toBe(tutors.T1); // both unrated, T1 < T6 alphabetically
     });
+  });
+
+  it('matches a tutor via hourlyRate/onlineRate even when default_rate is unset, without mixing bounds across columns', async () => {
+    // T6 has hourlyRate=200, onlineRate=20, no default_rate. A range that only hourlyRate
+    // satisfies on its own (both bounds together) must match...
+    const matches = await get(`/api/tutors?courseId=${courseId1}&minRate=180&maxRate=250`).expect(200);
+    expect(matches.body.items.map((i: { id: string }) => i.id)).toContain(tutors.T6);
+
+    // ...but a range where minRate is only satisfied by hourlyRate (200) and maxRate is only
+    // satisfied by onlineRate (20) — with NEITHER column satisfying both bounds together —
+    // must NOT match. This is the exact bug a naive per-column-independent OR would produce.
+    const noMatch = await get(`/api/tutors?courseId=${courseId1}&minRate=100&maxRate=150`).expect(200);
+    expect(noMatch.body.items.map((i: { id: string }) => i.id)).not.toContain(tutors.T6);
   });
 
   it('paginates', () =>
@@ -135,7 +161,7 @@ describe('Tutor search (e2e)', () => {
       .expect(200)
       .then((r) => {
         expect(r.body.items).toHaveLength(1);
-        expect(r.body.total).toBe(3);
+        expect(r.body.total).toBe(4);
       }));
 
   it('returns a tutor detail with specializations and reviews', () =>
