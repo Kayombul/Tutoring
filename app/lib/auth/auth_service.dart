@@ -112,7 +112,10 @@ class AuthService extends ChangeNotifier {
   }
 
   /// Re-fetch the account (e.g. after registering as a tutor) and, if the user just
-  /// became a tutor, switch them into the tutor experience.
+  /// became a tutor, switch them into the tutor experience. Also resyncs (and rotates)
+  /// the session token so any role change just made server-side is reflected in the
+  /// access token immediately, not just in local state — call sites should be aware
+  /// this rotates the refresh token pair, same as any other call to `/auth/refresh`.
   Future<void> refreshUser() async {
     final wasTutor = _user?.isTutor ?? false;
     await _api.refreshSession(); // best-effort; failure here shouldn't block the /auth/me read
