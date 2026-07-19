@@ -27,6 +27,8 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
 
   final _rate = TextEditingController();
   final _hours = TextEditingController(text: '2');
+  final _hourlyRate = TextEditingController();
+  final _onlineRate = TextEditingController();
   final _bio = TextEditingController();
 
   bool _loading = true;
@@ -43,6 +45,8 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
   void dispose() {
     _rate.dispose();
     _hours.dispose();
+    _hourlyRate.dispose();
+    _onlineRate.dispose();
     _bio.dispose();
     super.dispose();
   }
@@ -97,6 +101,8 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
         universityId: _uniId!,
         defaultRate: double.tryParse(_rate.text.trim()),
         defaultHours: int.tryParse(_hours.text.trim()),
+        hourlyRate: double.tryParse(_hourlyRate.text.trim()),
+        onlineRate: double.tryParse(_onlineRate.text.trim()),
         bio: _bio.text.trim(),
         courseIds: _selectedCourses.toList(),
       );
@@ -185,6 +191,26 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
               decoration: const InputDecoration(labelText: 'Usual length', suffixText: 'hrs'),
+            ),
+          ),
+        ]),
+        const SizedBox(height: 12),
+        Row(children: [
+          Expanded(
+            child: TextField(
+              controller: _hourlyRate,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Hourly rate (optional)', prefixText: 'K ', suffixText: '/ hr'),
+            ),
+          ),
+          const SizedBox(width: 12),
+          Expanded(
+            child: TextField(
+              controller: _onlineRate,
+              keyboardType: TextInputType.number,
+              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+              decoration: const InputDecoration(labelText: 'Online rate (optional)', prefixText: 'K ', suffixText: '/ hr'),
             ),
           ),
         ]),
