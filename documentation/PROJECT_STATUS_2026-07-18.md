@@ -27,9 +27,8 @@ own the schema; Prisma 7 is queries-only, migrations disabled — never hand-edi
 their own client mid-session, which is how it happened; nothing was lost). Remote:
 `https://github.com/Kayombul/PeerTute.git`. Working branch: **`main`** (every feature this
 session branched off main, was reviewed, and merged back — no long-lived feature branches).
-As of this writing, `main` is fully merged through the Tutor Analytics Dashboard feature and
-**11 commits ahead of `origin/main`, NOT yet pushed** (last push was after the dark-mode
-feature). The repo owner's own working-tree files fluctuate session to session and are not
+As of this writing, `main` is fully merged through the JWT `isTutor` staleness fix and
+**pushed to `origin/main`** (`f14eebe`). The repo owner's own working-tree files fluctuate session to session and are not
 something to clean up unless asked — as of this writing that's `PeerTute missing
 features.md` (modified, their running feature-request notes) and two untracked strategy docs
 at repo root (`PeerTute – Business Features & Product strategy considerations.txt`, `PeerTute
@@ -140,7 +139,7 @@ the project owner can create. Full instructions are in
 created: set `GOOGLE_CLIENT_IDS` in `.env` (comma-separated, both client IDs) and
 `AppConfig.googleWebClientId` in `app/lib/core/config.dart` with the real Web client ID.
 
-### Feature 4 — Tutor Analytics Dashboard (2026-07-19) — just merged
+### Feature 4 — Tutor Analytics Dashboard (2026-07-19)
 Scope: profile views (new instrumentation) + booking response time (derived from existing
 timestamps) + completed sessions & rating (reused, already existed) — search-appearances
 tracking deliberately deferred (write-volume concern on the search endpoint, needs its own
@@ -166,14 +165,35 @@ fixed by adding `Logger.warn` in the catch, response behavior unchanged. Merged 
 `8602b0f`.
 
 **Found during this feature's testing/manual verification, NOT caused by it — a pre-existing
-auth-system characteristic, spawned as a separate follow-up task rather than fixed here:**
-`AuthUser.isTutor` (`api/src/auth/types.ts`) is baked into the JWT at signup/login time and
-never refreshed. `POST /api/me/tutor-registration` sets `is_tutor: true` in the DB but
-doesn't reissue a token, so a user who just became a tutor gets 403s from every tutor-only
-endpoint (including this new analytics one) until they log out and back in. e2e tests and
-manual pixel-verification both had to work around it with an explicit re-login step. Worth
-fixing (reissue the token pair on tutor-registration, or have the guard re-check `is_tutor`
-from the DB) but is a genuine auth-system change — treat carefully, brainstorm first.
+auth-system characteristic:** `AuthUser.isTutor` was baked into the JWT at signup/login time
+and never refreshed, so a user who just became a tutor got 403s from every tutor-only
+endpoint (including this new analytics one) until they logged out and back in. e2e tests and
+manual pixel-verification both had to work around it with an explicit re-login step. **Fixed
+same day — see Feature 5 below.**
+
+### Feature 5 — JWT `isTutor` staleness fix (2026-07-19) — just merged
+Fixed the bug flagged at the end of Feature 4: a user who just registered as a tutor got
+403s from every tutor-gated endpoint until they logged out and back in, because their JWT
+access token's `isTutor` claim (baked in at signup/login) was never refreshed by
+`POST /api/me/tutor-registration`. Root cause traced precisely: Flutter's
+`AuthService.refreshUser()` was already called right after registration and already
+re-fetched `/auth/me` to update the app's local user-state cache — but never touched the
+actual access token, which is what the backend guard checks. Two separate, disconnected
+refresh mechanisms. **Zero backend changes** — `POST /api/auth/refresh` already re-read
+`is_student`/`is_tutor` fresh from the DB on every call, it just was never invoked at the
+right moment. Fix: exposed `ApiClient`'s existing private token-refresh logic as a public
+`refreshSession()` one-line delegation, called from `AuthService.refreshUser()` alongside
+its existing `/auth/me` fetch — so every future caller of `refreshUser()`, not just the
+tutor-registration flow, gets a resynced (and rotated) access token automatically.
+
+Built via 2-task subagent-driven plan + final Opus review (verdict: ready to merge, no
+Critical/Important findings — one Minor doc-comment polish applied noting `refreshUser()`
+now also rotates the refresh token pair, so a future caller isn't surprised). Backend
+regression test (`api/test/auth.e2e-spec.ts`) locks in the DB-freshness assumption this fix
+depends on. No automated Flutter test — this codebase has no HTTP-mocking harness for
+`ApiClient`/`AuthService`; verified manually instead by repeating the exact repro (sign up →
+Become a tutor → tap Analytics *without* logging out) and confirming it now loads instead of
+403ing. Merged to `main` at `f14eebe`.
 
 ## Open business decisions (do not guess — ask)
 
@@ -188,9 +208,6 @@ from the DB) but is a genuine auth-system change — treat carefully, brainstorm
 3. **Booking-request timeout** — still the original 12h placeholder, unconfirmed.
 4. **Google Cloud OAuth credentials** — not created yet; blocks real end-to-end verification
    of the Google Sign-In feature (see Feature 3 above).
-5. **JWT `isTutor` staleness** — not a business decision so much as an approach choice
-   (reissue token vs. DB re-check in the guard); see Feature 4 above. Spawned as a follow-up
-   task, not yet started.
 
 ## Pending feature work (from the new strategy doc, not started)
 
@@ -252,10 +269,12 @@ deferred — see that section).
   progress ledger at `.superpowers/sdd*/progress.md` (gitignored scratch — survives context
   compaction, does not survive `git clean -fdx`) recording exactly what's done so a
   resumed session never re-does completed work.
-  - **All 4 of this session's SDD ledgers found real bugs during manual/final review that
-    per-task code review missed** — every feature so far has shipped at least one fix
-    discovered only by actually running the thing or by the final holistic pass. Don't skip
-    manual verification even when all per-task reviews are clean.
+  - **4 of this session's 5 SDD ledgers found real bugs during manual/final review that
+    per-task code review missed** (the 5th, Feature 5, was a small enough fix that both
+    per-task reviews and the final review came back clean with no findings beyond one Minor
+    polish item) — every substantial feature so far has shipped at least one fix discovered
+    only by actually running the thing or by the final holistic pass. Don't skip manual
+    verification even when all per-task reviews are clean.
 - Small, well-scoped implementer deviations (e.g. adding a missing env var to make a test
   pass) get caught and fixed by the controller directly rather than spawning another
   subagent round-trip when the fix is small and well-understood.
