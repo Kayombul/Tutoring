@@ -338,6 +338,8 @@ model tutor_profile {
   strike_count          Int                     @default(0) @db.SmallInt
   no_show_count         Int                     @default(0) @db.SmallInt
   engagement_boost      Decimal                 @default(0) @db.Decimal(4, 3)
+  hourly_rate           Decimal?                @db.Decimal(10, 2)
+  online_rate           Decimal?                @db.Decimal(10, 2)
   payment_transaction   payment_transaction[]
   subscription          subscription?
   university            university?             @relation(fields: [university_id], references: [id], onUpdate: NoAction)
