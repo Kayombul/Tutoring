@@ -36,32 +36,34 @@ model admin_action {
 }
 
 model app_user {
-  id                                                   BigInt               @id @default(autoincrement())
-  email                                                String               @unique @db.Citext
-  password_hash                                        String?
-  name                                                 String
-  phone                                                String
-  is_student                                           Boolean              @default(false)
-  is_tutor                                             Boolean              @default(false)
-  is_banned                                            Boolean              @default(false)
-  created_at                                           DateTime             @default(now()) @db.Timestamptz(6)
-  admin_action                                         admin_action[]
-  booking_session_booking_session_student_idToapp_user booking_session[]    @relation("booking_session_student_idToapp_user")
-  booking_session_booking_session_tutor_idToapp_user   booking_session[]    @relation("booking_session_tutor_idToapp_user")
-  engagement_stats                                     engagement_stats?
-  message                                              message[]
-  report_report_reporter_idToapp_user                  report[]             @relation("report_reporter_idToapp_user")
-  report_report_target_idToapp_user                    report[]             @relation("report_target_idToapp_user")
-  review_review_author_idToapp_user                    review[]             @relation("review_author_idToapp_user")
-  review_review_target_idToapp_user                    review[]             @relation("review_target_idToapp_user")
-  session_share                                        session_share[]
-  strike_record                                        strike_record[]
-  student_profile                                      student_profile?
-  tutor_profile                                        tutor_profile?
-  user_badge                                           user_badge[]
-  user_identity                                        user_identity[]
-  user_refresh_token                                   user_refresh_token[]
-  xp_event                                             xp_event[]
+  id                                                                  BigInt                  @id @default(autoincrement())
+  email                                                               String                  @unique @db.Citext
+  password_hash                                                       String?
+  name                                                                String
+  phone                                                               String
+  is_student                                                          Boolean                 @default(false)
+  is_tutor                                                            Boolean                 @default(false)
+  is_banned                                                           Boolean                 @default(false)
+  created_at                                                          DateTime                @default(now()) @db.Timestamptz(6)
+  admin_action                                                        admin_action[]
+  booking_session_booking_session_student_idToapp_user                booking_session[]       @relation("booking_session_student_idToapp_user")
+  booking_session_booking_session_tutor_idToapp_user                  booking_session[]       @relation("booking_session_tutor_idToapp_user")
+  engagement_stats                                                    engagement_stats?
+  message                                                             message[]
+  report_report_reporter_idToapp_user                                 report[]                @relation("report_reporter_idToapp_user")
+  report_report_target_idToapp_user                                   report[]                @relation("report_target_idToapp_user")
+  review_review_author_idToapp_user                                   review[]                @relation("review_author_idToapp_user")
+  review_review_target_idToapp_user                                   review[]                @relation("review_target_idToapp_user")
+  session_share                                                       session_share[]
+  strike_record                                                       strike_record[]
+  student_profile                                                     student_profile?
+  tutor_analytics_event_tutor_analytics_event_actor_user_idToapp_user tutor_analytics_event[] @relation("tutor_analytics_event_actor_user_idToapp_user")
+  tutor_analytics_event_tutor_analytics_event_tutor_idToapp_user      tutor_analytics_event[] @relation("tutor_analytics_event_tutor_idToapp_user")
+  tutor_profile                                                       tutor_profile?
+  user_badge                                                          user_badge[]
+  user_identity                                                       user_identity[]
+  user_refresh_token                                                  user_refresh_token[]
+  xp_event                                                            xp_event[]
 }
 
 model badge {
@@ -442,6 +444,18 @@ model user_identity {
   @@index([user_id], map: "idx_user_identity_user")
 }
 
+model tutor_analytics_event {
+  id                                                     BigInt               @id @default(autoincrement())
+  tutor_id                                               BigInt
+  event_type                                             analytics_event_type
+  actor_user_id                                          BigInt?
+  occurred_at                                            DateTime             @default(now()) @db.Timestamptz(6)
+  app_user_tutor_analytics_event_actor_user_idToapp_user app_user?            @relation("tutor_analytics_event_actor_user_idToapp_user", fields: [actor_user_id], references: [id], onUpdate: NoAction)
+  app_user_tutor_analytics_event_tutor_idToapp_user      app_user             @relation("tutor_analytics_event_tutor_idToapp_user", fields: [tutor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([tutor_id, event_type, occurred_at], map: "idx_tutor_analytics_event_tutor")
+}
+
 enum admin_action_type {
   user_ban
   user_unban
@@ -564,4 +578,8 @@ enum xp_event_type {
 
 enum identity_provider {
   google
+}
+
+enum analytics_event_type {
+  profile_view
 }
