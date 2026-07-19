@@ -36,6 +36,13 @@ class ApiClient {
   bool get hasSession => _refresh != null;
   String? get refreshToken => _refresh;
 
+  /// Forces a token refresh (e.g. after a server-side change to the account's role
+  /// claims, such as registering as a tutor). Returns false if there's no session or
+  /// the refresh token is invalid — callers should treat this as best-effort and not
+  /// block on it; the existing 401-triggered refresh-and-retry in [_send] remains the
+  /// fallback safety net for any subsequent authenticated call.
+  Future<bool> refreshSession() => _tryRefresh();
+
   Future<void> setTokens(String access, String refresh) async {
     _access = access;
     _refresh = refresh;

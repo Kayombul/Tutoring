@@ -115,6 +115,7 @@ class AuthService extends ChangeNotifier {
   /// became a tutor, switch them into the tutor experience.
   Future<void> refreshUser() async {
     final wasTutor = _user?.isTutor ?? false;
+    await _api.refreshSession(); // best-effort; failure here shouldn't block the /auth/me read
     _user = AppUser.fromJson(await _api.get('/auth/me') as Map<String, dynamic>);
     if (!wasTutor && _user!.isTutor) _activeRole = AppRole.tutor;
     notifyListeners();
