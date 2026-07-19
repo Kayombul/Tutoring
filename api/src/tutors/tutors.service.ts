@@ -1,4 +1,4 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
 import { SearchTutorsDto } from './dto/search-tutors.dto';
@@ -22,6 +22,8 @@ interface SearchRow {
 
 @Injectable()
 export class TutorsService {
+  private readonly logger = new Logger(TutorsService.name);
+
   constructor(
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
@@ -134,8 +136,11 @@ export class TutorsService {
 
     const viewerId = toBigId(viewerUserId);
     if (viewerId !== uid) {
-      // Best-effort: a logging failure must never break profile viewing.
-      await this.analytics.recordProfileView(uid, viewerId).catch(() => undefined);
+      // Best-effort: a failure to record the view must never break profile viewing,
+      // but it must still surface in logs so a systemic failure isn't silently invisible.
+      await this.analytics
+        .recordProfileView(uid, viewerId)
+        .catch((err) => this.logger.warn(`profile-view record failed for tutor ${uid}: ${err}`));
     }
 
     const [agg, reviews, occupiedSession] = await Promise.all([
