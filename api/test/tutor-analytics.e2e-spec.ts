@@ -73,16 +73,17 @@ describe('Tutor analytics (e2e)', () => {
       .expect(200);
     tutorToken = relogin.body.accessToken as string;
 
-    // One confirmed booking, responded in 10 minutes.
+    // One confirmed booking, responded in 10 minutes. Backdated 10 days so it falls outside
+    // a 7-day range window but inside 30d/90d/all — see the range=7d test below.
     await db.query(
       `INSERT INTO booking_session (student_id, tutor_id, course_id, status, created_at, confirmed_at, updated_at)
-       VALUES ($1, $2, $3, 'confirmed', now() - interval '1 day', now() - interval '1 day' + interval '10 minutes', now())`,
+       VALUES ($1, $2, $3, 'confirmed', now() - interval '10 days', now() - interval '10 days' + interval '10 minutes', now())`,
       [studentId, tutorId, courseId],
     );
-    // One declined booking, responded in 20 minutes.
+    // One declined booking, responded in 20 minutes. Also backdated 10 days.
     await db.query(
       `INSERT INTO booking_session (student_id, tutor_id, course_id, status, created_at, updated_at)
-       VALUES ($1, $2, $3, 'declined', now() - interval '1 day', now() - interval '1 day' + interval '20 minutes')`,
+       VALUES ($1, $2, $3, 'declined', now() - interval '10 days', now() - interval '10 days' + interval '20 minutes')`,
       [studentId, tutorId, courseId],
     );
     // One still-pending request — excluded from the response-time average.
