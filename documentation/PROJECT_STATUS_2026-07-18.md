@@ -1,4 +1,4 @@
-# PeerTute — Project Status (as of 2026-07-18)
+# PeerTute — Project Status (as of 2026-07-19)
 
 Handoff document for continuity across sessions. Read this first if picking the project back
 up cold.
@@ -27,11 +27,14 @@ own the schema; Prisma 7 is queries-only, migrations disabled — never hand-edi
 their own client mid-session, which is how it happened; nothing was lost). Remote:
 `https://github.com/Kayombul/PeerTute.git`. Working branch: **`main`** (every feature this
 session branched off main, was reviewed, and merged back — no long-lived feature branches).
-As of this writing, `main` is fully merged through the Google Sign-In feature and NOT yet
-pushed to origin (last push was after the dark-mode feature). Two files sit permanently
-uncommitted in the working tree by the project owner's own choice — leave them alone unless
-asked: `PeerTute missing features.md` (their running feature-request notes) and `Git after
-updating code.txt` (their personal git-workflow reminder).
+As of this writing, `main` is fully merged through the Tutor Analytics Dashboard feature and
+**11 commits ahead of `origin/main`, NOT yet pushed** (last push was after the dark-mode
+feature). The repo owner's own working-tree files fluctuate session to session and are not
+something to clean up unless asked — as of this writing that's `PeerTute missing
+features.md` (modified, their running feature-request notes) and two untracked strategy docs
+at repo root (`PeerTute – Business Features & Product strategy considerations.txt`, `PeerTute
+– Future Business & Monetization strategy.txt`) — check `git status` fresh each session
+rather than trusting this list, it changes.
 
 ## How to run everything
 
@@ -103,7 +106,7 @@ main — this merge is also the point where the repo owner's own git-client acti
 `feat/dark-mode`→`main`, first GitHub push) got folded in; nothing was lost, documented in
 detail in memory.
 
-### Feature 3 — Google Sign-In, Flutter app only (2026-07-18) — just merged
+### Feature 3 — Google Sign-In, Flutter app only (2026-07-18)
 Scope: Flutter app only (not admin, by explicit decision). New `user_identity` table links
 external identities to `app_user`; `password_hash` became nullable (Google-only accounts
 have none); `phone` stayed required (collected via a one-field follow-up screen for
@@ -137,6 +140,41 @@ the project owner can create. Full instructions are in
 created: set `GOOGLE_CLIENT_IDS` in `.env` (comma-separated, both client IDs) and
 `AppConfig.googleWebClientId` in `app/lib/core/config.dart` with the real Web client ID.
 
+### Feature 4 — Tutor Analytics Dashboard (2026-07-19) — just merged
+Scope: profile views (new instrumentation) + booking response time (derived from existing
+timestamps) + completed sessions & rating (reused, already existed) — search-appearances
+tracking deliberately deferred (write-volume concern on the search endpoint, needs its own
+design pass). New generic `tutor_analytics_event` table (`event_type` enum so future event
+types don't need a new migration) instead of a dedicated counter column. Backend: new
+`AnalyticsModule` (`api/src/analytics/`) exposing `GET /api/me/tutor-analytics?range=
+7d|30d|90d|all`; `TutorsService.getTutorDetail()` instrumented to record a `profile_view`
+event, excluding self-views. No new `booking_session` columns needed — `confirmed_at`
+(already existed, set once on accept) covers the "responded" half, and `declined` is a
+terminal state so `updated_at` is safe to reuse there too. Flutter: `TutorAnalyticsScreen`
+(range `SegmentedButton` + 4 stat tiles, zero-data states show "No data yet"/"No ratings
+yet" rather than misleading numbers) reached via a new "Analytics" tile in the tutor
+Profile menu, next to Verification/Subscription.
+
+Built via 6-task subagent-driven plan + final Opus review. **Two real bugs found outside
+per-task review, same pattern as every prior feature this session:** (1) the plan's own
+`range=7d` e2e test seeded response-time data backdated only 1 day — inside every range
+option, so the "range excludes data" assertion could never pass; fixed by backdating to 10
+days (plan doc corrected to match). (2) The final review caught a swallowed-error path with
+zero observability (`recordProfileView()`'s `.catch(() => undefined)` would silently drop
+all profile-view analytics on a systemic failure, e.g. schema drift, with no log line) —
+fixed by adding `Logger.warn` in the catch, response behavior unchanged. Merged to `main` at
+`8602b0f`.
+
+**Found during this feature's testing/manual verification, NOT caused by it — a pre-existing
+auth-system characteristic, spawned as a separate follow-up task rather than fixed here:**
+`AuthUser.isTutor` (`api/src/auth/types.ts`) is baked into the JWT at signup/login time and
+never refreshed. `POST /api/me/tutor-registration` sets `is_tutor: true` in the DB but
+doesn't reissue a token, so a user who just became a tutor gets 403s from every tutor-only
+endpoint (including this new analytics one) until they log out and back in. e2e tests and
+manual pixel-verification both had to work around it with an explicit re-login step. Worth
+fixing (reissue the token pair on tutor-registration, or have the guard re-check `is_tutor`
+from the DB) but is a genuine auth-system change — treat carefully, brainstorm first.
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
@@ -149,15 +187,17 @@ created: set `GOOGLE_CLIENT_IDS` in `.env` (comma-separated, both client IDs) an
    a real code change, not a config toggle.
 3. **Booking-request timeout** — still the original 12h placeholder, unconfirmed.
 4. **Google Cloud OAuth credentials** — not created yet; blocks real end-to-end verification
-   of the just-merged Google Sign-In feature (see above).
+   of the Google Sign-In feature (see Feature 3 above).
+5. **JWT `isTutor` staleness** — not a business decision so much as an approach choice
+   (reissue token vs. DB re-check in the guard); see Feature 4 above. Spawned as a follow-up
+   task, not yet started.
 
 ## Pending feature work (from the new strategy doc, not started)
 
-Roughly ordered by implementation cost, cross-referenced against what already exists:
+Roughly ordered by implementation cost, cross-referenced against what already exists.
+~~Tutor analytics dashboard~~ shipped as Feature 4 above (search-appearances tracking still
+deferred — see that section).
 
-- **Tutor analytics dashboard** (moderate) — completed-session count and ratings already
-  exist; "profile views," "search appearances," "response time" do not — no event-tracking
-  instrumentation exists yet, needed before any dashboard has data to show.
 - **Flexible tiered tutor pricing** (moderate) — today a tutor has one `default_rate`;
   booking negotiation (`agreed_rate`/`agreed_period`, freeform) is a partial escape hatch,
   but there's no structured 30-min/1hr/group/online/physical/home-visit pricing model.
@@ -181,8 +221,13 @@ Roughly ordered by implementation cost, cross-referenced against what already ex
 - `session_share` UI (FR-2.11/3.10).
 - FR-7.2 60-day no-booking search deprioritization.
 - Realtime WebSocket chat (polling today).
-- Richer admin analytics (FR-9.6) — may now fold into the tutor-analytics-dashboard item
-  above if that gets prioritized.
+- Richer admin analytics (FR-9.6) — the tutor analytics dashboard (Feature 4) was scoped
+  Flutter-only by explicit decision, so this is still unaddressed on the admin side.
+- **Search-appearances tracking** — deferred from Feature 4: would need an event fired per
+  search result row, a write-volume concern on the search endpoint (`tutors.service.ts`
+  can return many rows per request) that needs its own design pass on batching/sampling.
+  The `tutor_analytics_event` schema (Feature 4) already supports adding this as a new
+  `event_type` enum value with no further migration.
 - Drift to revisit if touched: `tutor_profile.subscription_state` duplicates
   `subscription.status` (synced in code, not a real bug); stale `uml/*.mermaid` diagram.
 - Deferred by explicit choice during the Google Sign-In review: a genuine concurrent
@@ -207,7 +252,7 @@ Roughly ordered by implementation cost, cross-referenced against what already ex
   progress ledger at `.superpowers/sdd*/progress.md` (gitignored scratch — survives context
   compaction, does not survive `git clean -fdx`) recording exactly what's done so a
   resumed session never re-does completed work.
-  - **All 3 of this session's SDD ledgers found real bugs during manual/final review that
+  - **All 4 of this session's SDD ledgers found real bugs during manual/final review that
     per-task code review missed** — every feature so far has shipped at least one fix
     discovered only by actually running the thing or by the final holistic pass. Don't skip
     manual verification even when all per-task reviews are clean.
