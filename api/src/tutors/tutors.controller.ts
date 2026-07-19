@@ -1,7 +1,9 @@
 import { Controller, Get, Param, Query, UseGuards } from '@nestjs/common';
 import { TutorsService } from './tutors.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
+import { CurrentUser } from '../auth/current-user.decorator';
 import { SearchTutorsDto } from './dto/search-tutors.dto';
+import type { AuthUser } from '../auth/types';
 
 @UseGuards(JwtAuthGuard)
 @Controller('tutors')
@@ -15,7 +17,7 @@ export class TutorsController {
   }
 
   @Get(':id')
-  detail(@Param('id') id: string) {
-    return this.tutors.getTutorDetail(id);
+  detail(@Param('id') id: string, @CurrentUser() user: AuthUser) {
+    return this.tutors.getTutorDetail(id, user.userId);
   }
 }

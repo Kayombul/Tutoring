@@ -132,4 +132,34 @@ describe('Tutor analytics (e2e)', () => {
       .get('/api/me/tutor-analytics?range=bogus')
       .set('Authorization', `Bearer ${tutorToken}`)
       .expect(400));
+
+  it('records a profile view when viewed by another user, excludes self-views', async () => {
+    const before = await request(BASE)
+      .get('/api/me/tutor-analytics?range=all')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .expect(200);
+    const startCount = before.body.profileViews;
+
+    // Self-view: must not increment.
+    await request(BASE)
+      .get(`/api/tutors/${tutorId}`)
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .expect(200);
+    const afterSelf = await request(BASE)
+      .get('/api/me/tutor-analytics?range=all')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .expect(200);
+    expect(afterSelf.body.profileViews).toBe(startCount);
+
+    // Other-user view: must increment by exactly one.
+    await request(BASE)
+      .get(`/api/tutors/${tutorId}`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    const afterOther = await request(BASE)
+      .get('/api/me/tutor-analytics?range=all')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .expect(200);
+    expect(afterOther.body.profileViews).toBe(startCount + 1);
+  });
 });

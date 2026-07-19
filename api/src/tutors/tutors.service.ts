@@ -3,6 +3,7 @@ import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
 import { SearchTutorsDto } from './dto/search-tutors.dto';
 import { Prisma, session_status } from '../generated/prisma/client';
+import { AnalyticsService } from '../analytics/analytics.service';
 
 /** One row from the search SQL. Types are pinned by explicit ::casts in the query. */
 interface SearchRow {
@@ -21,7 +22,10 @@ interface SearchRow {
 
 @Injectable()
 export class TutorsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly analytics: AnalyticsService,
+  ) {}
 
   /**
    * Tutor search (FR-2.2). Eligibility to appear: an approved, non-banned tutor whose
@@ -114,7 +118,7 @@ export class TutorsService {
 
   /** Public tutor profile (FR-2.3). More permissive than search so past students can
    *  still view a lapsed tutor to re-book from history — status fields are returned. */
-  async getTutorDetail(id: string) {
+  async getTutorDetail(id: string, viewerUserId: string) {
     const uid = toBigId(id);
     const tp = await this.prisma.tutor_profile.findUnique({
       where: { user_id: uid },
@@ -126,6 +130,12 @@ export class TutorsService {
     });
     if (!tp || !tp.app_user.is_tutor || tp.app_user.is_banned) {
       throw new NotFoundException('Tutor not found');
+    }
+
+    const viewerId = toBigId(viewerUserId);
+    if (viewerId !== uid) {
+      // Best-effort: a logging failure must never break profile viewing.
+      await this.analytics.recordProfileView(uid, viewerId).catch(() => undefined);
     }
 
     const [agg, reviews, occupiedSession] = await Promise.all([
