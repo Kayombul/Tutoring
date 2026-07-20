@@ -1,6 +1,7 @@
 import { Transform, Type } from 'class-transformer';
 import {
   IsBoolean,
+  IsIn,
   IsInt,
   IsNumber,
   IsNumberString,
@@ -33,6 +34,14 @@ export class SearchTutorsDto {
   @IsNumber()
   @Min(0)
   maxRate?: number;
+
+  @IsOptional()
+  @IsNumberString()
+  meetupLocationId?: string;
+
+  @IsOptional()
+  @IsIn(['in_person', 'online'])
+  mode?: 'in_person' | 'online';
 
   /** Free-text match on tutor name. */
   @IsOptional()

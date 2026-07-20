@@ -153,6 +153,7 @@ model meetup_location {
   is_active       Boolean           @default(true)
   booking_session booking_session[]
   university      university        @relation(fields: [university_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tutor_profile   tutor_profile[]
 
   @@unique([university_id, name])
   @@index([university_id], map: "idx_meetuploc_university")
@@ -326,27 +327,30 @@ model subscription {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model tutor_profile {
-  user_id               BigInt                  @id
-  university_id         BigInt?
-  verification_state    verification_status     @default(unverified)
-  default_rate          Decimal?                @db.Decimal(10, 2)
-  default_hours         Int?
-  bio                   String?
-  trial_start_date      DateTime?               @db.Date
-  trial_end_date        DateTime?               @db.Date
-  subscription_state    subscription_status     @default(trial)
-  strike_count          Int                     @default(0) @db.SmallInt
-  no_show_count         Int                     @default(0) @db.SmallInt
-  engagement_boost      Decimal                 @default(0) @db.Decimal(4, 3)
-  online_rate           Decimal?                @db.Decimal(10, 2)
-  payment_transaction   payment_transaction[]
-  subscription          subscription?
-  university            university?             @relation(fields: [university_id], references: [id], onUpdate: NoAction)
-  app_user              app_user                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  tutor_specialization  tutor_specialization[]
-  verification_document verification_document[]
+  user_id                      BigInt                  @id
+  university_id                BigInt?
+  verification_state           verification_status     @default(unverified)
+  default_rate                 Decimal?                @db.Decimal(10, 2)
+  default_hours                Int?
+  bio                          String?
+  trial_start_date             DateTime?               @db.Date
+  trial_end_date               DateTime?               @db.Date
+  subscription_state           subscription_status     @default(trial)
+  strike_count                 Int                     @default(0) @db.SmallInt
+  no_show_count                Int                     @default(0) @db.SmallInt
+  engagement_boost             Decimal                 @default(0) @db.Decimal(4, 3)
+  online_rate                  Decimal?                @db.Decimal(10, 2)
+  preferred_meetup_location_id BigInt?
+  payment_transaction          payment_transaction[]
+  subscription                 subscription?
+  meetup_location              meetup_location?        @relation(fields: [preferred_meetup_location_id], references: [id], onUpdate: NoAction)
+  university                   university?             @relation(fields: [university_id], references: [id], onUpdate: NoAction)
+  app_user                     app_user                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tutor_specialization         tutor_specialization[]
+  verification_document        verification_document[]
 
   @@index([default_rate], map: "idx_tutor_rate")
+  @@index([preferred_meetup_location_id], map: "idx_tutorprofile_preferred_location")
 }
 
 model tutor_specialization {

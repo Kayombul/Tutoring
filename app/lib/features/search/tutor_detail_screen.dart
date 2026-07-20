@@ -94,6 +94,15 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.w600)),
           ]),
         ],
+        if (t.defaultRate != null && t.preferredMeetupLocation != null) ...[
+          const SizedBox(height: 8),
+          Row(children: [
+            Icon(Icons.place_rounded, size: 16, color: AppColors.inkSoft),
+            const SizedBox(width: 4),
+            Text('Preferred meetup: ${t.preferredMeetupLocation!.name}',
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.w600)),
+          ]),
+        ],
         if (t.bio != null && t.bio!.isNotEmpty) ...[
           const SizedBox(height: 20),
           const SectionLabel('About'),

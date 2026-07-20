@@ -97,6 +97,9 @@ export class ProfilesService {
     const universityId = toBigId(dto.universityId, 'universityId');
     await this.assertUniversityExists(universityId);
     const courseIds = await this.resolveCourseIds(dto.courseIds ?? []);
+    const preferredMeetupLocationId = dto.preferredMeetupLocationId
+      ? await this.resolvePreferredMeetupLocationId(dto.preferredMeetupLocationId, universityId)
+      : null;
 
     await this.prisma.$transaction([
       this.prisma.app_user.update({
@@ -110,6 +113,7 @@ export class ProfilesService {
           default_rate: dto.defaultRate ?? null,
           default_hours: dto.defaultHours ?? null,
           online_rate: dto.onlineRate ?? null,
+          preferred_meetup_location_id: preferredMeetupLocationId,
           bio: dto.bio ?? null,
           // trial clock intentionally NOT started here — it starts at the first confirmed
           // booking (FR-7.1). subscription/verification states default in the schema.
@@ -129,6 +133,7 @@ export class ProfilesService {
       where: { user_id: toBigId(userId) },
       include: {
         university: true,
+        meetup_location: true,
         tutor_specialization: {
           include: { course: true },
           orderBy: { course_id: 'asc' },
@@ -147,6 +152,9 @@ export class ProfilesService {
       defaultRate: p.default_rate == null ? null : Number(p.default_rate),
       defaultHours: p.default_hours,
       onlineRate: p.online_rate == null ? null : Number(p.online_rate),
+      preferredMeetupLocation: p.meetup_location
+        ? { id: p.meetup_location.id.toString(), name: p.meetup_location.name }
+        : null,
       bio: p.bio,
       subscriptionState: p.subscription_state,
       strikeCount: p.strike_count,
@@ -162,12 +170,38 @@ export class ProfilesService {
 
   async updateTutorProfile(userId: string, dto: UpdateTutorProfileDto) {
     const uid = toBigId(userId);
-    await this.assertTutorExists(uid);
+    const existing = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: uid },
+    });
+    if (!existing) {
+      throw new NotFoundException(
+        'Tutor profile not found — register as a tutor first',
+      );
+    }
 
     let universityId: bigint | undefined;
     if (dto.universityId !== undefined) {
       universityId = toBigId(dto.universityId, 'universityId');
       await this.assertUniversityExists(universityId);
+    }
+
+    // Note: changing universityId alone does not re-validate an already-set
+    // preferred_meetup_location_id against the new campus — no Flutter screen
+    // exposes changing university post-registration today, so this is an
+    // accepted boundary rather than a fix, but flagging it here for whoever
+    // eventually builds that flow.
+    let preferredMeetupLocationId: bigint | undefined;
+    if (dto.preferredMeetupLocationId !== undefined) {
+      const effectiveUniversityId = universityId ?? existing.university_id;
+      if (!effectiveUniversityId) {
+        throw new BadRequestException(
+          'Set a university before a preferred meetup location',
+        );
+      }
+      preferredMeetupLocationId = await this.resolvePreferredMeetupLocationId(
+        dto.preferredMeetupLocationId,
+        effectiveUniversityId,
+      );
     }
 
     await this.prisma.tutor_profile.update({
@@ -182,6 +216,9 @@ export class ProfilesService {
           : {}),
         ...(dto.onlineRate !== undefined
           ? { online_rate: dto.onlineRate }
+          : {}),
+        ...(preferredMeetupLocationId !== undefined
+          ? { preferred_meetup_location_id: preferredMeetupLocationId }
           : {}),
         ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
       },
@@ -349,6 +386,21 @@ export class ProfilesService {
       throw new BadRequestException('one or more courseIds do not exist');
     }
     return ids;
+  }
+
+  private async resolvePreferredMeetupLocationId(
+    idString: string,
+    universityId: bigint,
+  ): Promise<bigint> {
+    const id = toBigId(idString, 'preferredMeetupLocationId');
+    const loc = await this.prisma.meetup_location.findUnique({ where: { id } });
+    if (!loc || !loc.is_active) {
+      throw new BadRequestException('Meetup location not found');
+    }
+    if (loc.university_id !== universityId) {
+      throw new BadRequestException("Meetup location is not on the tutor's campus");
+    }
+    return id;
   }
 
   private async assertUniversityExists(id: bigint): Promise<void> {

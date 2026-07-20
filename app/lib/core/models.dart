@@ -38,6 +38,7 @@ class TutorSummary {
     required this.defaultRate,
     required this.defaultHours,
     required this.onlineRate,
+    required this.preferredMeetupLocation,
     required this.bio,
     required this.averageRating,
     required this.reviewCount,
@@ -49,6 +50,7 @@ class TutorSummary {
   final double? defaultRate;
   final int? defaultHours;
   final double? onlineRate;
+  final Ref? preferredMeetupLocation;
   final String? bio;
   final double averageRating;
   final int reviewCount;
@@ -61,6 +63,8 @@ class TutorSummary {
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
+        preferredMeetupLocation:
+            j['preferredMeetupLocation'] == null ? null : Ref.fromJson(j['preferredMeetupLocation'] as Map<String, dynamic>),
         bio: j['bio'] as String?,
         averageRating: (j['averageRating'] as num?)?.toDouble() ?? 0,
         reviewCount: j['reviewCount'] as int? ?? 0,
@@ -90,6 +94,7 @@ class TutorDetail {
     required this.defaultRate,
     required this.defaultHours,
     required this.onlineRate,
+    required this.preferredMeetupLocation,
     required this.bio,
     required this.verificationState,
     required this.occupied,
@@ -104,6 +109,7 @@ class TutorDetail {
   final double? defaultRate;
   final int? defaultHours;
   final double? onlineRate;
+  final Ref? preferredMeetupLocation;
   final String? bio;
   final String verificationState;
   final bool occupied;
@@ -119,6 +125,8 @@ class TutorDetail {
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
+        preferredMeetupLocation:
+            j['preferredMeetupLocation'] == null ? null : Ref.fromJson(j['preferredMeetupLocation'] as Map<String, dynamic>),
         bio: j['bio'] as String?,
         verificationState: j['verificationState'] as String? ?? 'unverified',
         occupied: j['occupied'] as bool? ?? false,
@@ -138,6 +146,7 @@ class MyTutorProfile {
     required this.defaultRate,
     required this.defaultHours,
     required this.onlineRate,
+    required this.preferredMeetupLocation,
     required this.bio,
     required this.subscriptionState,
     required this.strikeCount,
@@ -149,6 +158,7 @@ class MyTutorProfile {
   final double? defaultRate;
   final int? defaultHours;
   final double? onlineRate;
+  final Ref? preferredMeetupLocation;
   final String? bio;
   final String subscriptionState;
   final int strikeCount;
@@ -161,6 +171,8 @@ class MyTutorProfile {
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
+        preferredMeetupLocation:
+            j['preferredMeetupLocation'] == null ? null : Ref.fromJson(j['preferredMeetupLocation'] as Map<String, dynamic>),
         bio: j['bio'] as String?,
         subscriptionState: j['subscriptionState'] as String? ?? 'trial',
         strikeCount: j['strikeCount'] as int? ?? 0,

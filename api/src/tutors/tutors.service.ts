@@ -14,6 +14,8 @@ interface SearchRow {
   default_rate: number | null;
   default_hours: number | null;
   online_rate: number | null;
+  preferred_meetup_location_id: string | null;
+  preferred_meetup_location_name: string | null;
   bio: string | null;
   avg_rating: number;
   review_count: number;
@@ -66,6 +68,17 @@ export class TutorsService {
       });
       conditions.push(Prisma.sql`(${Prisma.join(perColumnRangeChecks, ' OR ')})`);
     }
+    if (dto.meetupLocationId) {
+      conditions.push(
+        Prisma.sql`tp.preferred_meetup_location_id = ${toBigId(dto.meetupLocationId, 'meetupLocationId')}`,
+      );
+    }
+    if (dto.mode === 'in_person') {
+      conditions.push(Prisma.sql`tp.default_rate IS NOT NULL`);
+    }
+    if (dto.mode === 'online') {
+      conditions.push(Prisma.sql`tp.online_rate IS NOT NULL`);
+    }
     if (dto.q) {
       conditions.push(Prisma.sql`u.name ILIKE ${'%' + dto.q + '%'}`);
     }
@@ -87,6 +100,8 @@ export class TutorsService {
         tp.default_rate::float                            AS default_rate,
         tp.default_hours::int                             AS default_hours,
         tp.online_rate::float                             AS online_rate,
+        tp.preferred_meetup_location_id::text             AS preferred_meetup_location_id,
+        pml.name                                          AS preferred_meetup_location_name,
         tp.bio                                            AS bio,
         COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
         COALESCE(rv.review_count, 0)::int                 AS review_count,
@@ -98,6 +113,7 @@ export class TutorsService {
       FROM tutor_profile tp
       JOIN app_user u ON u.id = tp.user_id
       LEFT JOIN university univ ON univ.id = tp.university_id
+      LEFT JOIN meetup_location pml ON pml.id = tp.preferred_meetup_location_id
       LEFT JOIN (
         SELECT target_id, AVG(rating)::float AS avg_rating, COUNT(*)::int AS review_count
         FROM review GROUP BY target_id
@@ -117,6 +133,9 @@ export class TutorsService {
         defaultRate: r.default_rate,
         defaultHours: r.default_hours,
         onlineRate: r.online_rate,
+        preferredMeetupLocation: r.preferred_meetup_location_id
+          ? { id: r.preferred_meetup_location_id, name: r.preferred_meetup_location_name }
+          : null,
         bio: r.bio,
         averageRating: Math.round(r.avg_rating * 100) / 100,
         reviewCount: r.review_count,
@@ -137,6 +156,7 @@ export class TutorsService {
       include: {
         app_user: true,
         university: true,
+        meetup_location: true,
         tutor_specialization: { include: { course: true }, orderBy: { course_id: 'asc' } },
       },
     });
@@ -180,6 +200,9 @@ export class TutorsService {
       defaultRate: tp.default_rate == null ? null : Number(tp.default_rate),
       defaultHours: tp.default_hours,
       onlineRate: tp.online_rate == null ? null : Number(tp.online_rate),
+      preferredMeetupLocation: tp.meetup_location
+        ? { id: tp.meetup_location.id.toString(), name: tp.meetup_location.name }
+        : null,
       bio: tp.bio,
       verificationState: tp.verification_state,
       subscriptionState: tp.subscription_state,
