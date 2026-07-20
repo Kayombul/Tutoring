@@ -20,6 +20,7 @@ describe('Tutor search (e2e)', () => {
   let courseId1: string;
   let courseId2: string;
   let universityId: string;
+  let locationId: string;
   const tutors: Record<string, string> = {};
 
   const signup = async (name: string, emailTag: string) => {
@@ -65,6 +66,12 @@ describe('Tutor search (e2e)', () => {
     courseId1 = courses.body[0].id;
     courseId2 = courses.body[1].id;
 
+    const locs = await request(BASE)
+      .get(`/api/universities/${universityId}/meetup-locations`)
+      .set(bearer)
+      .expect(200);
+    locationId = locs.body[0].id;
+
     const t1 = await signup('TutorOne', tag);
     tutors.T1 = await registerTutor(t1.token, 100, [courseId1]);
     const t2 = await signup('TutorTwo', tag);
@@ -78,11 +85,39 @@ describe('Tutor search (e2e)', () => {
     const reg6 = await request(BASE)
       .post('/api/me/tutor-registration')
       .set('Authorization', `Bearer ${t6.token}`)
-      .send({ universityId, defaultRate: 200, onlineRate: 20, courseIds: [courseId1] })
+      .send({
+        universityId,
+        defaultRate: 200,
+        onlineRate: 20,
+        preferredMeetupLocationId: locationId,
+        courseIds: [courseId1],
+      })
       .expect(201);
     tutors.T6 = reg6.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       tutors.T6,
+    ]);
+
+    const t7 = await signup('TutorSeven', tag);
+    const reg7 = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t7.token}`)
+      .send({ universityId, onlineRate: 50, courseIds: [courseId2] })
+      .expect(201);
+    tutors.T7 = reg7.body.userId as string; // online-only: no defaultRate
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      tutors.T7,
+    ]);
+
+    const t8 = await signup('TutorEight', tag);
+    const reg8 = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t8.token}`)
+      .send({ universityId, defaultRate: 90, courseIds: [courseId2] })
+      .expect(201);
+    tutors.T8 = reg8.body.userId as string; // in-person-only: no onlineRate
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      tutors.T8,
     ]);
 
     // Approve T1-T3 (verification = admin flow, simulated). Seed a 5★ review for T2 and
@@ -155,6 +190,34 @@ describe('Tutor search (e2e)', () => {
     // would produce.
     const noMatch = await get(`/api/tutors?courseId=${courseId1}&minRate=100&maxRate=150`).expect(200);
     expect(noMatch.body.items.map((i: { id: string }) => i.id)).not.toContain(tutors.T6);
+  });
+
+  it('filters by mode', async () => {
+    const inPerson = await get(`/api/tutors?courseId=${courseId2}&mode=in_person`).expect(200);
+    const inPersonIds = inPerson.body.items.map((i: { id: string }) => i.id);
+    expect(inPersonIds).toContain(tutors.T8);
+    expect(inPersonIds).not.toContain(tutors.T7);
+
+    const online = await get(`/api/tutors?courseId=${courseId2}&mode=online`).expect(200);
+    const onlineIds = online.body.items.map((i: { id: string }) => i.id);
+    expect(onlineIds).toContain(tutors.T7);
+    expect(onlineIds).not.toContain(tutors.T8);
+  });
+
+  it('filters by preferred meetup location', async () => {
+    const r = await get(`/api/tutors?courseId=${courseId1}&meetupLocationId=${locationId}`).expect(200);
+    const ids = r.body.items.map((i: { id: string }) => i.id);
+    expect(ids).toContain(tutors.T6);
+    expect(ids).not.toContain(tutors.T1);
+  });
+
+  it('returns preferredMeetupLocation on detail when set, null otherwise', async () => {
+    await get(`/api/tutors/${tutors.T6}`)
+      .expect(200)
+      .then((r) => expect(r.body.preferredMeetupLocation.id).toBe(locationId));
+    await get(`/api/tutors/${tutors.T1}`)
+      .expect(200)
+      .then((r) => expect(r.body.preferredMeetupLocation).toBeNull());
   });
 
   it('paginates', () =>
