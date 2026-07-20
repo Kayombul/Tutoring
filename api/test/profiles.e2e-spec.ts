@@ -17,6 +17,7 @@ describe('Academics + Profiles (e2e)', () => {
   let schoolId: string;
   let programId: string;
   let courseIds: string[];
+  let meetupLocationId: string;
 
   beforeAll(async () => {
     const res = await request(BASE)
@@ -54,6 +55,12 @@ describe('Academics + Profiles (e2e)', () => {
     const courses = await auth(request(BASE).get(`/api/programs/${programId}/courses`)).expect(200);
     courseIds = courses.body.map((c: { id: string }) => c.id);
     expect(courseIds.length).toBeGreaterThanOrEqual(2);
+
+    const locs = await auth(
+      request(BASE).get(`/api/universities/${universityId}/meetup-locations`),
+    ).expect(200);
+    meetupLocationId = locs.body[0].id;
+    expect(meetupLocationId).toBeTruthy();
   });
 
   it('creates an empty student profile at signup', () =>
@@ -86,6 +93,7 @@ describe('Academics + Profiles (e2e)', () => {
         defaultRate: 150.5,
         defaultHours: 2,
         onlineRate: 60,
+        preferredMeetupLocationId: meetupLocationId,
         bio: 'CS tutor',
         courseIds: courseIds.slice(0, 2),
       })
@@ -93,6 +101,7 @@ describe('Academics + Profiles (e2e)', () => {
       .then((r) => {
         expect(r.body.defaultRate).toBe(150.5);
         expect(r.body.onlineRate).toBe(60);
+        expect(r.body.preferredMeetupLocation.id).toBe(meetupLocationId);
         expect(r.body.specializations).toHaveLength(2);
         expect(r.body.subscriptionState).toBe('trial');
         expect(r.body.verificationState).toBe('unverified');
@@ -106,6 +115,40 @@ describe('Academics + Profiles (e2e)', () => {
         expect(r.body.onlineRate).toBe(65);
         expect(r.body.defaultRate).toBe(150.5); // untouched by this update
       }));
+
+  it('updates preferredMeetupLocationId independently of other fields', () =>
+    auth(request(BASE).put('/api/me/tutor-profile'))
+      .send({ preferredMeetupLocationId: meetupLocationId })
+      .expect(200)
+      .then((r) => {
+        expect(r.body.preferredMeetupLocation.id).toBe(meetupLocationId);
+        expect(r.body.onlineRate).toBe(65); // untouched by this update (set by the previous test)
+      }));
+
+  it('rejects an unknown preferredMeetupLocationId (400)', () =>
+    auth(request(BASE).put('/api/me/tutor-profile'))
+      .send({ preferredMeetupLocationId: '99999999' })
+      .expect(400));
+
+  it('rejects a preferredMeetupLocationId from a different campus (400)', async () => {
+    const db = new Client({ connectionString: DB_URL });
+    await db.connect();
+    try {
+      const otherUni = await db.query(
+        `INSERT INTO university (name) VALUES ($1) RETURNING id`,
+        [`Other Uni ${Date.now()}`],
+      );
+      const otherLoc = await db.query(
+        `INSERT INTO meetup_location (university_id, name) VALUES ($1, $2) RETURNING id`,
+        [otherUni.rows[0].id, 'Off-campus spot'],
+      );
+      await auth(request(BASE).put('/api/me/tutor-profile'))
+        .send({ preferredMeetupLocationId: String(otherLoc.rows[0].id) })
+        .expect(400);
+    } finally {
+      await db.end();
+    }
+  });
 
   it('rejects a duplicate tutor registration (409)', () =>
     auth(request(BASE).post('/api/me/tutor-registration')).send({ universityId }).expect(409));

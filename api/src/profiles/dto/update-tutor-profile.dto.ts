@@ -34,6 +34,10 @@ export class UpdateTutorProfileDto {
   onlineRate?: number;
 
   @IsOptional()
+  @IsNumberString()
+  preferredMeetupLocationId?: string;
+
+  @IsOptional()
   @IsString()
   @MaxLength(1000)
   bio?: string;
