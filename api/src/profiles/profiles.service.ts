@@ -185,6 +185,11 @@ export class ProfilesService {
       await this.assertUniversityExists(universityId);
     }
 
+    // Note: changing universityId alone does not re-validate an already-set
+    // preferred_meetup_location_id against the new campus — no Flutter screen
+    // exposes changing university post-registration today, so this is an
+    // accepted boundary rather than a fix, but flagging it here for whoever
+    // eventually builds that flow.
     let preferredMeetupLocationId: bigint | undefined;
     if (dto.preferredMeetupLocationId !== undefined) {
       const effectiveUniversityId = universityId ?? existing.university_id;
