@@ -27,7 +27,6 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
 
   final _rate = TextEditingController();
   final _hours = TextEditingController(text: '2');
-  final _hourlyRate = TextEditingController();
   final _onlineRate = TextEditingController();
   final _bio = TextEditingController();
 
@@ -45,7 +44,6 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
   void dispose() {
     _rate.dispose();
     _hours.dispose();
-    _hourlyRate.dispose();
     _onlineRate.dispose();
     _bio.dispose();
     super.dispose();
@@ -101,7 +99,6 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
         universityId: _uniId!,
         defaultRate: double.tryParse(_rate.text.trim()),
         defaultHours: int.tryParse(_hours.text.trim()),
-        hourlyRate: double.tryParse(_hourlyRate.text.trim()),
         onlineRate: double.tryParse(_onlineRate.text.trim()),
         bio: _bio.text.trim(),
         courseIds: _selectedCourses.toList(),
@@ -174,14 +171,14 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
               ),
           ]),
         const SizedBox(height: 20),
-        const SectionLabel('Your rate'),
+        const SectionLabel('Pricing'),
         Row(children: [
           Expanded(
             child: TextField(
               controller: _rate,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Rate', prefixText: 'K ', suffixText: '/ hr'),
+              decoration: const InputDecoration(labelText: 'In-person session price', prefixText: 'K '),
             ),
           ),
           const SizedBox(width: 12),
@@ -190,30 +187,17 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
               controller: _hours,
               keyboardType: TextInputType.number,
               inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Usual length', suffixText: 'hrs'),
+              decoration: const InputDecoration(labelText: 'Typical session length', suffixText: 'hrs'),
             ),
           ),
         ]),
         const SizedBox(height: 12),
-        Row(children: [
-          Expanded(
-            child: TextField(
-              controller: _hourlyRate,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Hourly rate (optional)', prefixText: 'K ', suffixText: '/ hr'),
-            ),
-          ),
-          const SizedBox(width: 12),
-          Expanded(
-            child: TextField(
-              controller: _onlineRate,
-              keyboardType: TextInputType.number,
-              inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-              decoration: const InputDecoration(labelText: 'Online rate (optional)', prefixText: 'K ', suffixText: '/ hr'),
-            ),
-          ),
-        ]),
+        TextField(
+          controller: _onlineRate,
+          keyboardType: TextInputType.number,
+          inputFormatters: [FilteringTextInputFormatter.digitsOnly],
+          decoration: const InputDecoration(labelText: 'Online session price (optional)', prefixText: 'K '),
+        ),
         const SizedBox(height: 20),
         const SectionLabel('About you'),
         TextField(
