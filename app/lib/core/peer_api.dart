@@ -25,11 +25,15 @@ class PeerApi {
   Future<Paged<TutorSummary>> searchTutors({
     String? courseId,
     bool availableOnly = false,
+    String? meetupLocationId,
+    String? mode,
     int page = 1,
   }) async {
     final params = <String, String>{'page': '$page'};
     if (courseId != null) params['courseId'] = courseId;
     if (availableOnly) params['availableOnly'] = 'true';
+    if (meetupLocationId != null) params['meetupLocationId'] = meetupLocationId;
+    if (mode != null) params['mode'] = mode;
     final q = Uri(queryParameters: params).query;
     return Paged.fromJson(await _api.get('/tutors?$q') as Map<String, dynamic>, TutorSummary.fromJson);
   }
@@ -105,6 +109,7 @@ class PeerApi {
     double? defaultRate,
     int? defaultHours,
     double? onlineRate,
+    String? preferredMeetupLocationId,
     String? bio,
     List<String>? courseIds,
   }) {
@@ -112,6 +117,7 @@ class PeerApi {
     if (defaultRate != null) body['defaultRate'] = defaultRate;
     if (defaultHours != null) body['defaultHours'] = defaultHours;
     if (onlineRate != null) body['onlineRate'] = onlineRate;
+    if (preferredMeetupLocationId != null) body['preferredMeetupLocationId'] = preferredMeetupLocationId;
     if (bio != null && bio.isNotEmpty) body['bio'] = bio;
     if (courseIds != null && courseIds.isNotEmpty) body['courseIds'] = courseIds;
     return _api.post('/me/tutor-registration', body);
