@@ -22,7 +22,8 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
   List<Ref> _schools = [];
   List<Ref> _programs = [];
   List<Course> _courses = [];
-  String? _uniId, _schoolId, _programId;
+  List<Ref> _locations = [];
+  String? _uniId, _schoolId, _programId, _locationId;
   final Set<String> _selectedCourses = {};
 
   final _rate = TextEditingController();
@@ -66,8 +67,10 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
     _schoolId = _programId = null;
     _programs = [];
     _courses = [];
+    _locationId = null;
     _selectedCourses.clear();
     _schools = await _api.schools(id);
+    _locations = await _api.meetupLocations(id);
     if (_schools.length == 1) await _selectSchool(_schools.first.id, notify: false);
     if (notify && mounted) setState(() {});
   }
@@ -100,6 +103,7 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
         defaultRate: double.tryParse(_rate.text.trim()),
         defaultHours: int.tryParse(_hours.text.trim()),
         onlineRate: double.tryParse(_onlineRate.text.trim()),
+        preferredMeetupLocationId: _locationId,
         bio: _bio.text.trim(),
         courseIds: _selectedCourses.toList(),
       );
@@ -198,6 +202,11 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
           inputFormatters: [FilteringTextInputFormatter.digitsOnly],
           decoration: const InputDecoration(labelText: 'Online session price (optional)', prefixText: 'K '),
         ),
+        if (_locations.isNotEmpty) ...[
+          const SizedBox(height: 20),
+          const SectionLabel('Preferred meetup spot (optional)'),
+          _dropdown(_locationId, _locations.map((l) => (l.id, l.name)).toList(), (v) => setState(() => _locationId = v)),
+        ],
         const SizedBox(height: 20),
         const SectionLabel('About you'),
         TextField(
