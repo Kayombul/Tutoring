@@ -104,7 +104,6 @@ class PeerApi {
     required String universityId,
     double? defaultRate,
     int? defaultHours,
-    double? hourlyRate,
     double? onlineRate,
     String? bio,
     List<String>? courseIds,
@@ -112,7 +111,6 @@ class PeerApi {
     final body = <String, dynamic>{'universityId': universityId};
     if (defaultRate != null) body['defaultRate'] = defaultRate;
     if (defaultHours != null) body['defaultHours'] = defaultHours;
-    if (hourlyRate != null) body['hourlyRate'] = hourlyRate;
     if (onlineRate != null) body['onlineRate'] = onlineRate;
     if (bio != null && bio.isNotEmpty) body['bio'] = bio;
     if (courseIds != null && courseIds.isNotEmpty) body['courseIds'] = courseIds;

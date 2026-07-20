@@ -37,7 +37,6 @@ class TutorSummary {
     required this.university,
     required this.defaultRate,
     required this.defaultHours,
-    required this.hourlyRate,
     required this.onlineRate,
     required this.bio,
     required this.averageRating,
@@ -49,7 +48,6 @@ class TutorSummary {
   final Ref? university;
   final double? defaultRate;
   final int? defaultHours;
-  final double? hourlyRate;
   final double? onlineRate;
   final String? bio;
   final double averageRating;
@@ -62,7 +60,6 @@ class TutorSummary {
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
-        hourlyRate: (j['hourlyRate'] as num?)?.toDouble(),
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
         bio: j['bio'] as String?,
         averageRating: (j['averageRating'] as num?)?.toDouble() ?? 0,
@@ -92,7 +89,6 @@ class TutorDetail {
     required this.university,
     required this.defaultRate,
     required this.defaultHours,
-    required this.hourlyRate,
     required this.onlineRate,
     required this.bio,
     required this.verificationState,
@@ -107,7 +103,6 @@ class TutorDetail {
   final Ref? university;
   final double? defaultRate;
   final int? defaultHours;
-  final double? hourlyRate;
   final double? onlineRate;
   final String? bio;
   final String verificationState;
@@ -123,7 +118,6 @@ class TutorDetail {
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
-        hourlyRate: (j['hourlyRate'] as num?)?.toDouble(),
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
         bio: j['bio'] as String?,
         verificationState: j['verificationState'] as String? ?? 'unverified',
@@ -143,7 +137,6 @@ class MyTutorProfile {
     required this.verificationState,
     required this.defaultRate,
     required this.defaultHours,
-    required this.hourlyRate,
     required this.onlineRate,
     required this.bio,
     required this.subscriptionState,
@@ -155,7 +148,6 @@ class MyTutorProfile {
   final String verificationState;
   final double? defaultRate;
   final int? defaultHours;
-  final double? hourlyRate;
   final double? onlineRate;
   final String? bio;
   final String subscriptionState;
@@ -168,7 +160,6 @@ class MyTutorProfile {
         verificationState: j['verificationState'] as String? ?? 'unverified',
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
-        hourlyRate: (j['hourlyRate'] as num?)?.toDouble(),
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
         bio: j['bio'] as String?,
         subscriptionState: j['subscriptionState'] as String? ?? 'trial',
