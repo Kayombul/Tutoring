@@ -17,12 +17,16 @@ class SearchScreen extends StatefulWidget {
 class _SearchScreenState extends State<SearchScreen> {
   late final PeerApi _api = context.read<PeerApi>();
 
+  static const _anyLocation = '__any__';
+
   List<Ref> _unis = [];
   List<Ref> _schools = [];
   List<Ref> _programs = [];
   List<Course> _courses = [];
-  String? _uniId, _schoolId, _programId, _courseId;
+  List<Ref> _locations = [];
+  String? _uniId, _schoolId, _programId, _courseId, _locationId;
   bool _availableOnly = false;
+  String _mode = 'any';
 
   bool _loadingPicker = true;
   String? _pickerError;
@@ -59,8 +63,10 @@ class _SearchScreenState extends State<SearchScreen> {
     _schoolId = _programId = _courseId = null;
     _schools = _programs = [];
     _courses = [];
+    _locationId = null;
     _results = null;
     _schools = await _api.schools(id);
+    _locations = await _api.meetupLocations(id);
     if (_schools.length == 1) await _selectSchool(_schools.first.id, notify: false);
     if (notify && mounted) setState(() {});
   }
@@ -95,7 +101,12 @@ class _SearchScreenState extends State<SearchScreen> {
       _searchError = null;
     });
     try {
-      _results = await _api.searchTutors(courseId: _courseId, availableOnly: _availableOnly);
+      _results = await _api.searchTutors(
+        courseId: _courseId,
+        availableOnly: _availableOnly,
+        meetupLocationId: _locationId,
+        mode: _mode == 'any' ? null : _mode,
+      );
     } catch (e) {
       _searchError = e.toString();
     } finally {
@@ -131,6 +142,38 @@ class _SearchScreenState extends State<SearchScreen> {
             _dropdown('Program', _programId, _programs.map((p) => (p.id, p.name)).toList(), (v) => _selectProgram(v!)),
           _dropdown('Course', _courseId, _courses.map((c) => (c.id, c.label)).toList(),
               _courses.isEmpty ? null : (v) => _selectCourse(v!)),
+          if (_locations.isNotEmpty)
+            _dropdown(
+              'Meetup spot',
+              _locationId ?? _anyLocation,
+              [(_anyLocation, 'Any location'), ..._locations.map((l) => (l.id, l.name))],
+              (v) {
+                setState(() => _locationId = v == _anyLocation ? null : v);
+                _search();
+              },
+            ),
+          const SizedBox(height: 6),
+          Row(children: [
+            const Text('Mode', style: TextStyle(fontSize: 13.5)),
+            const Spacer(),
+            SegmentedButton<String>(
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              segments: const [
+                ButtonSegment(value: 'any', label: Text('Any')),
+                ButtonSegment(value: 'in_person', label: Text('In-person')),
+                ButtonSegment(value: 'online', label: Text('Online')),
+              ],
+              selected: {_mode},
+              onSelectionChanged: (s) {
+                setState(() => _mode = s.first);
+                _search();
+              },
+              showSelectedIcon: false,
+            ),
+          ]),
           const SizedBox(height: 6),
           Row(children: [
             const Text('Available now only', style: TextStyle(fontSize: 13.5)),
@@ -236,6 +279,15 @@ class _TutorCard extends StatelessWidget {
                   const SizedBox(height: 4),
                   Text('K${tutor.onlineRate!.toStringAsFixed(0)} online',
                       style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
+                ],
+                if (tutor.defaultRate != null && tutor.preferredMeetupLocation != null) ...[
+                  const SizedBox(height: 4),
+                  Row(children: [
+                    Icon(Icons.place_rounded, size: 14, color: AppColors.inkSoft),
+                    const SizedBox(width: 3),
+                    Text(tutor.preferredMeetupLocation!.name,
+                        style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
+                  ]),
                 ],
                 if (tutor.bio != null && tutor.bio!.isNotEmpty) ...[
                   const SizedBox(height: 6),
