@@ -27,8 +27,8 @@ own the schema; Prisma 7 is queries-only, migrations disabled — never hand-edi
 their own client mid-session, which is how it happened; nothing was lost). Remote:
 `https://github.com/Kayombul/PeerTute.git`. Working branch: **`main`** (every feature this
 session branched off main, was reviewed, and merged back — no long-lived feature branches).
-As of this writing, `main` is fully merged through the JWT `isTutor` staleness fix and
-**pushed to `origin/main`** (`f14eebe`). The repo owner's own working-tree files fluctuate session to session and are not
+As of this writing, `main` is fully merged through the session-based tutor pricing feature and
+**pushed to `origin/main`** (`c990f74`). The repo owner's own working-tree files fluctuate session to session and are not
 something to clean up unless asked — as of this writing that's `PeerTute missing
 features.md` (modified, their running feature-request notes) and two untracked strategy docs
 at repo root (`PeerTute – Business Features & Product strategy considerations.txt`, `PeerTute
@@ -171,7 +171,7 @@ endpoint (including this new analytics one) until they logged out and back in. e
 manual pixel-verification both had to work around it with an explicit re-login step. **Fixed
 same day — see Feature 5 below.**
 
-### Feature 5 — JWT `isTutor` staleness fix (2026-07-19) — just merged
+### Feature 5 — JWT `isTutor` staleness fix (2026-07-19)
 Fixed the bug flagged at the end of Feature 4: a user who just registered as a tutor got
 403s from every tutor-gated endpoint until they logged out and back in, because their JWT
 access token's `isTutor` claim (baked in at signup/login) was never refreshed by
@@ -195,6 +195,49 @@ depends on. No automated Flutter test — this codebase has no HTTP-mocking harn
 Become a tutor → tap Analytics *without* logging out) and confirming it now loads instead of
 403ing. Merged to `main` at `f14eebe`.
 
+### Feature 6 — Session-based tutor pricing (2026-07-19/20) — just merged
+Two sequential pieces of work on one branch, never merged in between. **Part A** (the
+original build): added `hourly_rate`/`online_rate` columns to `tutor_profile`, a "Hourly
+rate" + "Online rate" form to tutor registration, and display in search/detail — went
+through its own full spec/plan/subagent-driven-build/review cycle and was approved ready to
+merge. **Before merging, the project owner reviewed the built UI and asked for a redesign**:
+drop the hourly-rate concept from data entry entirely — tutors think in session prices, not
+hourly math. **Part B** (the revision, same branch): dropped `hourly_rate` via a **new**
+forward migration (`0011`, not editing the already-applied `0010` — migrations stay
+immutable even mid-branch, pre-merge), removed `hourlyRate` end-to-end from backend and
+Flutter, and reframed the remaining fields as **"In-person session price" / "Typical session
+length" / "Online session price (optional)"**. An hourly figure is now only ever *derived
+client-side* for display (`price ÷ hours`) — never entered, never stored. Student-facing:
+search cards show `K200 • 2h session`; tutor detail shows a collapsed 2-stat row (Pricing |
+Status) plus `≈ K100/hour` (and the same for online price) below it — this exact format was
+the project owner's own literal spec, verified pixel-for-pixel in both light and dark mode.
+
+Final `tutor_profile` state: `default_rate`, `default_hours`, `online_rate` — `hourly_rate`
+never touched `main` (added and dropped entirely within the unmerged branch, zero
+backward-compat exposure). The price-range search filter (`minRate`/`maxRate`) matches
+against any of the surviving rate columns, using an AND-per-column/OR-across-columns SQL
+structure that avoids a real correctness bug (mixing one column's min-bound satisfaction
+with a different column's max-bound satisfaction) — this was independently hand-traced by
+two separate reviewers (once at 3 columns in Part A, once at 2 columns in Part B) and
+locked in by a purpose-built e2e regression test both times.
+
+Built via 6-task + 6-task subagent-driven plans (12 tasks total), final Opus review on each
+part plus a final Opus review of the whole branch's net diff before merge — verdict each
+time: ready to merge, no Critical/Important findings. One fix-and-re-review round in Part A
+Task 1: a Windows CRLF/LF checksum-mismatch workaround (rewriting the DB ledger to match
+drifted file bytes — backwards for a tamper-evident system) was caught and corrected to the
+historically-right fix (restore the file, not the ledger); a `.gitattributes` rule
+(`db/migrations/*.sql text eol=lf`) was added at the same time, closing a class of bug that
+had recurred three times across this session's features — confirmed fixed for good when
+Part B's own migration task hit zero CRLF friction. Two implementer subagents were
+interrupted mid-task by infrastructure issues (a session-limit error, a network error, an
+API connectivity error) across the two parts; all resumed cleanly with no work lost,
+confirmed via git state each time before continuing — the durable SDD progress ledger and
+git itself (not agent memory) were the source of truth for what was actually done. Merged to
+`main` at `c990f74`; full 15-commit history preserved (not squashed) per the final review's
+explicit recommendation, since the add-then-drop migration pair is an honest record of a
+real mid-flight product decision, not churn to hide.
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
@@ -213,11 +256,10 @@ Become a tutor → tap Analytics *without* logging out) and confirming it now lo
 
 Roughly ordered by implementation cost, cross-referenced against what already exists.
 ~~Tutor analytics dashboard~~ shipped as Feature 4 above (search-appearances tracking still
-deferred — see that section).
+deferred — see that section). ~~Flexible tiered tutor pricing~~ shipped as Feature 6 above,
+in its session-based-pricing final form (not the originally-scoped hourly-rate form — see
+that section for why the design changed mid-flight).
 
-- **Flexible tiered tutor pricing** (moderate) — today a tutor has one `default_rate`;
-  booking negotiation (`agreed_rate`/`agreed_period`, freeform) is a partial escape hatch,
-  but there's no structured 30-min/1hr/group/online/physical/home-visit pricing model.
 - **Student budget requests** (moderate-large) — a reverse-marketplace flow (student posts a
   budget, tutors respond) that doesn't exist today; needs a new entity + tutor-facing browse
   surface.
@@ -269,12 +311,16 @@ deferred — see that section).
   progress ledger at `.superpowers/sdd*/progress.md` (gitignored scratch — survives context
   compaction, does not survive `git clean -fdx`) recording exactly what's done so a
   resumed session never re-does completed work.
-  - **4 of this session's 5 SDD ledgers found real bugs during manual/final review that
-    per-task code review missed** (the 5th, Feature 5, was a small enough fix that both
-    per-task reviews and the final review came back clean with no findings beyond one Minor
-    polish item) — every substantial feature so far has shipped at least one fix discovered
-    only by actually running the thing or by the final holistic pass. Don't skip manual
-    verification even when all per-task reviews are clean.
+  - **4 of this session's 7 SDD cycles found real bugs during manual/final review that
+    per-task code review missed** (Features 1-4; Feature 5 and both halves of Feature 6 came
+    back clean from their final reviews, beyond Minor polish items) — every substantial new
+    feature so far has shipped at least one fix discovered only by actually running the thing
+    or by the final holistic pass; revisions to already-reviewed work have stayed clean.
+    Don't skip manual verification even when all per-task reviews are clean.
+  - **Task-level review still catches real problems even on "clean" features**: Feature 6
+    Part A's Task 1 had a task-scoped fix-and-re-review round (the CRLF-checksum-ledger
+    issue, see Feature 6 above) despite the feature's own final review being clean —
+    per-task and final review catch different classes of problem, keep both.
 - Small, well-scoped implementer deviations (e.g. adding a missing env var to make a test
   pass) get caught and fixed by the controller directly rather than spawning another
   subagent round-trip when the fix is small and well-understood.
