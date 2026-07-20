@@ -226,19 +226,16 @@ class _TutorCard extends StatelessWidget {
                     Text('  (${tutor.reviewCount})', style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                   const Spacer(),
                   if (tutor.defaultRate != null)
-                    Text('K${tutor.defaultRate!.toStringAsFixed(0)}/hr',
+                    Text(
+                        tutor.defaultHours != null
+                            ? 'K${tutor.defaultRate!.toStringAsFixed(0)} • ${tutor.defaultHours}h session'
+                            : 'K${tutor.defaultRate!.toStringAsFixed(0)}',
                         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
                 ]),
-                if (tutor.hourlyRate != null || tutor.onlineRate != null) ...[
+                if (tutor.onlineRate != null) ...[
                   const SizedBox(height: 4),
-                  Wrap(spacing: 10, children: [
-                    if (tutor.hourlyRate != null)
-                      Text('K${tutor.hourlyRate!.toStringAsFixed(0)}/hr',
-                          style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
-                    if (tutor.onlineRate != null)
-                      Text('K${tutor.onlineRate!.toStringAsFixed(0)} online',
-                          style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
-                  ]),
+                  Text('K${tutor.onlineRate!.toStringAsFixed(0)} online',
+                      style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
                 ],
                 if (tutor.bio != null && tutor.bio!.isNotEmpty) ...[
                   const SizedBox(height: 6),

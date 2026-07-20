@@ -69,22 +69,28 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
           child: Padding(
             padding: const EdgeInsets.symmetric(horizontal: 4, vertical: 4),
             child: Row(children: [
-              _stat('Rate', t.defaultRate == null ? '—' : 'K${t.defaultRate!.toStringAsFixed(0)}/hr'),
-              const _VDivider(),
-              _stat('Usual length', t.defaultHours == null ? '—' : '${t.defaultHours}h'),
+              _stat(
+                  'Pricing',
+                  t.defaultRate == null
+                      ? '—'
+                      : t.defaultHours != null
+                          ? 'K${t.defaultRate!.toStringAsFixed(0)} • ${t.defaultHours}h session'
+                          : 'K${t.defaultRate!.toStringAsFixed(0)}'),
               const _VDivider(),
               _stat('Status', t.occupied ? 'In session' : 'Available'),
             ]),
           ),
         ),
-        if (t.hourlyRate != null || t.onlineRate != null) ...[
+        if ((t.defaultRate != null && t.defaultHours != null && t.defaultHours! > 0) ||
+            (t.onlineRate != null && t.defaultHours != null && t.defaultHours! > 0)) ...[
           const SizedBox(height: 12),
           Wrap(spacing: 16, runSpacing: 4, children: [
-            if (t.hourlyRate != null)
-              Text('Hourly: K${t.hourlyRate!.toStringAsFixed(0)}',
+            if (t.defaultRate != null && t.defaultHours != null && t.defaultHours! > 0)
+              Text('≈ K${(t.defaultRate! / t.defaultHours!).toStringAsFixed(0)}/hour',
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.w600)),
-            if (t.onlineRate != null)
-              Text('Online: K${t.onlineRate!.toStringAsFixed(0)}',
+            if (t.onlineRate != null && t.defaultHours != null && t.defaultHours! > 0)
+              Text(
+                  'Online: K${t.onlineRate!.toStringAsFixed(0)} · ≈ K${(t.onlineRate! / t.defaultHours!).toStringAsFixed(0)}/hour',
                   style: TextStyle(color: AppColors.inkSoft, fontSize: 13, fontWeight: FontWeight.w600)),
           ]),
         ],
