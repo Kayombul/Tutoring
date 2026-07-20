@@ -78,7 +78,7 @@ describe('Tutor search (e2e)', () => {
     const reg6 = await request(BASE)
       .post('/api/me/tutor-registration')
       .set('Authorization', `Bearer ${t6.token}`)
-      .send({ universityId, hourlyRate: 200, onlineRate: 20, courseIds: [courseId1] })
+      .send({ universityId, defaultRate: 200, onlineRate: 20, courseIds: [courseId1] })
       .expect(201);
     tutors.T6 = reg6.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
@@ -134,7 +134,7 @@ describe('Tutor search (e2e)', () => {
   });
 
   it('filters by rate', async () => {
-    // minRate=150: T2 (default 200), T3 (default 300), and T6 (hourly_rate 200 >= 150).
+    // minRate=150: T2 (default 200), T3 (default 300), and T6 (default_rate 200 >= 150).
     await get(`/api/tutors?courseId=${courseId1}&minRate=150`).expect(200).then((r) => expect(r.body.total).toBe(3));
     // maxRate=150: T1 (default 100 <= 150) and T6 (online_rate 20 <= 150).
     await get(`/api/tutors?courseId=${courseId1}&maxRate=150`).expect(200).then((r) => {
@@ -143,15 +143,16 @@ describe('Tutor search (e2e)', () => {
     });
   });
 
-  it('matches a tutor via hourlyRate/onlineRate even when default_rate is unset, without mixing bounds across columns', async () => {
-    // T6 has hourlyRate=200, onlineRate=20, no default_rate. A range that only hourlyRate
-    // satisfies on its own (both bounds together) must match...
+  it('matches a tutor via default_rate/online_rate without mixing bounds across different columns', async () => {
+    // T6 has default_rate=200, online_rate=20. A range that only default_rate satisfies on
+    // its own (both bounds together) must match...
     const matches = await get(`/api/tutors?courseId=${courseId1}&minRate=180&maxRate=250`).expect(200);
     expect(matches.body.items.map((i: { id: string }) => i.id)).toContain(tutors.T6);
 
-    // ...but a range where minRate is only satisfied by hourlyRate (200) and maxRate is only
-    // satisfied by onlineRate (20) — with NEITHER column satisfying both bounds together —
-    // must NOT match. This is the exact bug a naive per-column-independent OR would produce.
+    // ...but a range where minRate is only satisfied by default_rate (200) and maxRate is
+    // only satisfied by online_rate (20) — with NEITHER column satisfying both bounds
+    // together — must NOT match. This is the exact bug a naive per-column-independent OR
+    // would produce.
     const noMatch = await get(`/api/tutors?courseId=${courseId1}&minRate=100&maxRate=150`).expect(200);
     expect(noMatch.body.items.map((i: { id: string }) => i.id)).not.toContain(tutors.T6);
   });

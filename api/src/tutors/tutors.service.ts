@@ -13,7 +13,6 @@ interface SearchRow {
   university_name: string | null;
   default_rate: number | null;
   default_hours: number | null;
-  hourly_rate: number | null;
   online_rate: number | null;
   bio: string | null;
   avg_rating: number;
@@ -57,7 +56,6 @@ export class TutorsService {
     if (dto.minRate != null || dto.maxRate != null) {
       const rateColumns = [
         Prisma.sql`tp.default_rate`,
-        Prisma.sql`tp.hourly_rate`,
         Prisma.sql`tp.online_rate`,
       ];
       const perColumnRangeChecks = rateColumns.map((col) => {
@@ -88,7 +86,6 @@ export class TutorsService {
         univ.name                                         AS university_name,
         tp.default_rate::float                            AS default_rate,
         tp.default_hours::int                             AS default_hours,
-        tp.hourly_rate::float                             AS hourly_rate,
         tp.online_rate::float                             AS online_rate,
         tp.bio                                            AS bio,
         COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
@@ -119,7 +116,6 @@ export class TutorsService {
           : null,
         defaultRate: r.default_rate,
         defaultHours: r.default_hours,
-        hourlyRate: r.hourly_rate,
         onlineRate: r.online_rate,
         bio: r.bio,
         averageRating: Math.round(r.avg_rating * 100) / 100,
@@ -183,7 +179,6 @@ export class TutorsService {
         : null,
       defaultRate: tp.default_rate == null ? null : Number(tp.default_rate),
       defaultHours: tp.default_hours,
-      hourlyRate: tp.hourly_rate == null ? null : Number(tp.hourly_rate),
       onlineRate: tp.online_rate == null ? null : Number(tp.online_rate),
       bio: tp.bio,
       verificationState: tp.verification_state,
