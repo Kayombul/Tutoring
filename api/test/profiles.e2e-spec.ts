@@ -133,11 +133,13 @@ describe('Academics + Profiles (e2e)', () => {
   it('rejects a preferredMeetupLocationId from a different campus (400)', async () => {
     const db = new Client({ connectionString: DB_URL });
     await db.connect();
+    let otherUniId: string | undefined;
     try {
       const otherUni = await db.query(
         `INSERT INTO university (name) VALUES ($1) RETURNING id`,
         [`Other Uni ${Date.now()}`],
       );
+      otherUniId = otherUni.rows[0].id;
       const otherLoc = await db.query(
         `INSERT INTO meetup_location (university_id, name) VALUES ($1, $2) RETURNING id`,
         [otherUni.rows[0].id, 'Off-campus spot'],
@@ -146,6 +148,11 @@ describe('Academics + Profiles (e2e)', () => {
         .send({ preferredMeetupLocationId: String(otherLoc.rows[0].id) })
         .expect(400);
     } finally {
+      // meetup_location.university_id has onDelete: Cascade, so deleting the
+      // university row also removes the throwaway meetup_location row.
+      if (otherUniId !== undefined) {
+        await db.query(`DELETE FROM university WHERE id = $1`, [otherUniId]);
+      }
       await db.end();
     }
   });
