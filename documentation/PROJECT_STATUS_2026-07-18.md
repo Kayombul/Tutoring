@@ -431,17 +431,27 @@ direct API testing across two distinct accounts. Built in an isolated git worktr
 
 ## Open business decisions (do not guess — ask)
 
-1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
-   the project owner (`PeerTute – Business Features & Product strategy considerations.txt`,
-   repo root) proposes K69/month Starter + K149/month Pro with a 3-month free trial. This is
-   the first concrete number offered all session but has **not been confirmed as a locked
-   decision** — ask before wiring it in.
-2. **If the 3-month trial is confirmed**: the code currently hardcodes a **30-day** trial
+1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — **deliberately deferred**
+   (2026-07-21): the project owner has decided the app will be free for the first few months,
+   so this stays unset intentionally, not from indecision. A new strategy doc from the project
+   owner (`PeerTute – Business Features & Product strategy considerations.txt`, repo root)
+   proposes K69/month Starter + K149/month Pro with a 3-month free trial as the eventual plan,
+   but revisit this once the free period is actually ending — don't wire in a price without
+   asking again first.
+2. **If the 3-month trial is confirmed later**: the code currently hardcodes a **30-day** trial
    (`api/src/bookings/bookings.service.ts:133`, `end.setDate(end.getDate() + 30)`) — this is
    a real code change, not a config toggle.
-3. **Booking-request timeout** — still the original 12h placeholder, unconfirmed.
-4. **Google Cloud OAuth credentials** — not created yet; blocks real end-to-end verification
-   of the Google Sign-In feature (see Feature 3 above).
+3. ~~Booking-request timeout~~ **CONFIRMED (2026-07-21): 12 hours.** The placeholder value is
+   now the locked decision — no code change needed, `BOOKING_REQUEST_TIMEOUT_HOURS=12` in
+   `.env.example` already reflects it.
+4. **Google Cloud OAuth credentials** — in progress (2026-07-21): the project owner is being
+   walked through Google Cloud Console setup (OAuth consent screen + Web and Android client
+   IDs) to unblock real end-to-end verification of the Google Sign-In feature (see Feature 3
+   above). Local debug keystore SHA-1 for the Android client:
+   `13:B5:90:AA:44:AE:2C:52:5E:8D:B1:BA:05:DB:60:31:8E:E1:69:3E` (from
+   `%USERPROFILE%\.android\debug.keystore`, package `com.peertute.peertute`). Once real client
+   IDs exist, they go in `.env`'s `GOOGLE_CLIENT_IDS` (comma-separated, both IDs) and
+   `app/lib/core/config.dart`'s `googleWebClientId` (web client ID only).
 
 ## Pending feature work (from the new strategy doc, not started)
 
