@@ -6,6 +6,7 @@ import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../search/group_session_detail_screen.dart';
+import '../search/request_chat_screen.dart';
 import '../session/session_detail_screen.dart';
 import 'create_group_session_screen.dart';
 
@@ -20,6 +21,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
   late final PeerApi _api = context.read<PeerApi>();
   late Future<Paged<Session>> _future = _api.sessions(role: 'tutor');
   late Future<Paged<GroupSessionSummary>> _groupSessionsFuture = _api.myGroupSessions(role: 'tutor');
+  late Future<Paged<TutoringRequest>> _matchingRequestsFuture = _api.matchingRequests();
   late final Future<MyTutorProfile> _profileFuture = _api.myTutorProfile();
   bool _busy = false;
 
@@ -27,6 +29,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
     setState(() {
       _future = _api.sessions(role: 'tutor');
       _groupSessionsFuture = _api.myGroupSessions(role: 'tutor');
+      _matchingRequestsFuture = _api.matchingRequests();
     });
   }
 
@@ -53,6 +56,22 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
       ),
     ));
     if (created == true) _reload();
+  }
+
+  Future<void> _expressInterest(TutoringRequest r) async {
+    setState(() => _busy = true);
+    try {
+      final result = await _api.expressInterest(r.id);
+      if (!mounted) return;
+      await Navigator.of(context).push(MaterialPageRoute(
+        builder: (_) => RequestChatScreen(interestId: result['interestId']!, tutorName: r.description),
+      ));
+      _reload();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _busy = false);
+    }
   }
 
   @override
@@ -131,6 +150,58 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                               ]),
                             ),
                             StatusPill(s.status),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ]);
+              },
+            ),
+            const SizedBox(height: 20),
+            const SectionLabel('Matching requests'),
+            FutureBuilder<Paged<TutoringRequest>>(
+              future: _matchingRequestsFuture,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) return const LoadingView();
+                if (snap.hasError) {
+                  return ErrorView(snap.error.toString(),
+                      onRetry: () => setState(() => _matchingRequestsFuture = _api.matchingRequests()));
+                }
+                final items = snap.data!.items;
+                if (items.isEmpty) {
+                  return Text('No matching requests right now.', style: TextStyle(color: AppColors.inkSoft));
+                }
+                return Column(children: [
+                  for (final r in items)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: _busy ? null : () => _expressInterest(r),
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(children: [
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text('${r.course.code} · ${r.course.title}',
+                                    style: const TextStyle(fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 2),
+                                Text(r.description, maxLines: 1, overflow: TextOverflow.ellipsis,
+                                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                                const SizedBox(height: 4),
+                                Text('K${r.budgetZmw.toStringAsFixed(0)}',
+                                    style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark, fontSize: 13)),
+                              ]),
+                            ),
+                            const SizedBox(width: 10),
+                            if (r.alreadyInterested)
+                              const StatusPill('interested')
+                            else
+                              FilledButton(
+                                onPressed: _busy ? null : () => _expressInterest(r),
+                                style: FilledButton.styleFrom(minimumSize: const Size(0, 36)),
+                                child: const Text('Express interest'),
+                              ),
                           ]),
                         ),
                       ),
