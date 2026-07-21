@@ -362,6 +362,22 @@ Feature 8 above.
   the one-on-one dual-timer), with statuses Upcoming/In Progress/Completed/Full; post-session
   ratings/reviews. Explicitly deferred past V1: recurring sessions, waitlists, attendance
   tracking, minimum-participant requirements, cancellations, rescheduling.
+- **Student & Tutor Home Dashboard** (2026-07-21 addendum, same strategy doc) — replace the
+  "Pick a course" empty-state prompt currently shown below the search filters before a course
+  is chosen (`search_screen.dart`'s `_resultsArea()`) with a role-specific dashboard, shown by
+  default. **Student side**: a curated feed — upcoming group sessions, recommended/highly-rated
+  tutors, trending/popular courses, testimonials/success stories. Students explicitly do
+  **not** see other students' help requests; instead they create their own via a floating
+  action button. **Tutor side**: student tutoring requests matching the tutor's courses (with
+  an "express interest" action), plus the tutor's own upcoming group sessions/bookings. Note
+  the overlap with the Student budget requests item above — "student posts a help
+  request, tutors matching that course see it and express interest" is the same underlying
+  reverse-marketplace entity this addendum describes surfaced on the tutor's dashboard, not a
+  separate feature; whoever scopes this should treat the two backlog items as one build, not
+  two. Explicit non-goal, stated directly: this must read as a "professional activity hub,"
+  clean card-based sections, not an infinite-scroll social feed. Depends on Group Sessions
+  (V1) existing first (for the "upcoming group sessions" cards on both sides) — sequence
+  accordingly.
 - All search filters from the strategy doc's original ask are now shipped (location, mode,
   experience level) — no more missing-filter items in this backlog.
 - Longer list of explicitly-future items (AI matching, video/screen-share/whiteboard, session
