@@ -1,9 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
+import 'group_session_detail_screen.dart';
 import 'tutor_detail_screen.dart';
 
 /// Find tab: pick a course (the academic hierarchy auto-collapses when a level has a
@@ -35,6 +37,11 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _searching = false;
   String? _searchError;
   Paged<TutorSummary>? _results;
+
+  bool _showGroupSessions = false;
+  bool _loadingGroupSessions = false;
+  String? _groupSessionsError;
+  Paged<GroupSessionSummary>? _groupSessionResults;
 
   @override
   void initState() {
@@ -69,6 +76,7 @@ class _SearchScreenState extends State<SearchScreen> {
     _schools = await _api.schools(id);
     _locations = await _api.meetupLocations(id);
     if (_schools.length == 1) await _selectSchool(_schools.first.id, notify: false);
+    if (_showGroupSessions) await _loadGroupSessions();
     if (notify && mounted) setState(() {});
   }
 
@@ -92,7 +100,25 @@ class _SearchScreenState extends State<SearchScreen> {
 
   Future<void> _selectCourse(String id) async {
     setState(() => _courseId = id);
-    await _search();
+    if (_showGroupSessions) {
+      await _loadGroupSessions();
+    } else {
+      await _search();
+    }
+  }
+
+  Future<void> _loadGroupSessions() async {
+    setState(() {
+      _loadingGroupSessions = true;
+      _groupSessionsError = null;
+    });
+    try {
+      _groupSessionResults = await _api.searchGroupSessions(courseId: _courseId, universityId: _uniId);
+    } catch (e) {
+      _groupSessionsError = e.toString();
+    } finally {
+      if (mounted) setState(() => _loadingGroupSessions = false);
+    }
   }
 
   Future<void> _search() async {
@@ -124,7 +150,7 @@ class _SearchScreenState extends State<SearchScreen> {
     return Column(
       children: [
         _pickerCard(),
-        Expanded(child: _resultsArea()),
+        Expanded(child: _showGroupSessions ? _groupSessionsResultsArea() : _resultsArea()),
       ],
     );
   }
@@ -136,6 +162,25 @@ class _SearchScreenState extends State<SearchScreen> {
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
+          Padding(
+            padding: const EdgeInsets.only(bottom: 10),
+            child: SegmentedButton<bool>(
+              style: SegmentedButton.styleFrom(
+                visualDensity: VisualDensity.compact,
+                textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+              ),
+              segments: const [
+                ButtonSegment(value: false, label: Text('Tutors')),
+                ButtonSegment(value: true, label: Text('Group sessions')),
+              ],
+              selected: {_showGroupSessions},
+              onSelectionChanged: (s) {
+                setState(() => _showGroupSessions = s.first);
+                if (_showGroupSessions) _loadGroupSessions();
+              },
+              showSelectedIcon: false,
+            ),
+          ),
           if (_unis.length > 1)
             _dropdown('University', _uniId, _unis.map((u) => (u.id, u.name)).toList(), (v) => _selectUni(v!)),
           if (_schools.length > 1)
@@ -253,6 +298,35 @@ class _SearchScreenState extends State<SearchScreen> {
       ),
     );
   }
+
+  Widget _groupSessionsResultsArea() {
+    if (_loadingGroupSessions) return const LoadingView();
+    if (_groupSessionsError != null) return ErrorView(_groupSessionsError!, onRetry: _loadGroupSessions);
+    final items = _groupSessionResults?.items ?? [];
+    if (items.isEmpty) {
+      return const EmptyView(
+          icon: Icons.groups_rounded,
+          title: 'No group sessions yet',
+          message: 'Check back soon, or pick a course above to narrow the list.');
+    }
+    return RefreshIndicator(
+      onRefresh: _loadGroupSessions,
+      child: ListView.separated(
+        padding: const EdgeInsets.all(16),
+        itemCount: items.length,
+        itemBuilder: (_, i) => _GroupSessionCard(
+          session: items[i],
+          onTap: () async {
+            await Navigator.of(context).push(MaterialPageRoute(
+              builder: (_) => GroupSessionDetailScreen(groupSessionId: items[i].id),
+            ));
+            _loadGroupSessions();
+          },
+        ),
+        separatorBuilder: (_, _) => const SizedBox(height: 12),
+      ),
+    );
+  }
 }
 
 class _TutorCard extends StatelessWidget {
@@ -319,6 +393,44 @@ class _TutorCard extends StatelessWidget {
                 ],
               ]),
             ),
+          ]),
+        ),
+      ),
+    );
+  }
+}
+
+class _GroupSessionCard extends StatelessWidget {
+  const _GroupSessionCard({required this.session, required this.onTap});
+  final GroupSessionSummary session;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return Card(
+      child: InkWell(
+        borderRadius: BorderRadius.circular(16),
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.all(14),
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Row(children: [
+              Expanded(child: Text(session.title, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
+              StatusPill(session.status),
+            ]),
+            const SizedBox(height: 4),
+            Text('${session.tutor.name} · ${session.course.code}', style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+            const SizedBox(height: 6),
+            Row(children: [
+              Icon(Icons.event_rounded, size: 15, color: AppColors.inkSoft),
+              const SizedBox(width: 4),
+              Text(DateFormat.MMMd().add_jm().format(session.scheduledStartAt), style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
+              const Spacer(),
+              Text('K${session.pricePerStudent.toStringAsFixed(0)}/seat',
+                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
+            ]),
+            const SizedBox(height: 4),
+            Text('${session.seatsTaken}/${session.maxSeats} seats taken', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
           ]),
         ),
       ),
