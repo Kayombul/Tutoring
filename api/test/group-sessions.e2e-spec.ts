@@ -410,4 +410,29 @@ describe('Group sessions — join (e2e)', () => {
       .expect(200);
     expect(detail.body.seatsTaken).toBe(1);
   });
+
+  it('returns 409 (not 500) when the same student double-taps join concurrently', async () => {
+    const doubleTapSession = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({
+        courseId,
+        title: 'Double Tap Test Session',
+        mode: 'online',
+        scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 60,
+        pricePerStudent: 20,
+        maxSeats: 5,
+      })
+      .expect(201);
+    const doubleTapId = doubleTapSession.body.id as string;
+
+    const s = await signup('DoubleTapper');
+    const [r1, r2] = await Promise.all([
+      request(BASE).post(`/api/group-sessions/${doubleTapId}/join`).set('Authorization', `Bearer ${s.token}`),
+      request(BASE).post(`/api/group-sessions/${doubleTapId}/join`).set('Authorization', `Bearer ${s.token}`),
+    ]);
+    const statuses = [r1.status, r2.status].sort();
+    expect(statuses).toEqual([201, 409]);
+  });
 });

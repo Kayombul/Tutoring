@@ -186,9 +186,16 @@ export class GroupSessionsService {
       if (seatCount >= locked[0].max_seats) {
         throw new ConflictException('This session is full');
       }
-      await tx.group_session_participant.create({
-        data: { group_session_id: gsId, student_id: uid },
-      });
+      try {
+        await tx.group_session_participant.create({
+          data: { group_session_id: gsId, student_id: uid },
+        });
+      } catch (err) {
+        if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+          throw new ConflictException('You have already joined this session');
+        }
+        throw err;
+      }
     });
 
     return this.getGroupSessionDetail(groupSessionId, userId);
