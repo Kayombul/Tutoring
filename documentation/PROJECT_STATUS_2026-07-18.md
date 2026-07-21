@@ -375,6 +375,60 @@ do a quick visual pass on the Find-tab toggle, create form, join flow, chat, and
 light/dark mode) before/soon after shipping. Built in an isolated git worktree, merged to
 `main` — **not yet pushed** as of this writing (see Repo / git state above).
 
+### Feature 10 — Student Budget Requests + Home Dashboard (2026-07-21) — just merged
+The last item in the strategy doc's backlog, and the last of the two previously-separate asks
+this session recognized as one build (per the doc's own note that "student posts a help
+request, tutors see it and express interest" is the same reverse-marketplace entity the
+dashboard's tutor side describes). A student posts a budget request (course, description,
+budget, optional deadline — deadline is display-only, never auto-hides a request, same
+"market/display-only" pattern as group-session pricing); tutors who teach that course at the
+same university browse and express interest; each interested tutor gets a **private per-tutor
+chat** with the student (a new `request_message` table scoped by `request_interest_id`, not
+`request_id` — the whole point being that two competing tutors on the same request never see
+each other's thread); the student manually closes the request whenever they've picked someone
+(no auto-expiry). No counter-offer UI, no automatic booking conversion — negotiation happens
+entirely in the chat, and the student books normally through the existing search/booking flow
+once they've settled on a tutor. New `api/src/tutoring-requests/` module
+(create/mine/close/matching/express-interest/messaging). Replaces the "Pick a course" empty
+state on the student's Find tab (`search_screen.dart`'s `_resultsArea()`) with a 5-card
+dashboard — My requests, Upcoming group sessions, Recommended tutors, Trending courses,
+Success stories — behind one new lightweight `GET /api/me/dashboard` endpoint that reuses
+`TutorsService.search()`/`GroupSessionsService.search()` internally (no duplicated queries) for
+the two university-scoped cards, plus two new lightweight queries for trending courses
+(completed-session count, 30-day window) and testimonials (genuine 5-star reviews with
+comments, no admin curation). Tutor Home tab gains a new "Matching requests" section reusing
+the existing idempotent `expressInterest` endpoint to both create new interest and resume an
+existing thread (same call either way — no separate client-side branch needed).
+
+Built via a 9-task subagent-driven plan + final Opus review of the whole branch. Two real bugs
+surfaced and fixed mid-plan (both re-reviewed clean): (1) a `listMine` async-mapping bug (bare
+`.map()` over an async helper without `Promise.all`, would have returned unresolved Promises);
+(2) `expressInterest` originally checked a request's closed state *before* checking for an
+existing interest, so a tutor resuming an already-existing thread on a since-closed request
+incorrectly got 409 — fixed by checking for an existing interest first (resuming legitimate
+access is always allowed, regardless of the request's current state; only a genuinely *new*
+interest attempt is blocked once closed). The final whole-branch review caught one real
+cross-task privacy leak the per-task reviews couldn't see: the tutor-facing `matching()`
+endpoint reused the student-facing response mapper, which embeds the full interested-tutors
+roster (names, ids, thread keys) — meaning a tutor browsing matching requests could see every
+*other* competing tutor's identity and chat-thread key on the same request, invisible to the
+Flutter UI but present on the wire. Fixed by stripping that field from the tutor-facing
+response; a new e2e test (two competing tutors, same request) proves the leak is closed. Full
+backend e2e regression: 125/129 passing both before and after every fix round, the 4 failures
+being the pre-existing `subscriptions.e2e-spec.ts` gap (unrelated to this feature — see Open
+business decisions below). `flutter analyze` clean on every Flutter task. Manual verification:
+**screenshot-based browser testing worked this session** (the tooling outage that blocked
+pixel-verification during Feature 9 was not present here) — a real student account was signed
+up, the dashboard verified rendering (empty-state cards correctly absent with no seeded data),
+a real budget request created through the cascading course picker (confirmed open to any
+course, unlike tutor-side group-session creation), the request-detail screen verified, a real
+tutor account approved and verified expressing interest and sending a live chat message that
+rendered correctly. Cross-tab two-role verification was constrained by shared
+localStorage-per-origin (both browser tabs share one login session — expected browser
+behavior, not an app bug); the full two-way message lifecycle was independently confirmed via
+direct API testing across two distinct accounts. Built in an isolated git worktree, merged to
+`main` — **not yet pushed** as of this writing (see Repo / git state above).
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
@@ -397,29 +451,14 @@ deferred — see that section). ~~Flexible tiered tutor pricing~~ shipped as Fea
 in its session-based-pricing final form (not the originally-scoped hourly-rate form — see
 that section for why the design changed mid-flight). ~~Location and online/in-person mode
 search filters~~ shipped as Feature 7 above. ~~Experience-level search filter~~ shipped as
-Feature 8 above. ~~Group tutoring sessions (V1)~~ shipped as Feature 9 above.
+Feature 8 above. ~~Group tutoring sessions (V1)~~ shipped as Feature 9 above. ~~Student budget
+requests~~ and ~~Student & Tutor Home Dashboard~~ shipped together as Feature 10 above (the
+project owner's own addendum recognized these as one build, not two — see that section).
 
-- **Student budget requests** (moderate-large) — a reverse-marketplace flow (student posts a
-  budget, tutors respond) that doesn't exist today; needs a new entity + tutor-facing browse
-  surface.
-- **Student & Tutor Home Dashboard** (2026-07-21 addendum, same strategy doc) — replace the
-  "Pick a course" empty-state prompt currently shown below the search filters before a course
-  is chosen (`search_screen.dart`'s `_resultsArea()`) with a role-specific dashboard, shown by
-  default. **Student side**: a curated feed — upcoming group sessions, recommended/highly-rated
-  tutors, trending/popular courses, testimonials/success stories. Students explicitly do
-  **not** see other students' help requests; instead they create their own via a floating
-  action button. **Tutor side**: student tutoring requests matching the tutor's courses (with
-  an "express interest" action), plus the tutor's own upcoming group sessions/bookings. Note
-  the overlap with the Student budget requests item above — "student posts a help
-  request, tutors matching that course see it and express interest" is the same underlying
-  reverse-marketplace entity this addendum describes surfaced on the tutor's dashboard, not a
-  separate feature; whoever scopes this should treat the two backlog items as one build, not
-  two. Explicit non-goal, stated directly: this must read as a "professional activity hub,"
-  clean card-based sections, not an infinite-scroll social feed. Depends on Group Sessions
-  (V1) existing first (for the "upcoming group sessions" cards on both sides) — sequence
-  accordingly.
-- All search filters from the strategy doc's original ask are now shipped (location, mode,
-  experience level) — no more missing-filter items in this backlog.
+- **Everything from the strategy doc's original feature list is now shipped** — tutor
+  analytics, tiered pricing, all search filters, group sessions, budget requests, and the home
+  dashboard. Remaining backlog is the longer future-features wishlist below and the open
+  business decisions above (subscription price, booking timeout, Google OAuth credentials).
 - Longer list of explicitly-future items (AI matching, video/screen-share/whiteboard, session
   recording, referrals, campus ambassador program, etc.) in the strategy doc §14 — reasonable
   backlog, nothing urgent.
