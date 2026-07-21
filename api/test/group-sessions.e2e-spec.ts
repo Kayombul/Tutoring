@@ -154,3 +154,126 @@ describe('Group sessions — browse + detail (e2e)', () => {
 
   it('404s for an unknown id', () => get('/api/group-sessions/99999999').expect(404));
 });
+
+describe('Group sessions — create (e2e)', () => {
+  let db: Client;
+  let universityId: string;
+  let courseIdTaught: string;
+  let courseIdNotTaught: string;
+  let locationId: string;
+  let tutorToken: string;
+  let unapprovedTutorToken: string;
+
+  const tag2 = `grpcreate_${Date.now()}`;
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag2}_${name}@peertute.test`, password, name, phone: '+260970004100' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const helper = await signup('Helper');
+    const bearer = { Authorization: `Bearer ${helper.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    courseIdTaught = courses.body[0].id;
+    courseIdNotTaught = courses.body[1].id;
+    const locs = await request(BASE)
+      .get(`/api/universities/${universityId}/meetup-locations`)
+      .set(bearer)
+      .expect(200);
+    locationId = locs.body[0].id;
+
+    const t = await signup('Tutor');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseIdTaught] })
+      .expect(201);
+    tutorToken = t.token;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      reg.body.userId,
+    ]);
+
+    const unapproved = await signup('Unapproved');
+    await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${unapproved.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseIdTaught] })
+      .expect(201);
+    unapprovedTutorToken = unapproved.token; // stays unverified
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag2}_%`]);
+    await db.end();
+  });
+
+  const validBody = () => ({
+    courseId: courseIdTaught,
+    title: 'Calculus Crash Course',
+    mode: 'online',
+    scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+    durationMinutes: 90,
+    pricePerStudent: 40,
+    maxSeats: 10,
+  });
+
+  it('creates a group session and returns it via the detail shape', async () => {
+    const r = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send(validBody())
+      .expect(201);
+    expect(r.body.title).toBe('Calculus Crash Course');
+    expect(r.body.status).toBe('upcoming');
+    expect(r.body.seatsTaken).toBe(0);
+    expect(r.body.isTutor).toBe(true);
+  });
+
+  it('rejects an unapproved tutor (403)', () =>
+    request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${unapprovedTutorToken}`)
+      .send(validBody())
+      .expect(403));
+
+  it('rejects a course the tutor does not teach (400)', () =>
+    request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({ ...validBody(), courseId: courseIdNotTaught })
+      .expect(400));
+
+  it('requires meetupLocationId for an in-person session (400)', () =>
+    request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({ ...validBody(), mode: 'in_person' })
+      .expect(400));
+
+  it('rejects meetupLocationId on an online session (400)', () =>
+    request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({ ...validBody(), meetupLocationId: locationId })
+      .expect(400));
+
+  it('accepts a valid in-person session', async () => {
+    const r = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({ ...validBody(), mode: 'in_person', meetupLocationId: locationId })
+      .expect(201);
+    expect(r.body.mode).toBe('in_person');
+    expect(r.body.meetupLocation.id).toBe(locationId);
+  });
+});

@@ -1,8 +1,9 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
 import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
-import { Prisma } from '../generated/prisma/client';
+import { Prisma, group_session_mode, verification_status } from '../generated/prisma/client';
+import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
 interface GroupSessionRow {
@@ -96,6 +97,56 @@ export class GroupSessionsService {
       pageSize: dto.pageSize,
       total: rows.length > 0 ? rows[0].total_count : 0,
     };
+  }
+
+  /** Create a group session (V1). Only an approved tutor who teaches the given course. */
+  async createGroupSession(userId: string, dto: CreateGroupSessionDto) {
+    const tutorId = toBigId(userId);
+    const tp = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: tutorId },
+      select: { verification_state: true },
+    });
+    if (!tp || tp.verification_state !== verification_status.approved) {
+      throw new ForbiddenException('Only an approved tutor can create a group session');
+    }
+
+    const courseId = toBigId(dto.courseId, 'courseId');
+    const teaches = await this.prisma.tutor_specialization.findUnique({
+      where: { tutor_id_course_id: { tutor_id: tutorId, course_id: courseId } },
+    });
+    if (!teaches) {
+      throw new BadRequestException('You do not teach this course');
+    }
+
+    let meetupLocationId: bigint | null = null;
+    if (dto.mode === 'in_person') {
+      if (!dto.meetupLocationId) {
+        throw new BadRequestException('meetupLocationId is required for an in-person session');
+      }
+      meetupLocationId = toBigId(dto.meetupLocationId, 'meetupLocationId');
+      const loc = await this.prisma.meetup_location.findUnique({ where: { id: meetupLocationId } });
+      if (!loc || !loc.is_active) {
+        throw new BadRequestException('Meetup location not found');
+      }
+    } else if (dto.meetupLocationId) {
+      throw new BadRequestException('meetupLocationId must not be set for an online session');
+    }
+
+    const created = await this.prisma.group_session.create({
+      data: {
+        tutor_id: tutorId,
+        course_id: courseId,
+        title: dto.title,
+        description: dto.description ?? null,
+        mode: dto.mode as group_session_mode,
+        meetup_location_id: meetupLocationId,
+        scheduled_start_at: new Date(dto.scheduledStartAt),
+        duration_minutes: dto.durationMinutes,
+        price_per_student: dto.pricePerStudent,
+        max_seats: dto.maxSeats,
+      },
+    });
+    return this.getGroupSessionDetail(created.id.toString(), userId);
   }
 
   /** Detail view (any authenticated user). Roster is only exposed to a participant or the
