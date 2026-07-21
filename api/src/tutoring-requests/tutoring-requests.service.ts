@@ -1,8 +1,16 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
+import { Prisma, verification_status } from '../generated/prisma/client';
 import { CreateTutoringRequestDto } from './dto/create-tutoring-request.dto';
 import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
+import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 
 const requestInclude = {
   course: true,
@@ -106,6 +114,118 @@ export class TutoringRequestsService {
         };
       }),
     };
+  }
+
+  /** Open requests matching this tutor's own taught courses, at this tutor's own
+   *  university — same course-teaching + same-university + approved/subscribed eligibility
+   *  pattern as group-session creation. Each row is flagged with whether this tutor has
+   *  already expressed interest, so the tutor can jump back into an existing thread rather
+   *  than the request disappearing from their feed. */
+  async matching(tutorId: string, dto: SearchTutoringRequestsDto) {
+    const tid = toBigId(tutorId);
+    const tp = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: tid },
+      select: { verification_state: true, subscription_state: true, university_id: true },
+    });
+    if (
+      !tp ||
+      tp.verification_state !== verification_status.approved ||
+      !['trial', 'active', 'grace'].includes(tp.subscription_state) ||
+      tp.university_id == null
+    ) {
+      return { items: [], page: dto.page, pageSize: dto.pageSize, total: 0 };
+    }
+
+    const rows = await this.prisma.$queryRaw<
+      { id: bigint; total_count: number; already_interested: boolean }[]
+    >(Prisma.sql`
+      SELECT tr.id, COUNT(*) OVER()::int AS total_count,
+        EXISTS (
+          SELECT 1 FROM request_interest ri2 WHERE ri2.request_id = tr.id AND ri2.tutor_id = ${tid}
+        ) AS already_interested
+      FROM tutoring_request tr
+      JOIN app_user su ON su.id = tr.student_id
+      JOIN student_profile sp ON sp.user_id = tr.student_id
+      JOIN tutor_specialization ts ON ts.course_id = tr.course_id AND ts.tutor_id = ${tid}
+      WHERE tr.closed_at IS NULL
+        AND sp.university_id = ${tp.university_id}
+      ORDER BY tr.created_at DESC
+      LIMIT ${dto.pageSize} OFFSET ${(dto.page - 1) * dto.pageSize}
+    `);
+
+    if (rows.length === 0) {
+      return { items: [], page: dto.page, pageSize: dto.pageSize, total: 0 };
+    }
+    const full = await this.prisma.tutoring_request.findMany({
+      where: { id: { in: rows.map((r) => r.id) } },
+      include: requestInclude,
+    });
+    const byId = new Map(full.map((r) => [r.id, r]));
+    const alreadyInterestedById = new Map(rows.map((r) => [r.id.toString(), r.already_interested]));
+
+    return {
+      items: rows.map((r) => {
+        const match = byId.get(r.id)!;
+        const mapped = this.mapRequest(match);
+        return { ...mapped, alreadyInterested: alreadyInterestedById.get(mapped.id) ?? false };
+      }),
+      page: dto.page,
+      pageSize: dto.pageSize,
+      total: rows[0].total_count,
+    };
+  }
+
+  /** Express interest in an open request (tutor). Own status gate here (open, tutor
+   *  teaches the course, same university) — do NOT rely solely on the `matching` browse
+   *  query already filtering to eligible rows, since a stale client could call this
+   *  directly with an ineligible/closed request id. This mirrors the lesson from Group
+   *  Sessions V1's join-endpoint gap: every mutating endpoint gates itself. */
+  async expressInterest(tutorId: string, requestId: string) {
+    const tid = toBigId(tutorId);
+    const rid = toBigId(requestId, 'requestId');
+
+    const request = await this.prisma.tutoring_request.findUnique({ where: { id: rid } });
+    if (!request) {
+      throw new NotFoundException('Request not found');
+    }
+    if (request.closed_at != null) {
+      throw new ConflictException('This request is closed');
+    }
+    const tp = await this.prisma.tutor_profile.findUnique({
+      where: { user_id: tid },
+      select: { verification_state: true, subscription_state: true, university_id: true },
+    });
+    if (!tp || tp.verification_state !== verification_status.approved || !['trial', 'active', 'grace'].includes(tp.subscription_state)) {
+      throw new ForbiddenException('Only an approved, active tutor can express interest');
+    }
+    const teaches = await this.prisma.tutor_specialization.findUnique({
+      where: { tutor_id_course_id: { tutor_id: tid, course_id: request.course_id } },
+    });
+    if (!teaches) {
+      throw new BadRequestException('You do not teach this course');
+    }
+    const sp = await this.prisma.student_profile.findUnique({
+      where: { user_id: request.student_id },
+      select: { university_id: true },
+    });
+    if (!sp || sp.university_id == null || sp.university_id !== tp.university_id) {
+      throw new BadRequestException('This request is not at your university');
+    }
+
+    try {
+      const created = await this.prisma.request_interest.create({
+        data: { request_id: rid, tutor_id: tid },
+      });
+      return { interestId: created.id.toString(), requestId: rid.toString() };
+    } catch (err) {
+      if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
+        const existing = await this.prisma.request_interest.findUnique({
+          where: { request_id_tutor_id: { request_id: rid, tutor_id: tid } },
+        });
+        return { interestId: existing!.id.toString(), requestId: rid.toString() };
+      }
+      throw err;
+    }
   }
 
   private mapRequest(r: {
