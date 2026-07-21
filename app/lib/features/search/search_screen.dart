@@ -7,6 +7,7 @@ import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import 'create_request_screen.dart';
 import 'group_session_detail_screen.dart';
+import 'request_detail_screen.dart';
 import 'tutor_detail_screen.dart';
 
 /// Find tab: pick a course (the academic hierarchy auto-collapses when a level has a
@@ -574,8 +575,10 @@ class _MyRequestsCardState extends State<_MyRequestsCard> {
                   Card(
                     child: InkWell(
                       borderRadius: BorderRadius.circular(16),
-                      // TODO(Task 8): navigate to RequestDetailScreen(requestId: r.id)
-                      onTap: () {},
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestDetailScreen(request: r)));
+                        _load();
+                      },
                       child: Padding(
                         padding: const EdgeInsets.all(14),
                         child: Column(
