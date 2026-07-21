@@ -1,4 +1,4 @@
-# PeerTute — Project Status (as of 2026-07-19)
+# PeerTute — Project Status (as of 2026-07-20)
 
 Handoff document for continuity across sessions. Read this first if picking the project back
 up cold.
@@ -27,13 +27,16 @@ own the schema; Prisma 7 is queries-only, migrations disabled — never hand-edi
 their own client mid-session, which is how it happened; nothing was lost). Remote:
 `https://github.com/Kayombul/PeerTute.git`. Working branch: **`main`** (every feature this
 session branched off main, was reviewed, and merged back — no long-lived feature branches).
-As of this writing, `main` is fully merged through the session-based tutor pricing feature and
-**pushed to `origin/main`** (`c990f74`). The repo owner's own working-tree files fluctuate session to session and are not
-something to clean up unless asked — as of this writing that's `PeerTute missing
-features.md` (modified, their running feature-request notes) and two untracked strategy docs
-at repo root (`PeerTute – Business Features & Product strategy considerations.txt`, `PeerTute
-– Future Business & Monetization strategy.txt`) — check `git status` fresh each session
-rather than trusting this list, it changes.
+As of this writing, `main` is fully merged through the location/mode search filters feature and
+**pushed to `origin/main`** (`b90c62a`). This feature was built in an isolated git worktree
+(`.claude/worktrees/`, created via the native worktree tool rather than raw `git worktree`) and
+merged back locally, then pushed — worth knowing if a future session finds worktree tooling
+unfamiliar; it leaves no trace once cleaned up. The repo owner's own working-tree files
+fluctuate session to session and are not something to clean up unless asked — as of this
+writing that's `PeerTute missing features.md` (modified, their running feature-request notes)
+and two untracked strategy docs at repo root (`PeerTute – Business Features & Product strategy
+considerations.txt`, `PeerTute – Future Business & Monetization strategy.txt`) — check
+`git status` fresh each session rather than trusting this list, it changes.
 
 ## How to run everything
 
@@ -195,7 +198,7 @@ depends on. No automated Flutter test — this codebase has no HTTP-mocking harn
 Become a tutor → tap Analytics *without* logging out) and confirming it now loads instead of
 403ing. Merged to `main` at `f14eebe`.
 
-### Feature 6 — Session-based tutor pricing (2026-07-19/20) — just merged
+### Feature 6 — Session-based tutor pricing (2026-07-19/20)
 Two sequential pieces of work on one branch, never merged in between. **Part A** (the
 original build): added `hourly_rate`/`online_rate` columns to `tutor_profile`, a "Hourly
 rate" + "Online rate" form to tutor registration, and display in search/detail — went
@@ -238,6 +241,44 @@ git itself (not agent memory) were the source of truth for what was actually don
 explicit recommendation, since the add-then-drop migration pair is an honest record of a
 real mid-flight product decision, not churn to hide.
 
+### Feature 7 — Location and mode search filters (2026-07-20) — just merged
+Added the two missing search filters flagged in this doc's own backlog: meetup location and
+session mode (online/in-person). **Location**: new `tutor_profile.preferred_meetup_location_id`
+(migration `0012`), an optional nullable FK into the existing curated per-university
+`meetup_location` list (previously only used at booking time, never stored on the tutor —
+this is also FR-3.7, in the requirements doc since the start but never built until now).
+**Mode**: no new schema field at all — derived from the pre-existing `default_rate`/
+`online_rate` columns (`default_rate != null` → in-person, `online_rate != null` → online), so
+a tutor who's set both matches both filters. Search gained `meetupLocationId=`/`mode=` query
+params; `GET /api/tutors` and `GET /api/tutors/:id` both now return `preferredMeetupLocation:
+{id,name}|null`.
+
+**The one design-sensitive decision, caught before implementation started**: the location is
+*always* stored and *always* filterable regardless of `defaultRate` — but only *rendered* (search
+card, tutor detail screen) when `defaultRate != null`. Raised during brainstorming: an
+online-only tutor whose card/profile still showed an in-person meetup spot would read as
+confusing to a student, even though the underlying data is correct. Storage/filtering and
+display were deliberately decoupled — one boolean gate (`defaultRate != null &&
+preferredMeetupLocation != null`) applied at exactly two render sites, nowhere else. Verified
+live in both directions (an online-only tutor's card/detail correctly hides the location; the
+same tutor with an in-person price added correctly shows it) in both light and dark mode.
+
+Built via a 7-task subagent-driven plan (Flutter has no HTTP-mocking harness for
+`ApiClient`/`PeerApi`, so the three Flutter tasks were verified with `flutter analyze` +
+manual pixel-verification rather than automated tests) + final Opus review of the whole
+branch. One fix-and-re-review round mid-plan: a task's own e2e test inserted a throwaway
+`university`/`meetup_location` row via raw SQL with no cleanup, which would have silently
+polluted `GET /api/universities` for every other e2e suite that assumes the seeded university
+sorts first — caught by the task reviewer, fixed by deleting the row in a `finally` block
+(the FK's `onDelete: Cascade` handles the child `meetup_location` row automatically). Final
+whole-branch review: ready to merge, two Minor findings, neither blocking — (1) changing a
+tutor's `universityId` via update doesn't re-validate an already-set preferred location against
+the new campus (no Flutter screen exposes changing university post-registration today, so
+addressed with a documenting code comment rather than a fix); (2) a curated location that gets
+deactivated after a tutor sets it still displays/filters (negligible — the app's own dropdown
+only ever offers active locations, so this can't normally be reached). Built in an isolated
+git worktree, merged to `main` at `b90c62a`, pushed to `origin/main`.
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
@@ -258,7 +299,8 @@ Roughly ordered by implementation cost, cross-referenced against what already ex
 ~~Tutor analytics dashboard~~ shipped as Feature 4 above (search-appearances tracking still
 deferred — see that section). ~~Flexible tiered tutor pricing~~ shipped as Feature 6 above,
 in its session-based-pricing final form (not the originally-scoped hourly-rate form — see
-that section for why the design changed mid-flight).
+that section for why the design changed mid-flight). ~~Location and online/in-person mode
+search filters~~ shipped as Feature 7 above.
 
 - **Student budget requests** (moderate-large) — a reverse-marketplace flow (student posts a
   budget, tutors respond) that doesn't exist today; needs a new entity + tutor-facing browse
@@ -268,8 +310,8 @@ that section for why the design changed mid-flight).
   exactly one student + one tutor. Adding groups is a real redesign of that core model, not
   an extension. High strategic value per the doc's own reasoning; should get its own
   brainstorm/spec cycle, not be folded into an existing task.
-- **Missing search filters**: location and online/in-person mode (no such field exists
-  anywhere yet), experience level (no field at all).
+- **Missing search filter: experience level** (no field exists anywhere yet — location and
+  mode are done as of Feature 7).
 - Longer list of explicitly-future items (AI matching, video/screen-share/whiteboard, session
   recording, referrals, campus ambassador program, etc.) in the strategy doc §14 — reasonable
   backlog, nothing urgent.
