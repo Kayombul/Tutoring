@@ -145,7 +145,6 @@ export class TutoringRequestsService {
           SELECT 1 FROM request_interest ri2 WHERE ri2.request_id = tr.id AND ri2.tutor_id = ${tid}
         ) AS already_interested
       FROM tutoring_request tr
-      JOIN app_user su ON su.id = tr.student_id
       JOIN student_profile sp ON sp.user_id = tr.student_id
       JOIN tutor_specialization ts ON ts.course_id = tr.course_id AND ts.tutor_id = ${tid}
       WHERE tr.closed_at IS NULL
@@ -167,7 +166,13 @@ export class TutoringRequestsService {
     return {
       items: rows.map((r) => {
         const match = byId.get(r.id)!;
-        const mapped = this.mapRequest(match);
+        // Deliberately drop `interestedTutors` here: `mapRequest` is shared with the
+        // student-facing mine/detail views, where showing who's interested is the point,
+        // but a tutor browsing matching requests has no business seeing which OTHER tutors
+        // have expressed interest (their names, ids, and interestId thread keys) on the
+        // same request — that would leak every competing tutor's identity to every other
+        // tutor. Only alreadyInterested (this tutor's own state) is exposed here.
+        const { interestedTutors: _interestedTutors, ...mapped } = this.mapRequest(match);
         return { ...mapped, alreadyInterested: alreadyInterestedById.get(mapped.id) ?? false };
       }),
       page: dto.page,

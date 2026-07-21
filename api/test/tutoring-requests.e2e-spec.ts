@@ -191,6 +191,31 @@ describe('Tutoring requests — matching + express interest (e2e)', () => {
     await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(otherCourseTutorTok)).expect(409);
   });
 
+  it('matching does not leak other tutors\' identities or interestIds to a competing tutor', async () => {
+    const created = await request(BASE)
+      .post('/api/tutoring-requests')
+      .set(auth(studentTok))
+      .send({ courseId, description: 'Privacy test', budgetZmw: 70 })
+      .expect(201);
+
+    const secondTutor = await signup2('SecondTutor');
+    const reg3 = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${secondTutor.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg3.body.userId]);
+
+    await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(tutorTok)).expect(201);
+    await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(secondTutor.token)).expect(201);
+
+    const matches = await request(BASE).get('/api/tutoring-requests/matching').set(auth(secondTutor.token)).expect(200);
+    const row = matches.body.items.find((r: { id: string }) => r.id === created.body.id);
+    expect(row).toBeDefined();
+    expect(row.alreadyInterested).toBe(true);
+    expect(row.interestedTutors).toBeUndefined();
+  });
+
   it('a tutor with an existing interest can still resume it (idempotent) after the request closes', async () => {
     const created = await request(BASE)
       .post('/api/tutoring-requests')
