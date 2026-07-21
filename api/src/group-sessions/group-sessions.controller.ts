@@ -6,6 +6,7 @@ import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
+import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 import type { AuthUser } from '../auth/types';
 
 // GET /api/group-sessions?courseId=&universityId=&page=&pageSize=
@@ -44,6 +45,12 @@ export class GroupSessionsController {
   @Get(':id/messages')
   listMessages(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.groupSessions.listGroupMessages(user.userId, id);
+  }
+
+  @Post(':id/reviews')
+  @HttpCode(201)
+  review(@CurrentUser() user: AuthUser, @Param('id') id: string, @Body() dto: CreateReviewDto) {
+    return this.groupSessions.createGroupReview(user.userId, id, dto);
   }
 
   @Get('mine')

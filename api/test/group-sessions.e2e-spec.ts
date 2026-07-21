@@ -638,3 +638,136 @@ describe('Group sessions — messaging (e2e)', () => {
       .expect(403);
   });
 });
+
+describe('Group sessions — reviews (e2e)', () => {
+  let db: Client;
+  let universityId: string;
+  let courseId: string;
+  let tutorToken: string;
+  let tutorUserId: string;
+  let completedSessionId: string;
+  let upcomingSessionId: string;
+  let participantToken: string;
+  let outsiderToken: string;
+
+  const tag6 = `grpreview_${Date.now()}`;
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag6}_${name}@peertute.test`, password, name, phone: '+260970004500' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const helper = await signup('Helper');
+    const bearer = { Authorization: `Bearer ${helper.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    courseId = courses.body[0].id;
+
+    const t = await signup('Tutor');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    tutorToken = t.token;
+    tutorUserId = reg.body.userId as string;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      tutorUserId,
+    ]);
+
+    // Completed session, seeded directly (creation always sets a future start).
+    const completed = await db.query(
+      `INSERT INTO group_session
+         (tutor_id, course_id, title, mode, scheduled_start_at, duration_minutes, price_per_student, max_seats)
+       VALUES ($1,$2,'Completed Review Session','online', now() - interval '2 hours', 30, 20, 5)
+       RETURNING id`,
+      [tutorUserId, courseId],
+    );
+    completedSessionId = completed.rows[0].id as string;
+
+    const p = await signup('Participant');
+    participantToken = p.token;
+    await db.query(
+      `INSERT INTO group_session_participant (group_session_id, student_id) VALUES ($1,$2)`,
+      [completedSessionId, p.id],
+    );
+
+    const o = await signup('Outsider');
+    outsiderToken = o.token;
+
+    const upcoming = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({
+        courseId,
+        title: 'Still Upcoming Session',
+        mode: 'online',
+        scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 60,
+        pricePerStudent: 20,
+        maxSeats: 5,
+      })
+      .expect(201);
+    upcomingSessionId = upcoming.body.id as string;
+    await request(BASE)
+      .post(`/api/group-sessions/${upcomingSessionId}/join`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(201);
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag6}_%`]);
+    await db.end();
+  });
+
+  it('lets a participant review a completed session, and pools it into the tutor average', async () => {
+    const beforeDetail = await request(BASE)
+      .get(`/api/tutors/${tutorUserId}`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(200);
+    expect(beforeDetail.body.reviewCount).toBe(0);
+
+    await request(BASE)
+      .post(`/api/group-sessions/${completedSessionId}/reviews`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .send({ rating: 5, comment: 'Great group session' })
+      .expect(201);
+
+    const afterDetail = await request(BASE)
+      .get(`/api/tutors/${tutorUserId}`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(200);
+    expect(afterDetail.body.reviewCount).toBe(1);
+    expect(afterDetail.body.averageRating).toBe(5);
+  });
+
+  it('rejects reviewing twice (409)', () =>
+    request(BASE)
+      .post(`/api/group-sessions/${completedSessionId}/reviews`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .send({ rating: 4 })
+      .expect(409));
+
+  it('rejects a non-participant (403)', () =>
+    request(BASE)
+      .post(`/api/group-sessions/${completedSessionId}/reviews`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send({ rating: 3 })
+      .expect(403));
+
+  it('rejects reviewing a session that has not completed yet (409)', () =>
+    request(BASE)
+      .post(`/api/group-sessions/${upcomingSessionId}/reviews`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .send({ rating: 5 })
+      .expect(409));
+});

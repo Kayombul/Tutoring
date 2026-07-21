@@ -12,6 +12,7 @@ import { Prisma, group_session_mode, verification_status } from '../generated/pr
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
+import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
 interface GroupSessionRow {
@@ -322,6 +323,75 @@ export class GroupSessionsService {
       senderName: m.app_user.name,
       body: m.body,
       createdAt: m.created_at.toISOString(),
+    };
+  }
+
+  /**
+   * Leave a review for a completed group session. Gated: only a participant, only once the
+   * computed status is `completed`, at most one review per author per group session. No XP
+   * hook for V1 (EngagementService.reviewXpOperations() requires a real booking_session id;
+   * extending it to group sessions is out of scope here — see the plan's Global
+   * Constraints).
+   */
+  async createGroupReview(userId: string, groupSessionId: string, dto: CreateReviewDto) {
+    const uid = toBigId(userId);
+    const gsId = toBigId(groupSessionId, 'groupSessionId');
+
+    const gs = await this.prisma.group_session.findUnique({
+      where: { id: gsId },
+      select: { tutor_id: true, scheduled_start_at: true, duration_minutes: true },
+    });
+    if (!gs) {
+      throw new NotFoundException('Group session not found');
+    }
+    const participant = await this.prisma.group_session_participant.findUnique({
+      where: { group_session_id_student_id: { group_session_id: gsId, student_id: uid } },
+    });
+    if (!participant) {
+      throw new ForbiddenException('You are not a participant in this group session');
+    }
+    const seatsTaken = await this.prisma.group_session_participant.count({
+      where: { group_session_id: gsId },
+    });
+    const status = this.computeStatus(gs.scheduled_start_at, gs.duration_minutes, seatsTaken, 1);
+    if (status !== 'completed') {
+      throw new ConflictException('You can only review a completed session');
+    }
+
+    const existing = await this.prisma.review.findFirst({
+      where: { group_session_id: gsId, author_id: uid },
+    });
+    if (existing) {
+      throw new ConflictException('You have already reviewed this session');
+    }
+
+    const review = await this.prisma.review.create({
+      data: {
+        group_session_id: gsId,
+        author_id: uid,
+        target_id: gs.tutor_id,
+        rating: dto.rating,
+        comment: dto.comment ?? null,
+      },
+      include: {
+        app_user_review_author_idToapp_user: { select: { id: true, name: true } },
+        app_user_review_target_idToapp_user: { select: { id: true, name: true } },
+      },
+    });
+    return {
+      id: review.id.toString(),
+      groupSessionId: review.group_session_id!.toString(),
+      author: {
+        id: review.app_user_review_author_idToapp_user.id.toString(),
+        name: review.app_user_review_author_idToapp_user.name,
+      },
+      target: {
+        id: review.app_user_review_target_idToapp_user.id.toString(),
+        name: review.app_user_review_target_idToapp_user.name,
+      },
+      rating: review.rating,
+      comment: review.comment,
+      createdAt: review.created_at.toISOString(),
     };
   }
 
