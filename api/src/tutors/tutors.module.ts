@@ -8,5 +8,6 @@ import { AnalyticsModule } from '../analytics/analytics.module';
   imports: [AuthModule, AnalyticsModule], // AuthModule for JwtAuthGuard, AnalyticsModule for view tracking
   controllers: [TutorsController],
   providers: [TutorsService],
+  exports: [TutorsService],
 })
 export class TutorsModule {}
