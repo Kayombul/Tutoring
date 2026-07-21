@@ -4,7 +4,6 @@ import 'package:provider/provider.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../auth_service.dart';
-import '../google_sign_in_button.dart';
 
 class LoginScreen extends StatefulWidget {
   const LoginScreen({super.key});
@@ -88,17 +87,9 @@ class _LoginScreenState extends State<LoginScreen> {
                           : const Text('Sign in'),
                     ),
                     const SizedBox(height: 18),
-                    Row(children: [
-                      Expanded(child: Divider(color: AppColors.line)),
-                      Padding(
-                        padding: const EdgeInsets.symmetric(horizontal: 10),
-                        child: Text('or', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
-                      ),
-                      Expanded(child: Divider(color: AppColors.line)),
-                    ]),
-                    const SizedBox(height: 18),
-                    const GoogleSignInButton(),
-                    const SizedBox(height: 18),
+                    // Google Sign-In deferred past V1 (2026-07-21) — no Google Cloud OAuth
+                    // credentials configured yet. The button/backend code is untouched
+                    // (see google_sign_in_button.dart); re-add this block when ready.
                     Row(mainAxisAlignment: MainAxisAlignment.center, children: [
                       Text('New to PeerTute?', style: TextStyle(color: AppColors.inkSoft)),
                       TextButton(onPressed: () => context.go('/signup'), child: const Text('Create an account')),
