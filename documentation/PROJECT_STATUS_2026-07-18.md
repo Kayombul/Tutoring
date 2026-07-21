@@ -1,4 +1,4 @@
-# PeerTute — Project Status (as of 2026-07-20)
+# PeerTute — Project Status (as of 2026-07-21)
 
 Handoff document for continuity across sessions. Read this first if picking the project back
 up cold.
@@ -27,16 +27,20 @@ own the schema; Prisma 7 is queries-only, migrations disabled — never hand-edi
 their own client mid-session, which is how it happened; nothing was lost). Remote:
 `https://github.com/Kayombul/PeerTute.git`. Working branch: **`main`** (every feature this
 session branched off main, was reviewed, and merged back — no long-lived feature branches).
-As of this writing, `main` is fully merged through the location/mode search filters feature and
-**pushed to `origin/main`** (`b90c62a`). This feature was built in an isolated git worktree
+As of this writing, `main` is fully merged through the experience-level search filter feature,
+merge commit `1a385b8` — **not yet pushed to `origin/main`** (last pushed through `c766e54`).
+Both this and the prior location/mode filters feature were built in an isolated git worktree
 (`.claude/worktrees/`, created via the native worktree tool rather than raw `git worktree`) and
-merged back locally, then pushed — worth knowing if a future session finds worktree tooling
-unfamiliar; it leaves no trace once cleaned up. The repo owner's own working-tree files
-fluctuate session to session and are not something to clean up unless asked — as of this
-writing that's `PeerTute missing features.md` (modified, their running feature-request notes)
-and two untracked strategy docs at repo root (`PeerTute – Business Features & Product strategy
-considerations.txt`, `PeerTute – Future Business & Monetization strategy.txt`) — check
-`git status` fresh each session rather than trusting this list, it changes.
+merged back locally — worth knowing if a future session finds worktree tooling unfamiliar; it
+normally leaves no trace once cleaned up, though this session's cleanup hit a Windows file lock
+that left an orphaned (gitignored-equivalent, untracked) directory on disk at
+`.claude/worktrees/experience-level-search-filter/` — harmless, safe to delete manually or
+ignore. The repo owner's own working-tree files fluctuate session to session and are not
+something to clean up unless asked — as of this writing that's `PeerTute missing
+features.md` (modified, their running feature-request notes) and two untracked strategy docs
+at repo root (`PeerTute – Business Features & Product strategy considerations.txt`, `PeerTute
+– Future Business & Monetization strategy.txt`) — check `git status` fresh each session rather
+than trusting this list, it changes.
 
 ## How to run everything
 
@@ -241,7 +245,7 @@ git itself (not agent memory) were the source of truth for what was actually don
 explicit recommendation, since the add-then-drop migration pair is an honest record of a
 real mid-flight product decision, not churn to hide.
 
-### Feature 7 — Location and mode search filters (2026-07-20) — just merged
+### Feature 7 — Location and mode search filters (2026-07-20)
 Added the two missing search filters flagged in this doc's own backlog: meetup location and
 session mode (online/in-person). **Location**: new `tutor_profile.preferred_meetup_location_id`
 (migration `0012`), an optional nullable FK into the existing curated per-university
@@ -279,6 +283,44 @@ deactivated after a tutor sets it still displays/filters (negligible — the app
 only ever offers active locations, so this can't normally be reached). Built in an isolated
 git worktree, merged to `main` at `b90c62a`, pushed to `origin/main`.
 
+### Feature 8 — Experience-level search filter (2026-07-20/21) — just merged
+Added the other missing search filter flagged in this doc's backlog (experience level —
+location/mode were Feature 7): five tiers by a tutor's all-time completed-session count —
+New (0), Experienced (1–10), Veteran (11–20), Expert (21–50), Master Tutor (51+). No new
+schema field: derived live from `COUNT(*) FROM booking_session WHERE tutor_id=? AND
+status='completed'`, the same signal the tutor analytics dashboard (Feature 4) counts, but
+all-time here rather than range-scoped — a career total, not recent activity. Search gained
+`experienceLevel=` (query param and returned field share one name, unlike Feature 7's
+`meetupLocationId`/`preferredMeetupLocation` split — this feature didn't need that
+distinction). `GET /api/tutors` and `GET /api/tutors/:id` both return `completedSessionCount`/
+`experienceLevel`. Flutter: a five-color badge (`ExperienceBadge` in
+`app/lib/shared/widgets.dart`, following the existing `StatusPill` pattern) shown on both the
+search card and detail screen — **deliberately with no display gate**, unlike Feature 7's
+location badge: a session count is meaningful regardless of a tutor's other fields, so it
+always renders. The tier boundaries and badge colors (green/blue/purple/amber/red) came from
+the project owner's own explicit feedback during brainstorming, refining an initial 3-tier
+sketch (1–19/20+) into the current 5-tier one specifically to avoid collapsing a 1-session
+tutor and a 19-session tutor into the same bucket, and to give the platform room to grow into
+over years of usage.
+
+Built via a 4-task subagent-driven plan (schema-free, so no DB task this time) + final Opus
+review of the whole branch — every task passed its per-task review clean on the first try, no
+fix-and-re-review round needed. e2e tests cover all eight tier-boundary values (0/1/10/11/20/
+21/50/51) with both inclusion and mutual-exclusion assertions per tier. Final whole-branch
+review: ready to merge, two Minor findings, neither blocking — (1) the plan's own text claimed
+the tier boundaries were "defined once," but in the actual code the SQL filter's range map and
+the count→tier label helper are inverse functions over the same five cutoffs, not literally
+one shared definition, so they must be kept in sync by hand — a plan-authorship overstatement,
+not an implementation bug; addressed with a cross-linking code comment at both sites rather
+than a functional change; (2) the new completed-session-count subquery join scans/groups
+`booking_session` on every paginated search — noted as consistent with the existing
+review-aggregate subquery in the same query (an accepted pre-existing pattern in this
+codebase), not a regression. Manual pixel-verification (by the controller, not per-task, same
+consolidated approach as Feature 7): all five badge colors/labels/counts confirmed correct on
+both the search card and detail screen, the experience dropdown confirmed to actually narrow
+results, both light and dark mode confirmed legible. Built in an isolated git worktree, merged
+to `main` at `1a385b8` — **not yet pushed** as of this writing (see Repo / git state above).
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
@@ -300,18 +342,28 @@ Roughly ordered by implementation cost, cross-referenced against what already ex
 deferred — see that section). ~~Flexible tiered tutor pricing~~ shipped as Feature 6 above,
 in its session-based-pricing final form (not the originally-scoped hourly-rate form — see
 that section for why the design changed mid-flight). ~~Location and online/in-person mode
-search filters~~ shipped as Feature 7 above.
+search filters~~ shipped as Feature 7 above. ~~Experience-level search filter~~ shipped as
+Feature 8 above.
 
 - **Student budget requests** (moderate-large) — a reverse-marketplace flow (student posts a
   budget, tutors respond) that doesn't exist today; needs a new entity + tutor-facing browse
   surface.
-- **Group tutoring sessions** (large — the big one) — the entire booking/session state
+- **Group tutoring sessions (V1)** (large — the big one) — the entire booking/session state
   machine (the dual-timer trust mechanism, the whole point of the trust architecture) assumes
   exactly one student + one tutor. Adding groups is a real redesign of that core model, not
   an extension. High strategic value per the doc's own reasoning; should get its own
-  brainstorm/spec cycle, not be folded into an existing task.
-- **Missing search filter: experience level** (no field exists anywhere yet — location and
-  mode are done as of Feature 7).
+  brainstorm/spec cycle, not be folded into an existing task. The project owner has since
+  given a concrete V1 scope (2026-07-20/21, recorded in full in `PeerTute – Business Features
+  & Product strategy considerations.txt`'s "Group Sessions (V1)" addendum): a tutor creates a
+  scheduled session (course, title, optional description, mode, location if in-person, date/
+  start time/duration, price per student, max seats); students browse and join with one
+  action, seat count auto-decrements; each session gets its own participant list and an
+  auto-created group conversation; sessions follow their own scheduled start/end times (not
+  the one-on-one dual-timer), with statuses Upcoming/In Progress/Completed/Full; post-session
+  ratings/reviews. Explicitly deferred past V1: recurring sessions, waitlists, attendance
+  tracking, minimum-participant requirements, cancellations, rescheduling.
+- All search filters from the strategy doc's original ask are now shipped (location, mode,
+  experience level) — no more missing-filter items in this backlog.
 - Longer list of explicitly-future items (AI matching, video/screen-share/whiteboard, session
   recording, referrals, campus ambassador program, etc.) in the strategy doc §14 — reasonable
   backlog, nothing urgent.
