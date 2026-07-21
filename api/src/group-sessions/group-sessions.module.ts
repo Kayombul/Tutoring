@@ -7,5 +7,6 @@ import { AuthModule } from '../auth/auth.module';
   imports: [AuthModule], // for JwtAuthGuard
   controllers: [GroupSessionsController],
   providers: [GroupSessionsService],
+  exports: [GroupSessionsService],
 })
 export class GroupSessionsModule {}

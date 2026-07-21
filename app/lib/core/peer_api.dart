@@ -235,4 +235,58 @@ class PeerApi {
     final json = await _api.get('/me/tutor-analytics?range=$range') as Map<String, dynamic>;
     return TutorAnalytics.fromJson(json);
   }
+
+  // --- tutoring requests (budget requests) ---
+  Future<TutoringRequest> createTutoringRequest({
+    required String courseId,
+    required String description,
+    required double budgetZmw,
+    String? deadline,
+  }) async {
+    final r = await _api.post('/tutoring-requests', {
+      'courseId': courseId,
+      'description': description,
+      'budgetZmw': budgetZmw,
+      'deadline': ?deadline,
+    });
+    return TutoringRequest.fromJson(r as Map<String, dynamic>);
+  }
+
+  Future<Paged<TutoringRequest>> myTutoringRequests({int page = 1, int pageSize = 20}) async {
+    final r = await _api.get('/tutoring-requests/mine?page=$page&pageSize=$pageSize');
+    return Paged.fromJson(r as Map<String, dynamic>, TutoringRequest.fromJson);
+  }
+
+  Future<TutoringRequest> closeTutoringRequest(String requestId) async {
+    final r = await _api.patch('/tutoring-requests/$requestId/close', {});
+    return TutoringRequest.fromJson(r as Map<String, dynamic>);
+  }
+
+  Future<Paged<TutoringRequest>> matchingRequests({int page = 1, int pageSize = 20}) async {
+    final r = await _api.get('/tutoring-requests/matching?page=$page&pageSize=$pageSize');
+    return Paged.fromJson(r as Map<String, dynamic>, TutoringRequest.fromJson);
+  }
+
+  Future<Map<String, String>> expressInterest(String requestId) async {
+    final r = await _api.post('/tutoring-requests/$requestId/interest', {});
+    final m = r as Map<String, dynamic>;
+    return {'interestId': m['interestId'] as String, 'requestId': m['requestId'] as String};
+  }
+
+  Future<List<RequestMessage>> requestMessages(String interestId) async {
+    final r = await _api.get('/tutoring-requests/interests/$interestId/messages');
+    return ((r as Map<String, dynamic>)['items'] as List<dynamic>)
+        .map((e) => RequestMessage.fromJson(e as Map<String, dynamic>))
+        .toList();
+  }
+
+  Future<RequestMessage> sendRequestMessage(String interestId, String body) async {
+    final r = await _api.post('/tutoring-requests/interests/$interestId/messages', {'body': body});
+    return RequestMessage.fromJson(r as Map<String, dynamic>);
+  }
+
+  Future<StudentDashboard> studentDashboard() async {
+    final r = await _api.get('/me/dashboard');
+    return StudentDashboard.fromJson(r as Map<String, dynamic>);
+  }
 }

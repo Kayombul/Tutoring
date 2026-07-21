@@ -1,0 +1,134 @@
+import { Injectable } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { toBigId } from '../common/ids';
+import { TutorsService } from '../tutors/tutors.service';
+import { GroupSessionsService } from '../group-sessions/group-sessions.service';
+import { SearchTutorsDto } from '../tutors/dto/search-tutors.dto';
+import { SearchGroupSessionsDto } from '../group-sessions/dto/search-group-sessions.dto';
+import { Prisma } from '../generated/prisma/client';
+
+interface TrendingCourseRow {
+  course_id: string;
+  code: string;
+  title: string;
+  session_count: number;
+}
+
+interface TestimonialRow {
+  rating: number;
+  comment: string;
+  tutor_name: string;
+  course_title: string | null;
+}
+
+@Injectable()
+export class DashboardService {
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly tutors: TutorsService,
+    private readonly groupSessions: GroupSessionsService,
+  ) {}
+
+  /** The student home-tab dashboard: recommended tutors + upcoming group sessions at the
+   *  student's own university (derived server-side from student_profile, never trusted from
+   *  the client), plus platform-wide trending courses and testimonials. */
+  async studentDashboard(studentId: string) {
+    const uid = toBigId(studentId);
+    const sp = await this.prisma.student_profile.findUnique({
+      where: { user_id: uid },
+      include: { university: true },
+    });
+
+    const universityId = sp?.university_id?.toString();
+    const [recommendedTutors, upcomingGroupSessions, trendingCourses, testimonials] = await Promise.all([
+      universityId
+        ? this.tutors.search(this.buildTutorsSearchDto(universityId)).then((r) => r.items)
+        : Promise.resolve([]),
+      universityId
+        ? this.groupSessions
+            .search(this.buildGroupSessionsSearchDto(universityId))
+            .then((r) => r.items)
+        : Promise.resolve([]),
+      this.trendingCourses(),
+      this.testimonials(),
+    ]);
+
+    return {
+      university: sp?.university ? { id: sp.university.id.toString(), name: sp.university.name } : null,
+      recommendedTutors,
+      upcomingGroupSessions,
+      trendingCourses,
+      testimonials,
+    };
+  }
+
+  /** Constructs a real `SearchTutorsDto` instance (rather than a bare object-literal cast)
+   *  so the compiler still checks the shape passed into `TutorsService.search()`. */
+  private buildTutorsSearchDto(universityId: string): SearchTutorsDto {
+    const dto = new SearchTutorsDto();
+    dto.universityId = universityId;
+    dto.page = 1;
+    dto.pageSize = 5;
+    return dto;
+  }
+
+  /** Same rationale as `buildTutorsSearchDto()` above, for `GroupSessionsService.search()`. */
+  private buildGroupSessionsSearchDto(universityId: string): SearchGroupSessionsDto {
+    const dto = new SearchGroupSessionsDto();
+    dto.universityId = universityId;
+    dto.page = 1;
+    dto.pageSize = 5;
+    return dto;
+  }
+
+  /** Top courses by completed-session count (one-on-one `closed`/`completed` bookings plus
+   *  group sessions whose scheduled end has passed) over the last 30 days. Platform-wide —
+   *  not scoped by university, since course popularity is a signal worth surfacing broadly. */
+  private async trendingCourses() {
+    const rows = await this.prisma.$queryRaw<TrendingCourseRow[]>(Prisma.sql`
+      SELECT c.id::text AS course_id, c.code, c.title, COUNT(*)::int AS session_count
+      FROM course c
+      JOIN (
+        SELECT course_id FROM booking_session
+        WHERE status IN ('completed', 'closed') AND updated_at > now() - interval '30 days'
+        UNION ALL
+        SELECT course_id FROM group_session
+        WHERE scheduled_start_at + (duration_minutes || ' minutes')::interval < now()
+          AND scheduled_start_at > now() - interval '30 days'
+      ) recent ON recent.course_id = c.id
+      GROUP BY c.id, c.code, c.title
+      ORDER BY session_count DESC
+      LIMIT 5
+    `);
+    return rows.map((r) => ({
+      course: { id: r.course_id, code: r.code, title: r.title },
+      sessionCount: r.session_count,
+    }));
+  }
+
+  /** A handful of genuine top-rated reviews (rating 5, non-empty comment), platform-wide —
+   *  no admin curation in V1 (see plan Global Constraints). Covers both one-on-one
+   *  (`booking_session.course_id`) and group-session (`group_session.course_id`) reviews via
+   *  the widened `review` table from Group Sessions V1. */
+  private async testimonials() {
+    const rows = await this.prisma.$queryRaw<TestimonialRow[]>(Prisma.sql`
+      SELECT r.rating::int AS rating, r.comment, u.name AS tutor_name,
+        COALESCE(bc.title, gc.title) AS course_title
+      FROM review r
+      JOIN app_user u ON u.id = r.target_id
+      LEFT JOIN booking_session bs ON bs.id = r.session_id
+      LEFT JOIN course bc ON bc.id = bs.course_id
+      LEFT JOIN group_session gs ON gs.id = r.group_session_id
+      LEFT JOIN course gc ON gc.id = gs.course_id
+      WHERE r.rating = 5 AND r.comment IS NOT NULL AND length(trim(r.comment)) > 0
+      ORDER BY r.created_at DESC
+      LIMIT 5
+    `);
+    return rows.map((r) => ({
+      rating: r.rating,
+      comment: r.comment,
+      tutorName: r.tutor_name,
+      courseTitle: r.course_title,
+    }));
+  }
+}

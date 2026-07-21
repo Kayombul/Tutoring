@@ -56,6 +56,8 @@ model app_user {
   message                                                             message[]
   report_report_reporter_idToapp_user                                 report[]                    @relation("report_reporter_idToapp_user")
   report_report_target_idToapp_user                                   report[]                    @relation("report_target_idToapp_user")
+  request_interest                                                    request_interest[]
+  request_message                                                     request_message[]
   review_review_author_idToapp_user                                   review[]                    @relation("review_author_idToapp_user")
   review_review_target_idToapp_user                                   review[]                    @relation("review_target_idToapp_user")
   session_share                                                       session_share[]
@@ -64,6 +66,7 @@ model app_user {
   tutor_analytics_event_tutor_analytics_event_actor_user_idToapp_user tutor_analytics_event[]     @relation("tutor_analytics_event_actor_user_idToapp_user")
   tutor_analytics_event_tutor_analytics_event_tutor_idToapp_user      tutor_analytics_event[]     @relation("tutor_analytics_event_tutor_idToapp_user")
   tutor_profile                                                       tutor_profile?
+  tutoring_request                                                    tutoring_request[]
   user_badge                                                          user_badge[]
   user_identity                                                       user_identity[]
   user_refresh_token                                                  user_refresh_token[]
@@ -130,6 +133,7 @@ model course {
   program              program                @relation(fields: [program_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   group_session        group_session[]
   tutor_specialization tutor_specialization[]
+  tutoring_request     tutoring_request[]
 
   @@unique([program_id, code])
   @@index([program_id], map: "idx_course_program")
@@ -516,6 +520,49 @@ model group_session_participant {
 
   @@id([group_session_id, student_id])
   @@index([student_id], map: "idx_groupsessionparticipant_student")
+}
+
+model request_interest {
+  id               BigInt            @id @default(autoincrement())
+  request_id       BigInt
+  tutor_id         BigInt
+  created_at       DateTime          @default(now()) @db.Timestamptz(6)
+  tutoring_request tutoring_request  @relation(fields: [request_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user         app_user          @relation(fields: [tutor_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  request_message  request_message[]
+
+  @@unique([request_id, tutor_id])
+  @@index([tutor_id], map: "idx_requestinterest_tutor")
+}
+
+model request_message {
+  id                  BigInt           @id @default(autoincrement())
+  request_interest_id BigInt
+  sender_id           BigInt
+  body                String
+  created_at          DateTime         @default(now()) @db.Timestamptz(6)
+  request_interest    request_interest @relation(fields: [request_interest_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user            app_user         @relation(fields: [sender_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([request_interest_id], map: "idx_requestmessage_interest")
+}
+
+/// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
+model tutoring_request {
+  id               BigInt             @id @default(autoincrement())
+  student_id       BigInt
+  course_id        BigInt
+  description      String
+  budget_zmw       Decimal            @db.Decimal(10, 2)
+  deadline         DateTime?          @db.Date
+  closed_at        DateTime?          @db.Timestamptz(6)
+  created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  request_interest request_interest[]
+  course           course             @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
+  app_user         app_user           @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([course_id], map: "idx_tutoringrequest_course_open", where: raw("(closed_at IS NULL)"))
+  @@index([student_id], map: "idx_tutoringrequest_student")
 }
 
 enum admin_action_type {

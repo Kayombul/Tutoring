@@ -5,7 +5,9 @@ import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
+import 'create_request_screen.dart';
 import 'group_session_detail_screen.dart';
+import 'request_detail_screen.dart';
 import 'tutor_detail_screen.dart';
 
 /// Find tab: pick a course (the academic hierarchy auto-collapses when a level has a
@@ -42,6 +44,8 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _loadingGroupSessions = false;
   String? _groupSessionsError;
   Paged<GroupSessionSummary>? _groupSessionResults;
+
+  Future<StudentDashboard>? _dashboardFuture;
 
   @override
   void initState() {
@@ -269,10 +273,14 @@ class _SearchScreenState extends State<SearchScreen> {
     );
   }
 
+  void _loadDashboard() {
+    setState(() => _dashboardFuture = _api.studentDashboard());
+  }
+
   Widget _resultsArea() {
     if (_courseId == null) {
-      return const EmptyView(
-          icon: Icons.search_rounded, title: 'Pick a course', message: 'Choose a course to see tutors who teach it.');
+      _dashboardFuture ??= _api.studentDashboard();
+      return _StudentDashboard(future: _dashboardFuture!, onRefresh: _loadDashboard);
     }
     if (_searching) return const LoadingView();
     if (_searchError != null) return ErrorView(_searchError!, onRetry: _search);
@@ -434,6 +442,183 @@ class _GroupSessionCard extends StatelessWidget {
           ]),
         ),
       ),
+    );
+  }
+}
+
+class _StudentDashboard extends StatelessWidget {
+  const _StudentDashboard({required this.future, required this.onRefresh});
+  final Future<StudentDashboard> future;
+  final VoidCallback onRefresh;
+
+  @override
+  Widget build(BuildContext context) {
+    return FutureBuilder<StudentDashboard>(
+      future: future,
+      builder: (context, snap) {
+        if (snap.connectionState != ConnectionState.done) return const LoadingView();
+        if (snap.hasError) return ErrorView(snap.error.toString(), onRetry: onRefresh);
+        final d = snap.data!;
+        return RefreshIndicator(
+          onRefresh: () async => onRefresh(),
+          child: ListView(
+            padding: const EdgeInsets.all(16),
+            children: [
+              _SectionHeader('My requests'),
+              const _MyRequestsCard(),
+              const SizedBox(height: 20),
+              if (d.upcomingGroupSessions.isNotEmpty) ...[
+                _SectionHeader('Upcoming group sessions'),
+                for (final s in d.upcomingGroupSessions) _GroupSessionCard(session: s, onTap: () {}),
+                const SizedBox(height: 20),
+              ],
+              if (d.recommendedTutors.isNotEmpty) ...[
+                _SectionHeader('Recommended tutors'),
+                for (final t in d.recommendedTutors) _TutorCard(tutor: t, onTap: () {}),
+                const SizedBox(height: 20),
+              ],
+              if (d.trendingCourses.isNotEmpty) ...[
+                _SectionHeader('Trending courses'),
+                Wrap(
+                  spacing: 8,
+                  children: [for (final tc in d.trendingCourses) Chip(label: Text('${tc.course.code} · ${tc.sessionCount}'))],
+                ),
+                const SizedBox(height: 20),
+              ],
+              if (d.testimonials.isNotEmpty) ...[
+                _SectionHeader('Success stories'),
+                for (final t in d.testimonials)
+                  Card(
+                    child: Padding(
+                      padding: const EdgeInsets.all(12),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text('★' * t.rating),
+                          const SizedBox(height: 4),
+                          Text(t.comment),
+                          const SizedBox(height: 4),
+                          Text('— ${t.tutorName}${t.courseTitle != null ? ' · ${t.courseTitle}' : ''}', style: Theme.of(context).textTheme.bodySmall),
+                        ],
+                      ),
+                    ),
+                  ),
+              ],
+            ],
+          ),
+        );
+      },
+    );
+  }
+}
+
+class _SectionHeader extends StatelessWidget {
+  const _SectionHeader(this.title);
+  final String title;
+  @override
+  Widget build(BuildContext context) => Padding(
+        padding: const EdgeInsets.only(bottom: 8),
+        child: Text(title, style: Theme.of(context).textTheme.titleMedium),
+      );
+}
+
+/// Card showing the student's own tutoring requests (open + closed) with interested-tutor
+/// counts, plus an entry point to post a new one. Manages its own fetch/refresh cycle
+/// independently of the rest of the dashboard.
+class _MyRequestsCard extends StatefulWidget {
+  const _MyRequestsCard();
+  @override
+  State<_MyRequestsCard> createState() => _MyRequestsCardState();
+}
+
+class _MyRequestsCardState extends State<_MyRequestsCard> {
+  late final PeerApi _api = context.read<PeerApi>();
+  Future<Paged<TutoringRequest>>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _load();
+  }
+
+  void _load() {
+    setState(() => _future = _api.myTutoringRequests());
+  }
+
+  Future<void> _createRequest() async {
+    final created = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => const CreateRequestScreen(),
+    ));
+    if (created == true) _load();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        FutureBuilder<Paged<TutoringRequest>>(
+          future: _future,
+          builder: (context, snap) {
+            if (snap.connectionState != ConnectionState.done) return const LoadingView();
+            if (snap.hasError) return ErrorView(snap.error.toString(), onRetry: _load);
+            final items = snap.data?.items ?? [];
+            if (items.isEmpty) {
+              return const EmptyView(
+                  icon: Icons.request_page_rounded,
+                  title: 'No requests yet',
+                  message: 'Post a request to let tutors know what you need help with.');
+            }
+            return Column(
+              children: [
+                for (final r in items)
+                  Card(
+                    child: InkWell(
+                      borderRadius: BorderRadius.circular(16),
+                      onTap: () async {
+                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestDetailScreen(request: r)));
+                        _load();
+                      },
+                      child: Padding(
+                        padding: const EdgeInsets.all(14),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(children: [
+                              Expanded(child: Text('${r.course.code} · ${r.course.title}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
+                              StatusPill(r.isOpen ? 'open' : 'closed'),
+                            ]),
+                            const SizedBox(height: 4),
+                            Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis,
+                                style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.35)),
+                            const SizedBox(height: 6),
+                            Row(children: [
+                              Text('K${r.budgetZmw.toStringAsFixed(0)}',
+                                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
+                              const Spacer(),
+                              Icon(Icons.people_alt_rounded, size: 15, color: AppColors.inkSoft),
+                              const SizedBox(width: 4),
+                              Text('${r.interestedTutors.length} interested', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
+                            ]),
+                          ],
+                        ),
+                      ),
+                    ),
+                  ),
+              ],
+            );
+          },
+        ),
+        const SizedBox(height: 10),
+        SizedBox(
+          width: double.infinity,
+          child: OutlinedButton.icon(
+            onPressed: _createRequest,
+            icon: const Icon(Icons.add_rounded),
+            label: const Text('New request'),
+          ),
+        ),
+      ],
     );
   }
 }

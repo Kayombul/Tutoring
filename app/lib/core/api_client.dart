@@ -60,6 +60,7 @@ class ApiClient {
   Future<dynamic> get(String path) => _send('GET', path);
   Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body);
   Future<dynamic> put(String path, [Object? body]) => _send('PUT', path, body);
+  Future<dynamic> patch(String path, [Object? body]) => _send('PATCH', path, body);
 
   /// Multipart upload with one transparent refresh retry. Returns the decoded JSON body.
   Future<dynamic> postMultipart(
@@ -134,6 +135,8 @@ class ApiClient {
         return http.post(uri, headers: headers, body: encoded);
       case 'PUT':
         return http.put(uri, headers: headers, body: encoded);
+      case 'PATCH':
+        return http.patch(uri, headers: headers, body: encoded);
       default:
         return http.get(uri, headers: headers);
     }
