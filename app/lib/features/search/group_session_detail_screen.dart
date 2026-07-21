@@ -5,6 +5,7 @@ import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
+import '../session/review_sheet.dart';
 
 class GroupSessionDetailScreen extends StatefulWidget {
   const GroupSessionDetailScreen({super.key, required this.groupSessionId});
@@ -18,8 +19,44 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   late final PeerApi _api = context.read<PeerApi>();
   late Future<GroupSessionDetail> _future = _api.groupSession(widget.groupSessionId);
   bool _joining = false;
+  List<GroupMessage> _messages = [];
+  bool _loadingMessages = false;
+  final _messageController = TextEditingController();
+  bool _sendingMessage = false;
+
+  @override
+  void dispose() {
+    _messageController.dispose();
+    super.dispose();
+  }
 
   void _reload() => setState(() => _future = _api.groupSession(widget.groupSessionId));
+
+  Future<void> _loadMessages() async {
+    setState(() => _loadingMessages = true);
+    try {
+      _messages = await _api.groupMessages(widget.groupSessionId);
+    } catch (_) {
+      // Best-effort: a failed message load shouldn't block viewing session details.
+    } finally {
+      if (mounted) setState(() => _loadingMessages = false);
+    }
+  }
+
+  Future<void> _sendMessage() async {
+    final body = _messageController.text.trim();
+    if (body.isEmpty) return;
+    setState(() => _sendingMessage = true);
+    try {
+      await _api.sendGroupMessage(widget.groupSessionId, body);
+      _messageController.clear();
+      await _loadMessages();
+    } catch (e) {
+      if (mounted) showError(context, e);
+    } finally {
+      if (mounted) setState(() => _sendingMessage = false);
+    }
+  }
 
   Future<void> _join() async {
     setState(() => _joining = true);
@@ -48,6 +85,9 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
             return ErrorView(snap.error.toString(), onRetry: _reload);
           }
           final s = snap.data!;
+          if (s.isParticipant || s.isTutor) {
+            if (_messages.isEmpty && !_loadingMessages) _loadMessages();
+          }
           return Column(children: [
             Expanded(child: _body(s)),
             _actionBar(s),
@@ -103,6 +143,47 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
                 Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
             ),
+        ],
+        if (s.status == 'completed' && s.isParticipant) ...[
+          const SizedBox(height: 12),
+          OutlinedButton.icon(
+            onPressed: () async {
+              final left = await ReviewSheet.show(context, sessionId: s.id, targetName: s.tutor.name, isGroupSession: true);
+              if (left == true) _reload();
+            },
+            icon: const Icon(Icons.star_outline_rounded),
+            label: const Text('Rate this session'),
+          ),
+        ],
+        if (s.isParticipant || s.isTutor) ...[
+          const SizedBox(height: 20),
+          SectionLabel('Discussion'),
+          if (_loadingMessages)
+            const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LoadingView())
+          else if (_messages.isEmpty)
+            Text('No messages yet — say hello.', style: TextStyle(color: AppColors.inkSoft))
+          else
+            for (final m in _messages)
+              Padding(
+                padding: const EdgeInsets.only(bottom: 10),
+                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                  Text(m.senderName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
+                  Text(m.body, style: const TextStyle(height: 1.35)),
+                ]),
+              ),
+          Row(children: [
+            Expanded(
+              child: TextField(
+                controller: _messageController,
+                decoration: const InputDecoration(hintText: 'Message the group…', isDense: true),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton(
+              onPressed: _sendingMessage ? null : _sendMessage,
+              icon: const Icon(Icons.send_rounded),
+            ),
+          ]),
         ],
         const SizedBox(height: 8),
       ],

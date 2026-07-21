@@ -7,18 +7,29 @@ import '../../theme/app_theme.dart';
 /// Rate + review the other party after a closed session (FR-2.9). Returns true if a
 /// review was submitted.
 class ReviewSheet extends StatefulWidget {
-  const ReviewSheet({super.key, required this.sessionId, required this.targetName});
+  const ReviewSheet({
+    super.key,
+    required this.sessionId,
+    required this.targetName,
+    this.isGroupSession = false,
+  });
   final String sessionId;
   final String targetName;
+  final bool isGroupSession;
 
-  static Future<bool?> show(BuildContext context, {required String sessionId, required String targetName}) {
+  static Future<bool?> show(
+    BuildContext context, {
+    required String sessionId,
+    required String targetName,
+    bool isGroupSession = false,
+  }) {
     return showModalBottomSheet<bool>(
       context: context,
       isScrollControlled: true,
       useSafeArea: true,
       showDragHandle: true,
       backgroundColor: AppColors.surface,
-      builder: (_) => ReviewSheet(sessionId: sessionId, targetName: targetName),
+      builder: (_) => ReviewSheet(sessionId: sessionId, targetName: targetName, isGroupSession: isGroupSession),
     );
   }
 
@@ -40,7 +51,11 @@ class _ReviewSheetState extends State<ReviewSheet> {
   Future<void> _submit() async {
     setState(() => _submitting = true);
     try {
-      await context.read<PeerApi>().createReview(widget.sessionId, _rating, _comment.text.trim());
+      if (widget.isGroupSession) {
+        await context.read<PeerApi>().createGroupReview(widget.sessionId, _rating, _comment.text.trim());
+      } else {
+        await context.read<PeerApi>().createReview(widget.sessionId, _rating, _comment.text.trim());
+      }
       if (mounted) {
         showOk(context, 'Thanks for your review');
         Navigator.of(context).pop(true);
