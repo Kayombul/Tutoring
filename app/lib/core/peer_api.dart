@@ -27,6 +27,7 @@ class PeerApi {
     bool availableOnly = false,
     String? meetupLocationId,
     String? mode,
+    String? experienceLevel,
     int page = 1,
   }) async {
     final params = <String, String>{'page': '$page'};
@@ -34,6 +35,7 @@ class PeerApi {
     if (availableOnly) params['availableOnly'] = 'true';
     if (meetupLocationId != null) params['meetupLocationId'] = meetupLocationId;
     if (mode != null) params['mode'] = mode;
+    if (experienceLevel != null) params['experienceLevel'] = experienceLevel;
     final q = Uri(queryParameters: params).query;
     return Paged.fromJson(await _api.get('/tutors?$q') as Map<String, dynamic>, TutorSummary.fromJson);
   }

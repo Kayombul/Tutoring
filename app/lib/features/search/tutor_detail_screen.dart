@@ -61,6 +61,11 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
                 Text(t.university!.name, style: TextStyle(color: AppColors.inkSoft)),
               const SizedBox(height: 6),
               _ratingRow(t.averageRating, t.reviewCount),
+              const SizedBox(height: 6),
+              ExperienceBadge(
+                experienceLevel: t.experienceLevel,
+                completedSessionCount: t.completedSessionCount,
+              ),
             ]),
           ),
         ]),

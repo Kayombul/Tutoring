@@ -27,6 +27,7 @@ class _SearchScreenState extends State<SearchScreen> {
   String? _uniId, _schoolId, _programId, _courseId, _locationId;
   bool _availableOnly = false;
   String _mode = 'any';
+  String _experienceLevel = 'any';
 
   bool _loadingPicker = true;
   String? _pickerError;
@@ -106,6 +107,7 @@ class _SearchScreenState extends State<SearchScreen> {
         availableOnly: _availableOnly,
         meetupLocationId: _locationId,
         mode: _mode == 'any' ? null : _mode,
+        experienceLevel: _experienceLevel == 'any' ? null : _experienceLevel,
       );
     } catch (e) {
       _searchError = e.toString();
@@ -152,6 +154,22 @@ class _SearchScreenState extends State<SearchScreen> {
                 _search();
               },
             ),
+          _dropdown(
+            'Experience',
+            _experienceLevel,
+            const [
+              ('any', 'Any experience'),
+              ('new', 'New'),
+              ('experienced', 'Experienced'),
+              ('veteran', 'Veteran'),
+              ('expert', 'Expert'),
+              ('master_tutor', 'Master Tutor'),
+            ],
+            (v) {
+              setState(() => _experienceLevel = v ?? 'any');
+              _search();
+            },
+          ),
           const SizedBox(height: 6),
           Row(children: [
             const Text('Mode', style: TextStyle(fontSize: 13.5)),
@@ -275,6 +293,11 @@ class _TutorCard extends StatelessWidget {
                             : 'K${tutor.defaultRate!.toStringAsFixed(0)}',
                         style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
                 ]),
+                const SizedBox(height: 4),
+                ExperienceBadge(
+                  experienceLevel: tutor.experienceLevel,
+                  completedSessionCount: tutor.completedSessionCount,
+                ),
                 if (tutor.onlineRate != null) ...[
                   const SizedBox(height: 4),
                   Text('K${tutor.onlineRate!.toStringAsFixed(0)} online',

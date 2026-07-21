@@ -40,6 +40,15 @@ describe('Tutor search (e2e)', () => {
     return r.body.userId as string;
   };
 
+  const seedCompletedSessions = async (tutorId: string, courseId: string, count: number) => {
+    if (count === 0) return;
+    await db.query(
+      `INSERT INTO booking_session (student_id, tutor_id, course_id, status)
+       SELECT $1, $2, $3, 'completed' FROM generate_series(1, $4)`,
+      [studentId, tutorId, courseId, count],
+    );
+  };
+
   beforeAll(async () => {
     db = new Client({ connectionString: DB_URL });
     await db.connect();
@@ -119,6 +128,30 @@ describe('Tutor search (e2e)', () => {
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       tutors.T8,
     ]);
+
+    const experienceCounts: Record<string, number> = {
+      TE0: 0,
+      TE1: 1,
+      TE10: 10,
+      TE11: 11,
+      TE20: 20,
+      TE21: 21,
+      TE50: 50,
+      TE51: 51,
+    };
+    for (const [key, count] of Object.entries(experienceCounts)) {
+      const t = await signup(key, tag);
+      const reg = await request(BASE)
+        .post('/api/me/tutor-registration')
+        .set('Authorization', `Bearer ${t.token}`)
+        .send({ universityId, defaultRate: 100, courseIds: [courseId2] })
+        .expect(201);
+      tutors[key] = reg.body.userId as string;
+      await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+        tutors[key],
+      ]);
+      await seedCompletedSessions(tutors[key], courseId2, count);
+    }
 
     // Approve T1-T3 (verification = admin flow, simulated). Seed a 5★ review for T2 and
     // an in-progress session for T3.
@@ -219,6 +252,45 @@ describe('Tutor search (e2e)', () => {
       .expect(200)
       .then((r) => expect(r.body.preferredMeetupLocation).toBeNull());
   });
+
+  it('filters by experience level at every tier boundary', async () => {
+    const casesForTier: Record<string, string[]> = {
+      new: ['TE0'],
+      experienced: ['TE1', 'TE10'],
+      veteran: ['TE11', 'TE20'],
+      expert: ['TE21', 'TE50'],
+      master_tutor: ['TE51'],
+    };
+    for (const [tier, keys] of Object.entries(casesForTier)) {
+      const r = await get(`/api/tutors?courseId=${courseId2}&experienceLevel=${tier}`).expect(200);
+      const ids = r.body.items.map((i: { id: string }) => i.id);
+      for (const key of keys) {
+        expect(ids).toContain(tutors[key]);
+      }
+      // Every other boundary tutor must be excluded from this tier's result.
+      const otherKeys = Object.values(casesForTier).flat().filter((k) => !keys.includes(k));
+      for (const key of otherKeys) {
+        expect(ids).not.toContain(tutors[key]);
+      }
+    }
+  });
+
+  it('returns completedSessionCount and experienceLevel on search results and detail', async () => {
+    const r = await get(`/api/tutors?courseId=${courseId2}&experienceLevel=veteran`).expect(200);
+    const te20 = r.body.items.find((i: { id: string }) => i.id === tutors.TE20);
+    expect(te20.completedSessionCount).toBe(20);
+    expect(te20.experienceLevel).toBe('veteran');
+
+    await get(`/api/tutors/${tutors.TE51}`)
+      .expect(200)
+      .then((d) => {
+        expect(d.body.completedSessionCount).toBe(51);
+        expect(d.body.experienceLevel).toBe('master_tutor');
+      });
+  });
+
+  it('rejects an unknown experienceLevel value (400)', () =>
+    get(`/api/tutors?courseId=${courseId2}&experienceLevel=legendary`).expect(400));
 
   it('paginates', () =>
     get(`/api/tutors?courseId=${courseId1}&pageSize=1&page=1`)

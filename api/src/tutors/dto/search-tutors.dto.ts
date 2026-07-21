@@ -43,6 +43,10 @@ export class SearchTutorsDto {
   @IsIn(['in_person', 'online'])
   mode?: 'in_person' | 'online';
 
+  @IsOptional()
+  @IsIn(['new', 'experienced', 'veteran', 'expert', 'master_tutor'])
+  experienceLevel?: 'new' | 'experienced' | 'veteran' | 'expert' | 'master_tutor';
+
   /** Free-text match on tutor name. */
   @IsOptional()
   @IsString()
