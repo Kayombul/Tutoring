@@ -444,13 +444,19 @@ direct API testing across two distinct accounts. Built in an isolated git worktr
 3. ~~Booking-request timeout~~ **CONFIRMED (2026-07-21): 12 hours.** The placeholder value is
    now the locked decision — no code change needed, `BOOKING_REQUEST_TIMEOUT_HOURS=12` in
    `.env.example` already reflects it.
-4. **Google Cloud OAuth credentials** — in progress (2026-07-21): the project owner is being
-   walked through Google Cloud Console setup (OAuth consent screen + Web and Android client
-   IDs) to unblock real end-to-end verification of the Google Sign-In feature (see Feature 3
-   above). Local debug keystore SHA-1 for the Android client:
+4. **Google Cloud OAuth credentials** — **deliberately deferred past V1 (2026-07-22)**: the
+   project owner decided the Google Cloud Console setup (OAuth consent screen + Web/Android
+   client IDs) was too much overhead to take on right now and wants to revisit it later. The
+   "Continue with Google" button was removed from the login/signup screens
+   (`app/lib/auth/screens/login_screen.dart`, `signup_screen.dart`) so users don't see a
+   non-functional option in the meantime — the underlying `GoogleSignInButton` widget and the
+   full backend module (`api/src/auth/google/`) are untouched, so re-adding the button is a
+   small, low-risk change whenever this is picked back up. When that happens: local debug
+   keystore SHA-1 for the Android OAuth client is
    `13:B5:90:AA:44:AE:2C:52:5E:8D:B1:BA:05:DB:60:31:8E:E1:69:3E` (from
-   `%USERPROFILE%\.android\debug.keystore`, package `com.peertute.peertute`). Once real client
-   IDs exist, they go in `.env`'s `GOOGLE_CLIENT_IDS` (comma-separated, both IDs) and
+   `%USERPROFILE%\.android\debug.keystore`, package `com.peertute.peertute`; a release-keystore
+   SHA-1 will additionally be needed before a real release build). Real client IDs go in
+   `.env`'s `GOOGLE_CLIENT_IDS` (comma-separated, both Web and Android IDs) and
    `app/lib/core/config.dart`'s `googleWebClientId` (web client ID only).
 
 ## Pending feature work (from the new strategy doc, not started)
