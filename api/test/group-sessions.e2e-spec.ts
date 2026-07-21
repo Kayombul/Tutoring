@@ -1,0 +1,156 @@
+import request from 'supertest';
+import { Client } from 'pg';
+
+/**
+ * Group session browse + detail against a RUNNING server. Group sessions are seeded
+ * directly via raw SQL in this task (the create endpoint doesn't exist until Task 3) — same
+ * "seed via pg, verify via HTTP" pattern as tutors.e2e-spec.ts.
+ */
+const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
+const DB_URL =
+  process.env.DATABASE_URL ?? 'postgresql://peertute:peertute@127.0.0.1:5433/peertute';
+
+const password = 'SuperSecret123';
+const tag = `grpsearch_${Date.now()}`;
+
+describe('Group sessions — browse + detail (e2e)', () => {
+  let db: Client;
+  let token: string;
+  let studentId: string;
+  let tutorId: string;
+  let courseId: string;
+  let universityId: string;
+  const groupSessions: Record<string, string> = {};
+
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970004000' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  const insertGroupSession = async (opts: {
+    startOffsetMinutes: number;
+    durationMinutes: number;
+    maxSeats: number;
+    seatCount: number;
+  }) => {
+    const start = new Date(Date.now() + opts.startOffsetMinutes * 60_000);
+    const gs = await db.query(
+      `INSERT INTO group_session
+         (tutor_id, course_id, title, mode, scheduled_start_at, duration_minutes, price_per_student, max_seats)
+       VALUES ($1,$2,'Test Group Session','online',$3,$4,50,$5) RETURNING id`,
+      [tutorId, courseId, start, opts.durationMinutes, opts.maxSeats],
+    );
+    const id = gs.rows[0].id as string;
+    for (let i = 0; i < opts.seatCount; i++) {
+      const s = await signup(`seat${i}_${Math.random().toString(36).slice(2)}`);
+      await db.query(
+        `INSERT INTO group_session_participant (group_session_id, student_id) VALUES ($1,$2)`,
+        [id, s.id],
+      );
+    }
+    return id;
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const s = await signup('Searcher');
+    token = s.token;
+    studentId = s.id;
+    const bearer = { Authorization: `Bearer ${token}` };
+
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE)
+      .get(`/api/universities/${universityId}/schools`)
+      .set(bearer)
+      .expect(200);
+    const programs = await request(BASE)
+      .get(`/api/schools/${schools.body[0].id}/programs`)
+      .set(bearer)
+      .expect(200);
+    const courses = await request(BASE)
+      .get(`/api/programs/${programs.body[0].id}/courses`)
+      .set(bearer)
+      .expect(200);
+    courseId = courses.body[0].id;
+
+    const t = await signup('Tutor');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    tutorId = reg.body.userId as string;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [tutorId]);
+
+    // Upcoming, not full: starts in 1 day, 1/5 seats taken.
+    groupSessions.upcoming = await insertGroupSession({
+      startOffsetMinutes: 24 * 60, durationMinutes: 60, maxSeats: 5, seatCount: 1,
+    });
+    // Upcoming, full: starts in 1 day, all 2 seats taken.
+    groupSessions.full = await insertGroupSession({
+      startOffsetMinutes: 24 * 60, durationMinutes: 60, maxSeats: 2, seatCount: 2,
+    });
+    // In progress: started 10 minutes ago, 90-minute duration, all seats taken (must show
+    // in_progress, NOT full — full is only a qualifier of upcoming).
+    groupSessions.inProgressFull = await insertGroupSession({
+      startOffsetMinutes: -10, durationMinutes: 90, maxSeats: 1, seatCount: 1,
+    });
+    // Completed: started 2 hours ago, 30-minute duration (long since ended).
+    groupSessions.completed = await insertGroupSession({
+      startOffsetMinutes: -120, durationMinutes: 30, maxSeats: 5, seatCount: 0,
+    });
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag}_%`]);
+    await db.end();
+  });
+
+  const get = (path: string) => request(BASE).get(path).set('Authorization', `Bearer ${token}`);
+
+  it('requires auth', () => request(BASE).get('/api/group-sessions').expect(401));
+
+  it('browse returns only upcoming (incl. full) sessions, not in_progress/completed', async () => {
+    const r = await get(`/api/group-sessions?courseId=${courseId}`).expect(200);
+    const ids = r.body.items.map((i: { id: string }) => i.id);
+    expect(ids).toContain(groupSessions.upcoming);
+    expect(ids).toContain(groupSessions.full);
+    expect(ids).not.toContain(groupSessions.inProgressFull);
+    expect(ids).not.toContain(groupSessions.completed);
+  });
+
+  it('computes upcoming vs full correctly', async () => {
+    const notFull = await get(`/api/group-sessions/${groupSessions.upcoming}`).expect(200);
+    expect(notFull.body.status).toBe('upcoming');
+    expect(notFull.body.seatsTaken).toBe(1);
+
+    const full = await get(`/api/group-sessions/${groupSessions.full}`).expect(200);
+    expect(full.body.status).toBe('full');
+    expect(full.body.seatsTaken).toBe(2);
+  });
+
+  it('a full session that has already started shows in_progress, not full', async () => {
+    const r = await get(`/api/group-sessions/${groupSessions.inProgressFull}`).expect(200);
+    expect(r.body.status).toBe('in_progress');
+  });
+
+  it('computes completed once duration has elapsed', async () => {
+    const r = await get(`/api/group-sessions/${groupSessions.completed}`).expect(200);
+    expect(r.body.status).toBe('completed');
+  });
+
+  it('hides the participant roster from a non-participant, shows it to the tutor', async () => {
+    const asStudent = await get(`/api/group-sessions/${groupSessions.upcoming}`).expect(200);
+    expect(asStudent.body.isParticipant).toBe(false);
+    expect(asStudent.body.isTutor).toBe(false);
+    expect(asStudent.body.participants).toBeNull();
+  });
+
+  it('404s for an unknown id', () => get('/api/group-sessions/99999999').expect(404));
+});

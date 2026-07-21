@@ -1,0 +1,205 @@
+import { Injectable, NotFoundException } from '@nestjs/common';
+import { PrismaService } from '../prisma/prisma.service';
+import { toBigId } from '../common/ids';
+import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
+import { Prisma } from '../generated/prisma/client';
+
+/** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
+interface GroupSessionRow {
+  id: string;
+  title: string;
+  mode: string;
+  meetup_location_id: string | null;
+  meetup_location_name: string | null;
+  scheduled_start_at: Date;
+  duration_minutes: number;
+  price_per_student: number;
+  max_seats: number;
+  tutor_id: string;
+  tutor_name: string;
+  course_id: string;
+  course_code: string;
+  course_title: string;
+  avg_rating: number;
+  review_count: number;
+  seats_taken: number;
+  total_count: number;
+}
+
+@Injectable()
+export class GroupSessionsService {
+  constructor(private readonly prisma: PrismaService) {}
+
+  /**
+   * Browse upcoming group sessions (V1). Eligibility mirrors one-on-one tutor search: an
+   * approved, non-banned tutor with an active/trial/grace subscription. Only `upcoming`
+   * sessions (including `full` ones) are browsable — matches "browse upcoming group
+   * sessions" literally; in_progress/completed sessions don't appear here.
+   */
+  async search(dto: SearchGroupSessionsDto) {
+    const conditions: Prisma.Sql[] = [
+      Prisma.sql`gs.scheduled_start_at > now()`,
+      Prisma.sql`u.is_banned = false`,
+      Prisma.sql`tp.verification_state = 'approved'`,
+      Prisma.sql`tp.subscription_state IN ('trial','active','grace')`,
+    ];
+    if (dto.courseId) {
+      conditions.push(Prisma.sql`gs.course_id = ${toBigId(dto.courseId, 'courseId')}`);
+    }
+    if (dto.universityId) {
+      conditions.push(Prisma.sql`tp.university_id = ${toBigId(dto.universityId, 'universityId')}`);
+    }
+    const where = Prisma.join(conditions, ' AND ');
+    const offset = (dto.page - 1) * dto.pageSize;
+
+    const rows = await this.prisma.$queryRaw<GroupSessionRow[]>(Prisma.sql`
+      SELECT
+        gs.id::text                                       AS id,
+        gs.title                                          AS title,
+        gs.mode::text                                     AS mode,
+        gs.meetup_location_id::text                       AS meetup_location_id,
+        pml.name                                          AS meetup_location_name,
+        gs.scheduled_start_at                             AS scheduled_start_at,
+        gs.duration_minutes                               AS duration_minutes,
+        gs.price_per_student::float                       AS price_per_student,
+        gs.max_seats                                      AS max_seats,
+        u.id::text                                        AS tutor_id,
+        u.name                                            AS tutor_name,
+        c.id::text                                        AS course_id,
+        c.code                                             AS course_code,
+        c.title                                           AS course_title,
+        COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
+        COALESCE(rv.review_count, 0)::int                 AS review_count,
+        COALESCE(gsp.seats_taken, 0)::int                 AS seats_taken,
+        COUNT(*) OVER()::int                              AS total_count
+      FROM group_session gs
+      JOIN app_user u ON u.id = gs.tutor_id
+      JOIN tutor_profile tp ON tp.user_id = gs.tutor_id
+      JOIN course c ON c.id = gs.course_id
+      LEFT JOIN meetup_location pml ON pml.id = gs.meetup_location_id
+      LEFT JOIN (
+        SELECT target_id, AVG(rating)::float AS avg_rating, COUNT(*)::int AS review_count
+        FROM review GROUP BY target_id
+      ) rv ON rv.target_id = u.id
+      LEFT JOIN (
+        SELECT group_session_id, COUNT(*)::int AS seats_taken
+        FROM group_session_participant GROUP BY group_session_id
+      ) gsp ON gsp.group_session_id = gs.id
+      WHERE ${where}
+      ORDER BY gs.scheduled_start_at ASC
+      LIMIT ${dto.pageSize} OFFSET ${offset}
+    `);
+
+    return {
+      items: rows.map((r) => this.mapRow(r)),
+      page: dto.page,
+      pageSize: dto.pageSize,
+      total: rows.length > 0 ? rows[0].total_count : 0,
+    };
+  }
+
+  /** Detail view (any authenticated user). Roster is only exposed to a participant or the
+   *  session's own tutor. */
+  async getGroupSessionDetail(id: string, userId: string) {
+    const gsId = toBigId(id);
+    const uid = toBigId(userId);
+    const gs = await this.prisma.group_session.findUnique({
+      where: { id: gsId },
+      include: {
+        app_user: { select: { id: true, name: true } },
+        course: true,
+        meetup_location: true,
+        group_session_participant: {
+          include: { app_user: { select: { id: true, name: true } } },
+          orderBy: { joined_at: 'asc' },
+        },
+      },
+    });
+    if (!gs) {
+      throw new NotFoundException('Group session not found');
+    }
+    const agg = await this.prisma.review.aggregate({
+      where: { target_id: gs.tutor_id },
+      _avg: { rating: true },
+      _count: { _all: true },
+    });
+    const seatsTaken = gs.group_session_participant.length;
+    const isParticipant = gs.group_session_participant.some((p) => p.student_id === uid);
+    const isTutor = gs.tutor_id === uid;
+
+    return {
+      id: gs.id.toString(),
+      tutor: {
+        id: gs.app_user.id.toString(),
+        name: gs.app_user.name,
+        averageRating: agg._avg.rating == null ? 0 : Math.round(Number(agg._avg.rating) * 100) / 100,
+        reviewCount: agg._count._all,
+      },
+      course: { id: gs.course.id.toString(), code: gs.course.code, title: gs.course.title },
+      title: gs.title,
+      description: gs.description,
+      mode: gs.mode,
+      meetupLocation: gs.meetup_location
+        ? { id: gs.meetup_location.id.toString(), name: gs.meetup_location.name }
+        : null,
+      scheduledStartAt: gs.scheduled_start_at.toISOString(),
+      durationMinutes: gs.duration_minutes,
+      pricePerStudent: Number(gs.price_per_student),
+      maxSeats: gs.max_seats,
+      seatsTaken,
+      status: this.computeStatus(gs.scheduled_start_at, gs.duration_minutes, seatsTaken, gs.max_seats),
+      isParticipant,
+      isTutor,
+      participants:
+        isParticipant || isTutor
+          ? gs.group_session_participant.map((p) => ({
+              id: p.app_user.id.toString(),
+              name: p.app_user.name,
+              joinedAt: p.joined_at.toISOString(),
+            }))
+          : null,
+    };
+  }
+
+  /**
+   * Computed, never stored — a background job flipping a status column would drift out of
+   * sync with wall-clock time. `full` is a qualifier of `upcoming` only: a full session that
+   * has already started reports `in_progress`, never `full`.
+   */
+  private computeStatus(
+    scheduledStartAt: Date,
+    durationMinutes: number,
+    seatsTaken: number,
+    maxSeats: number,
+  ): string {
+    const now = new Date();
+    const end = new Date(scheduledStartAt.getTime() + durationMinutes * 60_000);
+    if (now >= end) return 'completed';
+    if (now >= scheduledStartAt) return 'in_progress';
+    return seatsTaken >= maxSeats ? 'full' : 'upcoming';
+  }
+
+  private mapRow(r: GroupSessionRow) {
+    return {
+      id: r.id,
+      tutor: {
+        id: r.tutor_id,
+        name: r.tutor_name,
+        averageRating: Math.round(r.avg_rating * 100) / 100,
+        reviewCount: r.review_count,
+      },
+      course: { id: r.course_id, code: r.course_code, title: r.course_title },
+      title: r.title,
+      mode: r.mode,
+      meetupLocation: r.meetup_location_id
+        ? { id: r.meetup_location_id, name: r.meetup_location_name }
+        : null,
+      scheduledStartAt: r.scheduled_start_at.toISOString(),
+      durationMinutes: r.duration_minutes,
+      pricePerStudent: r.price_per_student,
+      maxSeats: r.max_seats,
+      seatsTaken: r.seats_taken,
+      status: this.computeStatus(r.scheduled_start_at, r.duration_minutes, r.seats_taken, r.max_seats),
+    };
+  }
+}
