@@ -42,6 +42,8 @@ class TutorSummary {
     required this.bio,
     required this.averageRating,
     required this.reviewCount,
+    required this.completedSessionCount,
+    required this.experienceLevel,
     required this.occupied,
   });
   final String id;
@@ -54,6 +56,8 @@ class TutorSummary {
   final String? bio;
   final double averageRating;
   final int reviewCount;
+  final int completedSessionCount;
+  final String experienceLevel;
   final bool occupied;
 
   factory TutorSummary.fromJson(Map<String, dynamic> j) => TutorSummary(
@@ -68,6 +72,8 @@ class TutorSummary {
         bio: j['bio'] as String?,
         averageRating: (j['averageRating'] as num?)?.toDouble() ?? 0,
         reviewCount: j['reviewCount'] as int? ?? 0,
+        completedSessionCount: j['completedSessionCount'] as int? ?? 0,
+        experienceLevel: j['experienceLevel'] as String? ?? 'new',
         occupied: j['occupied'] as bool? ?? false,
       );
 }
@@ -100,6 +106,8 @@ class TutorDetail {
     required this.occupied,
     required this.averageRating,
     required this.reviewCount,
+    required this.completedSessionCount,
+    required this.experienceLevel,
     required this.specializations,
     required this.reviews,
   });
@@ -115,6 +123,8 @@ class TutorDetail {
   final bool occupied;
   final double averageRating;
   final int reviewCount;
+  final int completedSessionCount;
+  final String experienceLevel;
   final List<Course> specializations;
   final List<ReviewItem> reviews;
 
@@ -132,6 +142,8 @@ class TutorDetail {
         occupied: j['occupied'] as bool? ?? false,
         averageRating: (j['averageRating'] as num?)?.toDouble() ?? 0,
         reviewCount: j['reviewCount'] as int? ?? 0,
+        completedSessionCount: j['completedSessionCount'] as int? ?? 0,
+        experienceLevel: j['experienceLevel'] as String? ?? 'new',
         specializations:
             (j['specializations'] as List).map((e) => Course.fromJson(e as Map<String, dynamic>)).toList(),
         reviews: (j['reviews'] as List).map((e) => ReviewItem.fromJson(e as Map<String, dynamic>)).toList(),
