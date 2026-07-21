@@ -188,6 +188,18 @@ export class TutoringRequestsService {
     if (!request) {
       throw new NotFoundException('Request not found');
     }
+
+    // Resuming an existing interest/thread must always succeed, even if the request has
+    // since closed — closing a request stops NEW interest, not access to a thread that
+    // already legitimately exists (Task 9's Flutter "already interested" tap relies on this
+    // idempotent resume path).
+    const existingInterest = await this.prisma.request_interest.findUnique({
+      where: { request_id_tutor_id: { request_id: rid, tutor_id: tid } },
+    });
+    if (existingInterest) {
+      return { interestId: existingInterest.id.toString(), requestId: rid.toString() };
+    }
+
     if (request.closed_at != null) {
       throw new ConflictException('This request is closed');
     }

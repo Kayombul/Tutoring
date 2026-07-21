@@ -191,6 +191,19 @@ describe('Tutoring requests — matching + express interest (e2e)', () => {
     await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(otherCourseTutorTok)).expect(409);
   });
 
+  it('a tutor with an existing interest can still resume it (idempotent) after the request closes', async () => {
+    const created = await request(BASE)
+      .post('/api/tutoring-requests')
+      .set(auth(studentTok))
+      .send({ courseId, description: 'Resume-after-close test', budgetZmw: 70 })
+      .expect(201);
+
+    const before = await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(tutorTok)).expect(201);
+    await request(BASE).patch(`/api/tutoring-requests/${created.body.id}/close`).set(auth(studentTok)).expect(200);
+    const after = await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(tutorTok)).expect(201);
+    expect(after.body.interestId).toBe(before.body.interestId);
+  });
+
   it('rejects interest from a tutor who does not teach the course', async () => {
     if (otherCourseId === courseId) return; // only one course seeded in this environment
     const created = await request(BASE)
