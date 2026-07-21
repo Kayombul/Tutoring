@@ -27,6 +27,34 @@ class StatusPill extends StatelessWidget {
   }
 }
 
+/// Colored-dot badge showing a tutor's experience tier + all-time completed-session count.
+/// Always shown — unlike the preferred-meetup-location badge, there's no scenario where
+/// showing this is confusing, so it carries no display gate.
+class ExperienceBadge extends StatelessWidget {
+  const ExperienceBadge({super.key, required this.experienceLevel, required this.completedSessionCount});
+  final String experienceLevel;
+  final int completedSessionCount;
+
+  static const _tiers = <String, (Color, String)>{
+    'new': (Color(0xFF10B981), 'New'),
+    'experienced': (Color(0xFF3B82F6), 'Experienced'),
+    'veteran': (Color(0xFF8B5CF6), 'Veteran'),
+    'expert': (Color(0xFFF59E0B), 'Expert'),
+    'master_tutor': (Color(0xFFEF4444), 'Master Tutor'),
+  };
+
+  @override
+  Widget build(BuildContext context) {
+    final (color, label) = _tiers[experienceLevel] ?? _tiers['new']!;
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Container(width: 8, height: 8, decoration: BoxDecoration(color: color, shape: BoxShape.circle)),
+      const SizedBox(width: 5),
+      Text('$label · $completedSessionCount session${completedSessionCount == 1 ? '' : 's'}',
+          style: TextStyle(color: AppColors.inkSoft, fontSize: 12, fontWeight: FontWeight.w600)),
+    ]);
+  }
+}
+
 /// Round avatar showing a person's initials.
 class InitialsAvatar extends StatelessWidget {
   const InitialsAvatar(this.name, {super.key, this.radius = 22});
