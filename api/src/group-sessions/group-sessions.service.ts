@@ -36,6 +36,24 @@ interface GroupSessionRow {
   total_count: number;
 }
 
+/**
+ * Computed, never stored — shared between GroupSessionsService and the read-only admin
+ * listing so there is exactly one definition of "upcoming vs in_progress vs completed vs
+ * full", not two that could drift.
+ */
+export function computeGroupSessionStatus(
+  scheduledStartAt: Date,
+  durationMinutes: number,
+  seatsTaken: number,
+  maxSeats: number,
+): string {
+  const now = new Date();
+  const end = new Date(scheduledStartAt.getTime() + durationMinutes * 60_000);
+  if (now >= end) return 'completed';
+  if (now >= scheduledStartAt) return 'in_progress';
+  return seatsTaken >= maxSeats ? 'full' : 'upcoming';
+}
+
 @Injectable()
 export class GroupSessionsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -469,11 +487,7 @@ export class GroupSessionsService {
     seatsTaken: number,
     maxSeats: number,
   ): string {
-    const now = new Date();
-    const end = new Date(scheduledStartAt.getTime() + durationMinutes * 60_000);
-    if (now >= end) return 'completed';
-    if (now >= scheduledStartAt) return 'in_progress';
-    return seatsTaken >= maxSeats ? 'full' : 'upcoming';
+    return computeGroupSessionStatus(scheduledStartAt, durationMinutes, seatsTaken, maxSeats);
   }
 
   private mapRow(r: GroupSessionRow) {
