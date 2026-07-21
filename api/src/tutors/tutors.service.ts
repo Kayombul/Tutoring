@@ -21,6 +21,7 @@ interface SearchRow {
   review_count: number;
   occupied: boolean;
   total_count: number;
+  completed_session_count: number;
 }
 
 @Injectable()
@@ -79,6 +80,21 @@ export class TutorsService {
     if (dto.mode === 'online') {
       conditions.push(Prisma.sql`tp.online_rate IS NOT NULL`);
     }
+    if (dto.experienceLevel) {
+      const bounds: Record<string, [number, number | null]> = {
+        new: [0, 0],
+        experienced: [1, 10],
+        veteran: [11, 20],
+        expert: [21, 50],
+        master_tutor: [51, null],
+      };
+      const [min, max] = bounds[dto.experienceLevel];
+      conditions.push(
+        max == null
+          ? Prisma.sql`COALESCE(csc.completed_count, 0) >= ${min}`
+          : Prisma.sql`COALESCE(csc.completed_count, 0) BETWEEN ${min} AND ${max}`,
+      );
+    }
     if (dto.q) {
       conditions.push(Prisma.sql`u.name ILIKE ${'%' + dto.q + '%'}`);
     }
@@ -105,6 +121,7 @@ export class TutorsService {
         tp.bio                                            AS bio,
         COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
         COALESCE(rv.review_count, 0)::int                 AS review_count,
+        COALESCE(csc.completed_count, 0)::int             AS completed_session_count,
         EXISTS (
           SELECT 1 FROM booking_session bs
           WHERE bs.tutor_id = u.id AND bs.status = 'in_progress'
@@ -118,6 +135,10 @@ export class TutorsService {
         SELECT target_id, AVG(rating)::float AS avg_rating, COUNT(*)::int AS review_count
         FROM review GROUP BY target_id
       ) rv ON rv.target_id = u.id
+      LEFT JOIN (
+        SELECT tutor_id, COUNT(*)::int AS completed_count
+        FROM booking_session WHERE status = 'completed' GROUP BY tutor_id
+      ) csc ON csc.tutor_id = u.id
       WHERE ${where}
       ORDER BY avg_rating DESC, review_count DESC, u.name ASC
       LIMIT ${dto.pageSize} OFFSET ${offset}
@@ -139,6 +160,8 @@ export class TutorsService {
         bio: r.bio,
         averageRating: Math.round(r.avg_rating * 100) / 100,
         reviewCount: r.review_count,
+        completedSessionCount: r.completed_session_count,
+        experienceLevel: this.tierForCompletedSessions(r.completed_session_count),
         occupied: r.occupied,
       })),
       page: dto.page,
@@ -173,7 +196,7 @@ export class TutorsService {
         .catch((err) => this.logger.warn(`profile-view record failed for tutor ${uid}: ${err}`));
     }
 
-    const [agg, reviews, occupiedSession] = await Promise.all([
+    const [agg, reviews, occupiedSession, completedSessions] = await Promise.all([
       this.prisma.review.aggregate({
         where: { target_id: uid },
         _avg: { rating: true },
@@ -188,6 +211,9 @@ export class TutorsService {
       this.prisma.booking_session.findFirst({
         where: { tutor_id: uid, status: session_status.in_progress },
         select: { id: true },
+      }),
+      this.prisma.booking_session.count({
+        where: { tutor_id: uid, status: session_status.completed },
       }),
     ]);
 
@@ -210,6 +236,8 @@ export class TutorsService {
       averageRating:
         agg._avg.rating == null ? 0 : Math.round(Number(agg._avg.rating) * 100) / 100,
       reviewCount: agg._count._all,
+      completedSessionCount: completedSessions,
+      experienceLevel: this.tierForCompletedSessions(completedSessions),
       specializations: tp.tutor_specialization.map((ts) => ({
         id: ts.course.id.toString(),
         code: ts.course.code,
@@ -222,5 +250,18 @@ export class TutorsService {
         createdAt: r.created_at.toISOString(),
       })),
     };
+  }
+
+  /**
+   * Five evenly-spaced, growth-friendly tiers by all-time completed-session count (not
+   * range-scoped like the tutor analytics dashboard's own stat) — see
+   * documentation/specs/2026-07-20-experience-level-search-filter-design.md.
+   */
+  private tierForCompletedSessions(count: number): string {
+    if (count >= 51) return 'master_tutor';
+    if (count >= 21) return 'expert';
+    if (count >= 11) return 'veteran';
+    if (count >= 1) return 'experienced';
+    return 'new';
   }
 }

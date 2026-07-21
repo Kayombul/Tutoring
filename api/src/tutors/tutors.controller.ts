@@ -10,7 +10,7 @@ import type { AuthUser } from '../auth/types';
 export class TutorsController {
   constructor(private readonly tutors: TutorsService) {}
 
-  // GET /api/tutors?courseId=&minRate=&maxRate=&universityId=&meetupLocationId=&mode=&q=&availableOnly=&page=&pageSize=
+  // GET /api/tutors?courseId=&minRate=&maxRate=&universityId=&meetupLocationId=&mode=&experienceLevel=&q=&availableOnly=&page=&pageSize=
   @Get()
   search(@Query() dto: SearchTutorsDto) {
     return this.tutors.search(dto);
