@@ -179,7 +179,13 @@ export class TutoringRequestsService {
    *  teaches the course, same university) — do NOT rely solely on the `matching` browse
    *  query already filtering to eligible rows, since a stale client could call this
    *  directly with an ineligible/closed request id. This mirrors the lesson from Group
-   *  Sessions V1's join-endpoint gap: every mutating endpoint gates itself. */
+   *  Sessions V1's join-endpoint gap: every mutating endpoint gates itself.
+   *
+   *  Exception: a tutor resuming an EXISTING interest (returned immediately below, before
+   *  any of these checks) is intentionally not re-validated against current eligibility —
+   *  this call creates nothing new, it only hands back an id the tutor already legitimately
+   *  holds from when they first expressed interest. The eligibility gate below only guards
+   *  the creation of a brand-new interest row. */
   async expressInterest(tutorId: string, requestId: string) {
     const tid = toBigId(tutorId);
     const rid = toBigId(requestId, 'requestId');
