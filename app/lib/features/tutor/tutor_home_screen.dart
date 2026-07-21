@@ -5,7 +5,9 @@ import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
+import '../search/group_session_detail_screen.dart';
 import '../session/session_detail_screen.dart';
+import 'create_group_session_screen.dart';
 
 /// Tutor Home: incoming booking requests to accept/decline, and active sessions.
 class TutorHomeScreen extends StatefulWidget {
@@ -17,9 +19,16 @@ class TutorHomeScreen extends StatefulWidget {
 class _TutorHomeScreenState extends State<TutorHomeScreen> {
   late final PeerApi _api = context.read<PeerApi>();
   late Future<Paged<Session>> _future = _api.sessions(role: 'tutor');
+  late Future<Paged<GroupSessionSummary>> _groupSessionsFuture = _api.myGroupSessions(role: 'tutor');
+  late final Future<MyTutorProfile> _profileFuture = _api.myTutorProfile();
   bool _busy = false;
 
-  void _reload() => setState(() => _future = _api.sessions(role: 'tutor'));
+  void _reload() {
+    setState(() {
+      _future = _api.sessions(role: 'tutor');
+      _groupSessionsFuture = _api.myGroupSessions(role: 'tutor');
+    });
+  }
 
   Future<void> _act(Future<void> Function() action, String ok) async {
     setState(() => _busy = true);
@@ -34,6 +43,18 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
     }
   }
 
+  Future<void> _createGroupSession() async {
+    final profile = await _profileFuture;
+    if (!mounted) return;
+    final created = await Navigator.of(context).push<bool>(MaterialPageRoute(
+      builder: (_) => CreateGroupSessionScreen(
+        courses: profile.specializations,
+        universityId: profile.university?.id ?? '',
+      ),
+    ));
+    if (created == true) _reload();
+  }
+
   @override
   Widget build(BuildContext context) {
     return FutureBuilder<Paged<Session>>(
@@ -45,25 +66,78 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
         final requests = all.where((s) => s.status == 'requested').toList();
         final active = all.where((s) => ['confirmed', 'in_progress', 'completed'].contains(s.status)).toList();
 
-        if (all.isEmpty) {
-          return const EmptyView(
-              icon: Icons.inbox_rounded,
-              title: 'No sessions yet',
-              message: 'When students request a session, it will appear here.');
-        }
         return RefreshIndicator(
           onRefresh: () async => _reload(),
           child: ListView(padding: const EdgeInsets.all(16), children: [
-            if (requests.isNotEmpty) ...[
-              SectionLabel('Requests (${requests.length})'),
-              ...requests.map(_requestCard),
-              const SizedBox(height: 12),
+            if (all.isEmpty)
+              const EmptyView(
+                  icon: Icons.inbox_rounded,
+                  title: 'No sessions yet',
+                  message: 'When students request a session, it will appear here.')
+            else ...[
+              if (requests.isNotEmpty) ...[
+                SectionLabel('Requests (${requests.length})'),
+                ...requests.map(_requestCard),
+                const SizedBox(height: 12),
+              ],
+              SectionLabel(active.isEmpty ? 'Active' : 'Active (${active.length})'),
+              if (active.isEmpty)
+                Text('Nothing active right now.', style: TextStyle(color: AppColors.inkSoft))
+              else
+                ...active.map(_activeCard),
             ],
-            SectionLabel(active.isEmpty ? 'Active' : 'Active (${active.length})'),
-            if (active.isEmpty)
-              Text('Nothing active right now.', style: TextStyle(color: AppColors.inkSoft))
-            else
-              ...active.map(_activeCard),
+            const SizedBox(height: 20),
+            Row(children: [
+              const Expanded(child: SectionLabel('Group sessions')),
+              TextButton.icon(
+                onPressed: _createGroupSession,
+                icon: const Icon(Icons.add_circle_outline_rounded, size: 18),
+                label: const Text('Create'),
+              ),
+            ]),
+            FutureBuilder<Paged<GroupSessionSummary>>(
+              future: _groupSessionsFuture,
+              builder: (context, snap) {
+                if (snap.connectionState != ConnectionState.done) return const LoadingView();
+                if (snap.hasError) {
+                  return ErrorView(snap.error.toString(),
+                      onRetry: () => setState(() => _groupSessionsFuture = _api.myGroupSessions(role: 'tutor')));
+                }
+                final items = snap.data!.items;
+                if (items.isEmpty) {
+                  return Text('No group sessions yet — create one above.', style: TextStyle(color: AppColors.inkSoft));
+                }
+                return Column(children: [
+                  for (final s in items)
+                    Card(
+                      margin: const EdgeInsets.only(bottom: 12),
+                      child: InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: () async {
+                          await Navigator.of(context).push(MaterialPageRoute(
+                            builder: (_) => GroupSessionDetailScreen(groupSessionId: s.id),
+                          ));
+                          _reload();
+                        },
+                        child: Padding(
+                          padding: const EdgeInsets.all(14),
+                          child: Row(children: [
+                            Expanded(
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+                                Text(s.title, style: const TextStyle(fontWeight: FontWeight.w700)),
+                                const SizedBox(height: 2),
+                                Text('${s.course.code} · ${s.seatsTaken}/${s.maxSeats} seats',
+                                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
+                              ]),
+                            ),
+                            StatusPill(s.status),
+                          ]),
+                        ),
+                      ),
+                    ),
+                ]);
+              },
+            ),
           ]),
         );
       },
