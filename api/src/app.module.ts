@@ -14,6 +14,7 @@ import { ReviewsModule } from './reviews/reviews.module';
 import { ReportsModule } from './reports/reports.module';
 import { MessagesModule } from './messages/messages.module';
 import { GroupSessionsModule } from './group-sessions/group-sessions.module';
+import { TutoringRequestsModule } from './tutoring-requests/tutoring-requests.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { AdminModule } from './admin/admin.module';
 import { AnalyticsModule } from './analytics/analytics.module';
@@ -38,6 +39,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
     ReportsModule,
     MessagesModule,
     GroupSessionsModule,
+    TutoringRequestsModule,
     SubscriptionsModule,
     AdminModule,
   ],
