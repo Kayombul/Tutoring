@@ -13,6 +13,7 @@ import { BookingsModule } from './bookings/bookings.module';
 import { ReviewsModule } from './reviews/reviews.module';
 import { ReportsModule } from './reports/reports.module';
 import { MessagesModule } from './messages/messages.module';
+import { GroupSessionsModule } from './group-sessions/group-sessions.module';
 import { SubscriptionsModule } from './subscriptions/subscriptions.module';
 import { AdminModule } from './admin/admin.module';
 import { AnalyticsModule } from './analytics/analytics.module';
@@ -36,6 +37,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
     ReviewsModule,
     ReportsModule,
     MessagesModule,
+    GroupSessionsModule,
     SubscriptionsModule,
     AdminModule,
   ],

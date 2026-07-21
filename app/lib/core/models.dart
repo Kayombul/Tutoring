@@ -78,6 +78,158 @@ class TutorSummary {
       );
 }
 
+class GroupSessionSummary {
+  GroupSessionSummary({
+    required this.id,
+    required this.tutor,
+    required this.tutorRating,
+    required this.tutorReviewCount,
+    required this.course,
+    required this.title,
+    required this.mode,
+    required this.meetupLocation,
+    required this.scheduledStartAt,
+    required this.durationMinutes,
+    required this.pricePerStudent,
+    required this.maxSeats,
+    required this.seatsTaken,
+    required this.status,
+  });
+  final String id;
+  final Ref tutor;
+  final double tutorRating;
+  final int tutorReviewCount;
+  final Course course;
+  final String title;
+  final String mode; // 'online' | 'in_person'
+  final Ref? meetupLocation;
+  final DateTime scheduledStartAt;
+  final int durationMinutes;
+  final double pricePerStudent;
+  final int maxSeats;
+  final int seatsTaken;
+  final String status; // 'upcoming' | 'in_progress' | 'completed' | 'full'
+
+  DateTime get scheduledEndAt => scheduledStartAt.add(Duration(minutes: durationMinutes));
+
+  factory GroupSessionSummary.fromJson(Map<String, dynamic> j) => GroupSessionSummary(
+        id: j['id'] as String,
+        tutor: Ref((j['tutor'] as Map<String, dynamic>)['id'] as String, (j['tutor'] as Map<String, dynamic>)['name'] as String),
+        tutorRating: ((j['tutor'] as Map<String, dynamic>)['averageRating'] as num?)?.toDouble() ?? 0,
+        tutorReviewCount: (j['tutor'] as Map<String, dynamic>)['reviewCount'] as int? ?? 0,
+        course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        title: j['title'] as String,
+        mode: j['mode'] as String,
+        meetupLocation: j['meetupLocation'] == null ? null : Ref.fromJson(j['meetupLocation'] as Map<String, dynamic>),
+        scheduledStartAt: DateTime.parse(j['scheduledStartAt'] as String),
+        durationMinutes: j['durationMinutes'] as int,
+        pricePerStudent: (j['pricePerStudent'] as num).toDouble(),
+        maxSeats: j['maxSeats'] as int,
+        seatsTaken: j['seatsTaken'] as int,
+        status: j['status'] as String,
+      );
+}
+
+class GroupSessionParticipant {
+  GroupSessionParticipant({required this.id, required this.name, required this.joinedAt});
+  final String id;
+  final String name;
+  final DateTime joinedAt;
+  factory GroupSessionParticipant.fromJson(Map<String, dynamic> j) => GroupSessionParticipant(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        joinedAt: DateTime.parse(j['joinedAt'] as String),
+      );
+}
+
+class GroupSessionDetail {
+  GroupSessionDetail({
+    required this.id,
+    required this.tutor,
+    required this.tutorRating,
+    required this.tutorReviewCount,
+    required this.course,
+    required this.title,
+    required this.description,
+    required this.mode,
+    required this.meetupLocation,
+    required this.scheduledStartAt,
+    required this.durationMinutes,
+    required this.pricePerStudent,
+    required this.maxSeats,
+    required this.seatsTaken,
+    required this.status,
+    required this.isParticipant,
+    required this.isTutor,
+    required this.participants,
+  });
+  final String id;
+  final Ref tutor;
+  final double tutorRating;
+  final int tutorReviewCount;
+  final Course course;
+  final String title;
+  final String? description;
+  final String mode;
+  final Ref? meetupLocation;
+  final DateTime scheduledStartAt;
+  final int durationMinutes;
+  final double pricePerStudent;
+  final int maxSeats;
+  final int seatsTaken;
+  final String status;
+  final bool isParticipant;
+  final bool isTutor;
+  final List<GroupSessionParticipant>? participants;
+
+  DateTime get scheduledEndAt => scheduledStartAt.add(Duration(minutes: durationMinutes));
+
+  factory GroupSessionDetail.fromJson(Map<String, dynamic> j) => GroupSessionDetail(
+        id: j['id'] as String,
+        tutor: Ref((j['tutor'] as Map<String, dynamic>)['id'] as String, (j['tutor'] as Map<String, dynamic>)['name'] as String),
+        tutorRating: ((j['tutor'] as Map<String, dynamic>)['averageRating'] as num?)?.toDouble() ?? 0,
+        tutorReviewCount: (j['tutor'] as Map<String, dynamic>)['reviewCount'] as int? ?? 0,
+        course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        title: j['title'] as String,
+        description: j['description'] as String?,
+        mode: j['mode'] as String,
+        meetupLocation: j['meetupLocation'] == null ? null : Ref.fromJson(j['meetupLocation'] as Map<String, dynamic>),
+        scheduledStartAt: DateTime.parse(j['scheduledStartAt'] as String),
+        durationMinutes: j['durationMinutes'] as int,
+        pricePerStudent: (j['pricePerStudent'] as num).toDouble(),
+        maxSeats: j['maxSeats'] as int,
+        seatsTaken: j['seatsTaken'] as int,
+        status: j['status'] as String,
+        isParticipant: j['isParticipant'] as bool? ?? false,
+        isTutor: j['isTutor'] as bool? ?? false,
+        participants: j['participants'] == null
+            ? null
+            : (j['participants'] as List).map((e) => GroupSessionParticipant.fromJson(e as Map<String, dynamic>)).toList(),
+      );
+}
+
+class GroupMessage {
+  GroupMessage({
+    required this.id,
+    required this.senderId,
+    required this.senderName,
+    required this.body,
+    required this.createdAt,
+  });
+  final String id;
+  final String senderId;
+  final String senderName;
+  final String body;
+  final DateTime createdAt;
+  factory GroupMessage.fromJson(Map<String, dynamic> j) => GroupMessage(
+        id: j['id'] as String,
+        senderId: j['senderId'] as String,
+        senderName: j['senderName'] as String,
+        body: j['body'] as String,
+        createdAt: DateTime.parse(j['createdAt'] as String),
+      );
+}
+
 class ReviewItem {
   ReviewItem({required this.rating, required this.comment, required this.author, required this.createdAt});
   final int rating;

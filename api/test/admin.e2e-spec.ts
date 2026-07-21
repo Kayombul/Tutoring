@@ -124,4 +124,10 @@ describe('Admin backend (e2e)', () => {
     const actions = audit.body.items.map((a: { action: string }) => a.action);
     expect(actions).toEqual(expect.arrayContaining(['verification_approved', 'user_ban', 'strike_issued', 'subscription_comped']));
   });
+
+  it('lists group sessions for staff', async () => {
+    const r = await sGet('/api/admin/group-sessions', modTok).expect(200);
+    expect(Array.isArray(r.body.items)).toBe(true);
+    expect(r.body).toHaveProperty('total');
+  });
 });

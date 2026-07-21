@@ -9,6 +9,7 @@ import { AdminModerationService } from './admin-moderation.service';
 import { AdminVerificationService } from './admin-verification.service';
 import { AdminSubscriptionsService } from './admin-subscriptions.service';
 import { AdminDashboardService } from './admin-dashboard.service';
+import { AdminGroupSessionsService } from './admin-group-sessions.service';
 import { StaffAuthService } from './auth/staff-auth.service';
 import { staff_role } from '../generated/prisma/client';
 import type { StaffContext } from './auth/staff-types';
@@ -36,6 +37,7 @@ export class AdminController {
     private readonly verification: AdminVerificationService,
     private readonly subscriptions: AdminSubscriptionsService,
     private readonly dashboard: AdminDashboardService,
+    private readonly groupSessions: AdminGroupSessionsService,
     private readonly staffAuth: StaffAuthService,
   ) {}
 
@@ -76,6 +78,11 @@ export class AdminController {
   @Get('users/:id')
   getUser(@Param('id') id: string) {
     return this.users.getUser(id);
+  }
+
+  @Get('group-sessions')
+  listGroupSessions(@Query() q: PaginationQuery) {
+    return this.groupSessions.listGroupSessions(q.page, q.pageSize);
   }
 
   @Roles(staff_role.admin)

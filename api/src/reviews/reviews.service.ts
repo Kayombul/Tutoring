@@ -118,18 +118,18 @@ export class ReviewsService {
         include: {
           ...reviewInclude,
           booking_session: { include: { course: true } },
+          group_session: { include: { course: true } },
         },
       }),
     ]);
     return {
-      items: rows.map((r) => ({
-        ...this.mapReview(r),
-        course: {
-          id: r.booking_session.course.id.toString(),
-          code: r.booking_session.course.code,
-          title: r.booking_session.course.title,
-        },
-      })),
+      items: rows.map((r) => {
+        const course = r.booking_session?.course ?? r.group_session?.course;
+        return {
+          ...this.mapReview(r),
+          course: course ? { id: course.id.toString(), code: course.code, title: course.title } : null,
+        };
+      }),
       page: dto.page,
       pageSize: dto.pageSize,
       total,
@@ -141,7 +141,8 @@ export class ReviewsService {
     const target = r.app_user_review_target_idToapp_user;
     return {
       id: r.id.toString(),
-      sessionId: r.session_id.toString(),
+      sessionId: r.session_id == null ? null : r.session_id.toString(),
+      groupSessionId: r.group_session_id == null ? null : r.group_session_id.toString(),
       author: { id: author.id.toString(), name: author.name },
       target: { id: target.id.toString(), name: target.name },
       rating: r.rating,

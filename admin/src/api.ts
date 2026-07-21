@@ -211,6 +211,17 @@ export interface SubscriptionRow {
   renewalDate: string | null
   graceUntil: string | null
 }
+export interface GroupSessionRow {
+  id: string
+  tutor: { id: string; name: string }
+  course: { id: string; code: string; title: string }
+  title: string
+  scheduledStartAt: string
+  durationMinutes: number
+  seatsTaken: number
+  maxSeats: number
+  status: string
+}
 export interface AuditRow {
   id: string
   staff: string
@@ -264,6 +275,9 @@ export const api = {
     raw<unknown>('POST', `/admin/subscriptions/${tutorId}/cancel`, {}),
   extendTrial: (tutorId: string, days: number) =>
     raw<unknown>('POST', `/admin/subscriptions/${tutorId}/extend-trial`, { days }),
+
+  groupSessions: (page: number) =>
+    raw<Paged<GroupSessionRow>>('GET', `/admin/group-sessions${qs({ page })}`),
 }
 
 /** Fetch a binary document (with token + one refresh retry) as a Blob. */
