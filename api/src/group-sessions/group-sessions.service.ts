@@ -10,6 +10,7 @@ import { toBigId } from '../common/ids';
 import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
 import { Prisma, group_session_mode, verification_status } from '../generated/prisma/client';
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
+import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
 interface GroupSessionRow {
@@ -36,6 +37,65 @@ interface GroupSessionRow {
 @Injectable()
 export class GroupSessionsService {
   constructor(private readonly prisma: PrismaService) {}
+
+  /** A participant's own group sessions (any computed status), for the Sessions tab / tutor
+   *  home screen. Reuses the same SearchGroupSessionsDto-shaped raw-SQL row mapping.
+   *  Deliberately does not filter on tutor eligibility/subscription state the way `search()`
+   *  does — a participant should still see their own past/upcoming sessions even if the
+   *  tutor's subscription later lapses; only the public browse listing applies that
+   *  eligibility gate. */
+  async listMine(userId: string, dto: ListMyGroupSessionsDto) {
+    const uid = toBigId(userId);
+    const offset = (dto.page - 1) * dto.pageSize;
+    const roleCondition =
+      dto.role === 'tutor'
+        ? Prisma.sql`gs.tutor_id = ${uid}`
+        : Prisma.sql`EXISTS (SELECT 1 FROM group_session_participant gsp2 WHERE gsp2.group_session_id = gs.id AND gsp2.student_id = ${uid})`;
+
+    const rows = await this.prisma.$queryRaw<GroupSessionRow[]>(Prisma.sql`
+      SELECT
+        gs.id::text                                       AS id,
+        gs.title                                          AS title,
+        gs.mode::text                                     AS mode,
+        gs.meetup_location_id::text                       AS meetup_location_id,
+        pml.name                                          AS meetup_location_name,
+        gs.scheduled_start_at                             AS scheduled_start_at,
+        gs.duration_minutes                               AS duration_minutes,
+        gs.price_per_student::float                       AS price_per_student,
+        gs.max_seats                                      AS max_seats,
+        u.id::text                                        AS tutor_id,
+        u.name                                            AS tutor_name,
+        c.id::text                                        AS course_id,
+        c.code                                             AS course_code,
+        c.title                                           AS course_title,
+        COALESCE(rv.avg_rating, 0)::float                 AS avg_rating,
+        COALESCE(rv.review_count, 0)::int                 AS review_count,
+        COALESCE(gsp.seats_taken, 0)::int                 AS seats_taken,
+        COUNT(*) OVER()::int                              AS total_count
+      FROM group_session gs
+      JOIN app_user u ON u.id = gs.tutor_id
+      JOIN course c ON c.id = gs.course_id
+      LEFT JOIN meetup_location pml ON pml.id = gs.meetup_location_id
+      LEFT JOIN (
+        SELECT target_id, AVG(rating)::float AS avg_rating, COUNT(*)::int AS review_count
+        FROM review GROUP BY target_id
+      ) rv ON rv.target_id = u.id
+      LEFT JOIN (
+        SELECT group_session_id, COUNT(*)::int AS seats_taken
+        FROM group_session_participant GROUP BY group_session_id
+      ) gsp ON gsp.group_session_id = gs.id
+      WHERE ${roleCondition}
+      ORDER BY gs.scheduled_start_at DESC
+      LIMIT ${dto.pageSize} OFFSET ${offset}
+    `);
+
+    return {
+      items: rows.map((r) => this.mapRow(r)),
+      page: dto.page,
+      pageSize: dto.pageSize,
+      total: rows.length > 0 ? rows[0].total_count : 0,
+    };
+  }
 
   /**
    * Browse upcoming group sessions (V1). Eligibility mirrors one-on-one tutor search: an

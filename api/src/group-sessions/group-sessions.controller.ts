@@ -4,6 +4,7 @@ import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
+import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import type { AuthUser } from '../auth/types';
 
 // GET /api/group-sessions?courseId=&universityId=&page=&pageSize=
@@ -27,6 +28,11 @@ export class GroupSessionsController {
   @HttpCode(201)
   join(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.groupSessions.joinGroupSession(user.userId, id);
+  }
+
+  @Get('mine')
+  mine(@CurrentUser() user: AuthUser, @Query() dto: ListMyGroupSessionsDto) {
+    return this.groupSessions.listMine(user.userId, dto);
   }
 
   @Get(':id')

@@ -436,3 +436,98 @@ describe('Group sessions — join (e2e)', () => {
     expect(statuses).toEqual([201, 409]);
   });
 });
+
+describe('Group sessions — mine (e2e)', () => {
+  let db: Client;
+  let universityId: string;
+  let courseId: string;
+  let tutorToken: string;
+  let studentToken: string;
+  let joinedSessionId: string;
+
+  const tag4 = `grpmine_${Date.now()}`;
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag4}_${name}@peertute.test`, password, name, phone: '+260970004300' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const helper = await signup('Helper');
+    const bearer = { Authorization: `Bearer ${helper.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    courseId = courses.body[0].id;
+
+    const t = await signup('Tutor');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    tutorToken = t.token;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      reg.body.userId,
+    ]);
+
+    const created = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({
+        courseId,
+        title: 'Mine Test Session',
+        mode: 'online',
+        scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 60,
+        pricePerStudent: 20,
+        maxSeats: 5,
+      })
+      .expect(201);
+    joinedSessionId = created.body.id as string;
+
+    const s = await signup('Student');
+    studentToken = s.token;
+    await request(BASE)
+      .post(`/api/group-sessions/${joinedSessionId}/join`)
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(201);
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag4}_%`]);
+    await db.end();
+  });
+
+  it("lists a student's joined sessions", async () => {
+    const r = await request(BASE)
+      .get('/api/group-sessions/mine?role=student')
+      .set('Authorization', `Bearer ${studentToken}`)
+      .expect(200);
+    expect(r.body.items.map((i: { id: string }) => i.id)).toContain(joinedSessionId);
+  });
+
+  it("lists a tutor's created sessions", async () => {
+    const r = await request(BASE)
+      .get('/api/group-sessions/mine?role=tutor')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .expect(200);
+    expect(r.body.items.map((i: { id: string }) => i.id)).toContain(joinedSessionId);
+  });
+
+  it("does not list a session the requester has no relationship to", async () => {
+    const outsider = await signup('Outsider');
+    const r = await request(BASE)
+      .get('/api/group-sessions/mine?role=student')
+      .set('Authorization', `Bearer ${outsider.token}`)
+      .expect(200);
+    expect(r.body.items.map((i: { id: string }) => i.id)).not.toContain(joinedSessionId);
+  });
+});
