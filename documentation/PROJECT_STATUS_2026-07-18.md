@@ -321,6 +321,60 @@ both the search card and detail screen, the experience dropdown confirmed to act
 results, both light and dark mode confirmed legible. Built in an isolated git worktree, merged
 to `main` at `1a385b8` — **not yet pushed** as of this writing (see Repo / git state above).
 
+### Feature 9 — Group Tutoring Sessions V1 (2026-07-21) — just merged
+The big one from the backlog: group sessions as a first-class offering alongside one-on-one
+booking, per the project owner's 2026-07-20 addendum scope. New `group_session` table (tutor,
+course, title, optional description, mode online/in-person, meetup location if in-person,
+scheduled start, duration, price per student, max seats) and `group_session_participant`
+(composite PK, `joined_at`). Status is derived, never stored — `computeGroupSessionStatus()`
+in `group-sessions.service.ts` (exported so the admin read below shares the exact same
+definition): `now >= start+duration` → completed, `now >= start` → in_progress, else full
+(seats maxed) or upcoming — "full" is only a qualifier of upcoming, a session that's full but
+already started shows in_progress. Joining is one atomic transaction (`SELECT ... FOR UPDATE`
+row lock + seat count + conditional insert) so two students racing for the last seat can't
+both succeed; a same-user double-tap is caught via the unique constraint's P2002 and rethrown
+as 409 rather than 500. Reviews/ratings are **pooled into the same `review` table** used by
+one-on-one sessions rather than a parallel table — the column went nullable, gained a sibling
+nullable `group_session_id`, and a CHECK constraint enforces exactly one of the two is set per
+row; the existing tutor-average-rating query needed zero changes as a result (confirmed by two
+independent reviewers). Group chat is a genuinely new `group_message` table, not a widened
+`message` — the existing one-on-one participant check is a hard two-party comparison that
+doesn't generalize to N participants, and nothing pools across message threads the way ratings
+do, so there was no "shared pool" pressure pushing toward widening there. Group reviews grant
+**no XP** (deliberate V1 scope call, verified absent by every reviewer). New backend module
+`api/src/group-sessions/` (create/browse/detail/join/mine/messages/reviews). Flutter: a
+Tutors/Group-sessions toggle on the Find tab, a group session detail screen (roster, join,
+chat, post-completion rating), and a tutor-side create form + Home-tab section (course picker
+restricted to the tutor's own taught courses). Admin: a new read-only `GroupSessions.tsx` page
+(no moderation actions in V1, per explicit scope) reusing the existing Signal design system's
+shared table/pagination components.
+
+Built via a 12-task subagent-driven plan (the largest feature this session: 3 new tables + one
+widened, a 7-endpoint-group backend module, 4 Flutter tasks, 1 admin task) + final Opus review
+of the whole branch. Every per-task review passed clean except one fix round on the atomic-join
+task (a same-user double-tap surfaced as a raw 500 instead of 409 — caught by that task's
+reviewer, fixed, re-reviewed clean). The final whole-branch review caught one real cross-task
+gap the per-task reviews couldn't see: `joinGroupSession` never checked the session's computed
+status, so a student could join an already-completed session (if a seat was technically still
+open) and then submit a review through the completed-only-gated review endpoint — a
+rating-integrity hole, not covered by any of the plan's explicit V1 exclusions. Fixed by
+gating the join transaction on `computeGroupSessionStatus(...) === 'upcoming'` inside the same
+row lock (closing, not reintroducing, the TOCTOU risk the lock already guards against); a new
+e2e test (completed session + open seat → 409) was added and the fix was re-reviewed approved.
+Full backend e2e regression: 110/114 passing both before and after the fix, the 4 failures
+being the pre-existing `subscriptions.e2e-spec.ts` gap (`SUBSCRIPTION_PRICE_ZMW` unset,
+unrelated to this feature — see Open business decisions below). `flutter analyze` clean on
+every Flutter task. Manual verification: the admin Group Sessions page was confirmed live
+against real seeded data (create → join → message via direct API calls, since this session's
+browser-automation tooling couldn't reliably capture screenshots even on that known-working
+DOM-rendered page); the full backend lifecycle was independently confirmed correct via direct
+API calls matching exactly what the Flutter UI consumes. **Flutter UI pixel/interactive
+verification could not be completed this session** (screenshot capture timed out consistently
+in the CanvasKit-rendered app, a tooling limitation rather than an app defect) — a human should
+do a quick visual pass on the Find-tab toggle, create form, join flow, chat, and roster (both
+light/dark mode) before/soon after shipping. Built in an isolated git worktree, merged to
+`main` — **not yet pushed** as of this writing (see Repo / git state above).
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — a new strategy doc from
@@ -343,25 +397,11 @@ deferred — see that section). ~~Flexible tiered tutor pricing~~ shipped as Fea
 in its session-based-pricing final form (not the originally-scoped hourly-rate form — see
 that section for why the design changed mid-flight). ~~Location and online/in-person mode
 search filters~~ shipped as Feature 7 above. ~~Experience-level search filter~~ shipped as
-Feature 8 above.
+Feature 8 above. ~~Group tutoring sessions (V1)~~ shipped as Feature 9 above.
 
 - **Student budget requests** (moderate-large) — a reverse-marketplace flow (student posts a
   budget, tutors respond) that doesn't exist today; needs a new entity + tutor-facing browse
   surface.
-- **Group tutoring sessions (V1)** (large — the big one) — the entire booking/session state
-  machine (the dual-timer trust mechanism, the whole point of the trust architecture) assumes
-  exactly one student + one tutor. Adding groups is a real redesign of that core model, not
-  an extension. High strategic value per the doc's own reasoning; should get its own
-  brainstorm/spec cycle, not be folded into an existing task. The project owner has since
-  given a concrete V1 scope (2026-07-20/21, recorded in full in `PeerTute – Business Features
-  & Product strategy considerations.txt`'s "Group Sessions (V1)" addendum): a tutor creates a
-  scheduled session (course, title, optional description, mode, location if in-person, date/
-  start time/duration, price per student, max seats); students browse and join with one
-  action, seat count auto-decrements; each session gets its own participant list and an
-  auto-created group conversation; sessions follow their own scheduled start/end times (not
-  the one-on-one dual-timer), with statuses Upcoming/In Progress/Completed/Full; post-session
-  ratings/reviews. Explicitly deferred past V1: recurring sessions, waitlists, attendance
-  tracking, minimum-participant requirements, cancellations, rescheduling.
 - **Student & Tutor Home Dashboard** (2026-07-21 addendum, same strategy doc) — replace the
   "Pick a course" empty-state prompt currently shown below the search filters before a course
   is chosen (`search_screen.dart`'s `_resultsArea()`) with a role-specific dashboard, shown by
