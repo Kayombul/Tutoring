@@ -5,6 +5,7 @@ import { CurrentUser } from '../auth/current-user.decorator';
 import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
+import { SendGroupMessageDto } from './dto/send-group-message.dto';
 import type { AuthUser } from '../auth/types';
 
 // GET /api/group-sessions?courseId=&universityId=&page=&pageSize=
@@ -28,6 +29,21 @@ export class GroupSessionsController {
   @HttpCode(201)
   join(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.groupSessions.joinGroupSession(user.userId, id);
+  }
+
+  @Post(':id/messages')
+  @HttpCode(201)
+  sendMessage(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Body() dto: SendGroupMessageDto,
+  ) {
+    return this.groupSessions.sendGroupMessage(user.userId, id, dto);
+  }
+
+  @Get(':id/messages')
+  listMessages(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.groupSessions.listGroupMessages(user.userId, id);
   }
 
   @Get('mine')

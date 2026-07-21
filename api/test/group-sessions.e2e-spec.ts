@@ -531,3 +531,110 @@ describe('Group sessions — mine (e2e)', () => {
     expect(r.body.items.map((i: { id: string }) => i.id)).not.toContain(joinedSessionId);
   });
 });
+
+describe('Group sessions — messaging (e2e)', () => {
+  let db: Client;
+  let universityId: string;
+  let courseId: string;
+  let tutorToken: string;
+  let participantToken: string;
+  let outsiderToken: string;
+  let groupSessionId: string;
+
+  const tag5 = `grpmsg_${Date.now()}`;
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag5}_${name}@peertute.test`, password, name, phone: '+260970004400' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const helper = await signup('Helper');
+    const bearer = { Authorization: `Bearer ${helper.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    courseId = courses.body[0].id;
+
+    const t = await signup('Tutor');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    tutorToken = t.token;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      reg.body.userId,
+    ]);
+
+    const created = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({
+        courseId,
+        title: 'Messaging Test Session',
+        mode: 'online',
+        scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 60,
+        pricePerStudent: 20,
+        maxSeats: 5,
+      })
+      .expect(201);
+    groupSessionId = created.body.id as string;
+
+    const p = await signup('Participant');
+    participantToken = p.token;
+    await request(BASE)
+      .post(`/api/group-sessions/${groupSessionId}/join`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(201);
+
+    const o = await signup('Outsider');
+    outsiderToken = o.token;
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag5}_%`]);
+    await db.end();
+  });
+
+  it('lets the tutor and an enrolled participant send and read messages', async () => {
+    await request(BASE)
+      .post(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({ body: 'Welcome everyone!' })
+      .expect(201);
+    await request(BASE)
+      .post(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .send({ body: 'Thanks, excited for this.' })
+      .expect(201);
+
+    const r = await request(BASE)
+      .get(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(200);
+    expect(r.body.items).toHaveLength(2);
+    expect(r.body.items[0].body).toBe('Welcome everyone!');
+    expect(r.body.items[0].senderName).toBeTruthy();
+  });
+
+  it('rejects a non-participant, non-tutor from sending or reading (403)', async () => {
+    await request(BASE)
+      .post(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .send({ body: 'Can I join in?' })
+      .expect(403);
+    await request(BASE)
+      .get(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${outsiderToken}`)
+      .expect(403);
+  });
+});

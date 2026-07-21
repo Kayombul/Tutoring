@@ -11,6 +11,7 @@ import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
 import { Prisma, group_session_mode, verification_status } from '../generated/prisma/client';
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
+import { SendGroupMessageDto } from './dto/send-group-message.dto';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
 interface GroupSessionRow {
@@ -259,6 +260,69 @@ export class GroupSessionsService {
     });
 
     return this.getGroupSessionDetail(groupSessionId, userId);
+  }
+
+  /** Post a message to a group session's thread. Tutor or an enrolled participant only. */
+  async sendGroupMessage(userId: string, groupSessionId: string, dto: SendGroupMessageDto) {
+    const uid = toBigId(userId);
+    const gsId = toBigId(groupSessionId, 'groupSessionId');
+    await this.assertGroupMessageParticipant(uid, gsId);
+
+    const message = await this.prisma.group_message.create({
+      data: { group_session_id: gsId, sender_id: uid, body: dto.body },
+      include: { app_user: { select: { id: true, name: true } } },
+    });
+    return this.mapGroupMessage(message);
+  }
+
+  /** List a group session's thread, chronological (ascending). Tutor or an enrolled
+   *  participant only. */
+  async listGroupMessages(userId: string, groupSessionId: string) {
+    const uid = toBigId(userId);
+    const gsId = toBigId(groupSessionId, 'groupSessionId');
+    await this.assertGroupMessageParticipant(uid, gsId);
+
+    const rows = await this.prisma.group_message.findMany({
+      where: { group_session_id: gsId },
+      orderBy: { id: 'asc' },
+      include: { app_user: { select: { id: true, name: true } } },
+    });
+    return { items: rows.map((m) => this.mapGroupMessage(m)) };
+  }
+
+  private async assertGroupMessageParticipant(userId: bigint, groupSessionId: bigint) {
+    const gs = await this.prisma.group_session.findUnique({
+      where: { id: groupSessionId },
+      select: { tutor_id: true },
+    });
+    if (!gs) {
+      throw new NotFoundException('Group session not found');
+    }
+    if (gs.tutor_id === userId) return;
+    const participant = await this.prisma.group_session_participant.findUnique({
+      where: { group_session_id_student_id: { group_session_id: groupSessionId, student_id: userId } },
+    });
+    if (!participant) {
+      throw new ForbiddenException('You are not a participant in this group session');
+    }
+  }
+
+  private mapGroupMessage(m: {
+    id: bigint;
+    group_session_id: bigint;
+    sender_id: bigint;
+    body: string;
+    created_at: Date;
+    app_user: { id: bigint; name: string };
+  }) {
+    return {
+      id: m.id.toString(),
+      groupSessionId: m.group_session_id.toString(),
+      senderId: m.sender_id.toString(),
+      senderName: m.app_user.name,
+      body: m.body,
+      createdAt: m.created_at.toISOString(),
+    };
   }
 
   /** Detail view (any authenticated user). Roster is only exposed to a participant or the
