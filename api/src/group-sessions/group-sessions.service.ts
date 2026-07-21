@@ -254,8 +254,10 @@ export class GroupSessionsService {
 
     await this.prisma.$transaction(async (txClient) => {
       const tx = txClient as unknown as PrismaService;
-      const locked = await tx.$queryRaw<{ id: bigint; max_seats: number }[]>(
-        Prisma.sql`SELECT id, max_seats FROM group_session WHERE id = ${gsId} FOR UPDATE`,
+      const locked = await tx.$queryRaw<
+        { id: bigint; max_seats: number; scheduled_start_at: Date; duration_minutes: number }[]
+      >(
+        Prisma.sql`SELECT id, max_seats, scheduled_start_at, duration_minutes FROM group_session WHERE id = ${gsId} FOR UPDATE`,
       );
       if (locked.length === 0) {
         throw new NotFoundException('Group session not found');
@@ -263,8 +265,14 @@ export class GroupSessionsService {
       const seatCount = await tx.group_session_participant.count({
         where: { group_session_id: gsId },
       });
-      if (seatCount >= locked[0].max_seats) {
-        throw new ConflictException('This session is full');
+      const status = computeGroupSessionStatus(
+        locked[0].scheduled_start_at,
+        locked[0].duration_minutes,
+        seatCount,
+        locked[0].max_seats,
+      );
+      if (status !== 'upcoming') {
+        throw new ConflictException('This session is no longer open for joining');
       }
       try {
         await tx.group_session_participant.create({

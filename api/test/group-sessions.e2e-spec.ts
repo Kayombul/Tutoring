@@ -283,6 +283,7 @@ describe('Group sessions — join (e2e)', () => {
   let universityId: string;
   let courseId: string;
   let tutorToken: string;
+  let tutorUserId: string;
   let sessionId: string;
   let fullSessionId: string;
 
@@ -315,6 +316,7 @@ describe('Group sessions — join (e2e)', () => {
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
     tutorToken = t.token;
+    tutorUserId = reg.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       reg.body.userId,
     ]);
@@ -434,6 +436,23 @@ describe('Group sessions — join (e2e)', () => {
     ]);
     const statuses = [r1.status, r2.status].sort();
     expect(statuses).toEqual([201, 409]);
+  });
+
+  it('rejects joining a completed session even with an open seat (409)', async () => {
+    const completed = await db.query(
+      `INSERT INTO group_session
+         (tutor_id, course_id, title, mode, scheduled_start_at, duration_minutes, price_per_student, max_seats)
+       VALUES ($1,$2,'Completed Join Test Session','online', now() - interval '120 minutes', 30, 20, 5)
+       RETURNING id`,
+      [tutorUserId, courseId],
+    );
+    const completedId = completed.rows[0].id as string;
+
+    const s = await signup('LateJoiner');
+    await request(BASE)
+      .post(`/api/group-sessions/${completedId}/join`)
+      .set('Authorization', `Bearer ${s.token}`)
+      .expect(409);
   });
 });
 
