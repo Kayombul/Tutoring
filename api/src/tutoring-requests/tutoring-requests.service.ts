@@ -11,6 +11,7 @@ import { Prisma, verification_status } from '../generated/prisma/client';
 import { CreateTutoringRequestDto } from './dto/create-tutoring-request.dto';
 import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
 import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
+import { SendRequestMessageDto } from './dto/send-request-message.dto';
 
 const requestInclude = {
   course: true,
@@ -244,6 +245,66 @@ export class TutoringRequestsService {
       }
       throw err;
     }
+  }
+
+  /** Post a message on one interest's private thread. Sender must be either the request's
+   *  student or that specific interest's tutor — a *different* interested tutor on the
+   *  same request must be rejected (this is the whole reason request_message is scoped by
+   *  request_interest_id rather than request_id). */
+  async sendRequestMessage(userId: string, interestId: string, dto: SendRequestMessageDto) {
+    const uid = toBigId(userId);
+    const iid = toBigId(interestId, 'interestId');
+    await this.assertRequestMessageParticipant(uid, iid);
+
+    const message = await this.prisma.request_message.create({
+      data: { request_interest_id: iid, sender_id: uid, body: dto.body },
+      include: { app_user: { select: { id: true, name: true } } },
+    });
+    return this.mapRequestMessage(message);
+  }
+
+  /** List one interest's thread, chronological (ascending). Same two-sided gate as send. */
+  async listRequestMessages(userId: string, interestId: string) {
+    const uid = toBigId(userId);
+    const iid = toBigId(interestId, 'interestId');
+    await this.assertRequestMessageParticipant(uid, iid);
+
+    const rows = await this.prisma.request_message.findMany({
+      where: { request_interest_id: iid },
+      orderBy: { id: 'asc' },
+      include: { app_user: { select: { id: true, name: true } } },
+    });
+    return { items: rows.map((m) => this.mapRequestMessage(m)) };
+  }
+
+  private async assertRequestMessageParticipant(userId: bigint, interestId: bigint) {
+    const interest = await this.prisma.request_interest.findUnique({
+      where: { id: interestId },
+      include: { tutoring_request: { select: { student_id: true } } },
+    });
+    if (!interest) {
+      throw new NotFoundException('Thread not found');
+    }
+    if (interest.tutor_id === userId || interest.tutoring_request.student_id === userId) return;
+    throw new ForbiddenException('You are not part of this conversation');
+  }
+
+  private mapRequestMessage(m: {
+    id: bigint;
+    request_interest_id: bigint;
+    sender_id: bigint;
+    body: string;
+    created_at: Date;
+    app_user: { id: bigint; name: string };
+  }) {
+    return {
+      id: m.id.toString(),
+      interestId: m.request_interest_id.toString(),
+      senderId: m.sender_id.toString(),
+      senderName: m.app_user.name,
+      body: m.body,
+      createdAt: m.created_at.toISOString(),
+    };
   }
 
   private mapRequest(r: {
