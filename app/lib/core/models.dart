@@ -503,3 +503,158 @@ class Session {
         createdAt: DateTime.parse(j['createdAt'] as String),
       );
 }
+
+/// Deliberately its own small shape, not a reused TutorSummary — the backend's
+/// interested-tutor payload only has id/name/averageRating/reviewCount, and TutorSummary's
+/// other fields (experienceLevel, occupied, etc.) would silently default to misleading
+/// values ('new', false) rather than erroring if shoehorned through TutorSummary.fromJson.
+class InterestedTutorInfo {
+  InterestedTutorInfo({required this.id, required this.name, required this.averageRating, required this.reviewCount});
+  final String id;
+  final String name;
+  final double averageRating;
+  final int reviewCount;
+
+  factory InterestedTutorInfo.fromJson(Map<String, dynamic> j) => InterestedTutorInfo(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        averageRating: (j['averageRating'] as num?)?.toDouble() ?? 0,
+        reviewCount: j['reviewCount'] as int? ?? 0,
+      );
+}
+
+class InterestedTutor {
+  InterestedTutor({required this.interestId, required this.tutor});
+  final String interestId;
+  final InterestedTutorInfo tutor;
+
+  factory InterestedTutor.fromJson(Map<String, dynamic> j) => InterestedTutor(
+        interestId: j['interestId'] as String,
+        tutor: InterestedTutorInfo.fromJson(j['tutor'] as Map<String, dynamic>),
+      );
+}
+
+class TutoringRequest {
+  TutoringRequest({
+    required this.id,
+    required this.course,
+    required this.description,
+    required this.budgetZmw,
+    required this.deadline,
+    required this.closedAt,
+    required this.createdAt,
+    required this.interestedTutors,
+    this.alreadyInterested = false,
+  });
+
+  final String id;
+  final Course course;
+  final String description;
+  final double budgetZmw;
+  final String? deadline;
+  final String? closedAt;
+  final String createdAt;
+  final List<InterestedTutor> interestedTutors;
+  final bool alreadyInterested;
+
+  bool get isOpen => closedAt == null;
+
+  factory TutoringRequest.fromJson(Map<String, dynamic> j) => TutoringRequest(
+        id: j['id'] as String,
+        course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        description: j['description'] as String,
+        budgetZmw: (j['budgetZmw'] as num).toDouble(),
+        deadline: j['deadline'] as String?,
+        closedAt: j['closedAt'] as String?,
+        createdAt: j['createdAt'] as String,
+        interestedTutors: (j['interestedTutors'] as List<dynamic>? ?? [])
+            .map((e) => InterestedTutor.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        alreadyInterested: j['alreadyInterested'] as bool? ?? false,
+      );
+}
+
+class RequestMessage {
+  RequestMessage({
+    required this.id,
+    required this.interestId,
+    required this.senderId,
+    required this.senderName,
+    required this.body,
+    required this.createdAt,
+  });
+
+  final String id;
+  final String interestId;
+  final String senderId;
+  final String senderName;
+  final String body;
+  final String createdAt;
+
+  factory RequestMessage.fromJson(Map<String, dynamic> j) => RequestMessage(
+        id: j['id'] as String,
+        interestId: j['interestId'] as String,
+        senderId: j['senderId'] as String,
+        senderName: j['senderName'] as String,
+        body: j['body'] as String,
+        createdAt: j['createdAt'] as String,
+      );
+}
+
+class TrendingCourse {
+  TrendingCourse({required this.course, required this.sessionCount});
+  final Course course;
+  final int sessionCount;
+
+  factory TrendingCourse.fromJson(Map<String, dynamic> j) => TrendingCourse(
+        course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        sessionCount: j['sessionCount'] as int,
+      );
+}
+
+class Testimonial {
+  Testimonial({required this.rating, required this.comment, required this.tutorName, required this.courseTitle});
+  final int rating;
+  final String comment;
+  final String tutorName;
+  final String? courseTitle;
+
+  factory Testimonial.fromJson(Map<String, dynamic> j) => Testimonial(
+        rating: j['rating'] as int,
+        comment: j['comment'] as String,
+        tutorName: j['tutorName'] as String,
+        courseTitle: j['courseTitle'] as String?,
+      );
+}
+
+class StudentDashboard {
+  StudentDashboard({
+    required this.university,
+    required this.recommendedTutors,
+    required this.upcomingGroupSessions,
+    required this.trendingCourses,
+    required this.testimonials,
+  });
+
+  final Ref? university;
+  final List<TutorSummary> recommendedTutors;
+  final List<GroupSessionSummary> upcomingGroupSessions;
+  final List<TrendingCourse> trendingCourses;
+  final List<Testimonial> testimonials;
+
+  factory StudentDashboard.fromJson(Map<String, dynamic> j) => StudentDashboard(
+        university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
+        recommendedTutors: (j['recommendedTutors'] as List<dynamic>)
+            .map((e) => TutorSummary.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        upcomingGroupSessions: (j['upcomingGroupSessions'] as List<dynamic>)
+            .map((e) => GroupSessionSummary.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        trendingCourses: (j['trendingCourses'] as List<dynamic>)
+            .map((e) => TrendingCourse.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        testimonials: (j['testimonials'] as List<dynamic>)
+            .map((e) => Testimonial.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
