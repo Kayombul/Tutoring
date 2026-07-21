@@ -81,6 +81,9 @@ export class TutorsService {
       conditions.push(Prisma.sql`tp.online_rate IS NOT NULL`);
     }
     if (dto.experienceLevel) {
+      // Keep these bounds in sync with tierForCompletedSessions() below — they're
+      // inverse functions (tier -> range here, count -> tier there) over the same five
+      // cutoffs, not a single shared source, so a boundary change must be made in both.
       const bounds: Record<string, [number, number | null]> = {
         new: [0, 0],
         experienced: [1, 10],
@@ -255,7 +258,9 @@ export class TutorsService {
   /**
    * Five evenly-spaced, growth-friendly tiers by all-time completed-session count (not
    * range-scoped like the tutor analytics dashboard's own stat) — see
-   * documentation/specs/2026-07-20-experience-level-search-filter-design.md.
+   * documentation/specs/2026-07-20-experience-level-search-filter-design.md. Keep these
+   * cutoffs in sync with the `bounds` map in search() above — inverse functions over the
+   * same five boundaries, not a single shared source.
    */
   private tierForCompletedSessions(count: number): string {
     if (count >= 51) return 'master_tutor';
