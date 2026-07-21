@@ -43,6 +43,71 @@ class PeerApi {
   Future<TutorDetail> tutor(String id) async =>
       TutorDetail.fromJson(await _api.get('/tutors/$id') as Map<String, dynamic>);
 
+  // --- group sessions ---
+  Future<Paged<GroupSessionSummary>> searchGroupSessions({
+    String? courseId,
+    String? universityId,
+    int page = 1,
+  }) async {
+    final params = <String, String>{'page': '$page'};
+    if (courseId != null) params['courseId'] = courseId;
+    if (universityId != null) params['universityId'] = universityId;
+    final q = Uri(queryParameters: params).query;
+    return Paged.fromJson(
+        await _api.get('/group-sessions?$q') as Map<String, dynamic>, GroupSessionSummary.fromJson);
+  }
+
+  Future<GroupSessionDetail> groupSession(String id) async =>
+      GroupSessionDetail.fromJson(await _api.get('/group-sessions/$id') as Map<String, dynamic>);
+
+  Future<GroupSessionDetail> createGroupSession({
+    required String courseId,
+    required String title,
+    String? description,
+    required String mode,
+    String? meetupLocationId,
+    required DateTime scheduledStartAt,
+    required int durationMinutes,
+    required double pricePerStudent,
+    required int maxSeats,
+  }) async {
+    final body = <String, dynamic>{
+      'courseId': courseId,
+      'title': title,
+      'mode': mode,
+      'scheduledStartAt': scheduledStartAt.toUtc().toIso8601String(),
+      'durationMinutes': durationMinutes,
+      'pricePerStudent': pricePerStudent,
+      'maxSeats': maxSeats,
+    };
+    if (description != null && description.isNotEmpty) body['description'] = description;
+    if (meetupLocationId != null) body['meetupLocationId'] = meetupLocationId;
+    return GroupSessionDetail.fromJson(await _api.post('/group-sessions', body) as Map<String, dynamic>);
+  }
+
+  Future<GroupSessionDetail> joinGroupSession(String id) async =>
+      GroupSessionDetail.fromJson(await _api.post('/group-sessions/$id/join') as Map<String, dynamic>);
+
+  Future<Paged<GroupSessionSummary>> myGroupSessions({required String role, int page = 1}) async {
+    final q = Uri(queryParameters: {'role': role, 'page': '$page'}).query;
+    return Paged.fromJson(
+        await _api.get('/group-sessions/mine?$q') as Map<String, dynamic>, GroupSessionSummary.fromJson);
+  }
+
+  Future<List<GroupMessage>> groupMessages(String groupSessionId) async {
+    final res = await _api.get('/group-sessions/$groupSessionId/messages') as Map<String, dynamic>;
+    return _list(res['items'], GroupMessage.fromJson);
+  }
+
+  Future<GroupMessage> sendGroupMessage(String groupSessionId, String body) async =>
+      GroupMessage.fromJson(
+          await _api.post('/group-sessions/$groupSessionId/messages', {'body': body}) as Map<String, dynamic>);
+
+  Future<void> createGroupReview(String groupSessionId, int rating, String? comment) => _api.post(
+        '/group-sessions/$groupSessionId/reviews',
+        {'rating': rating, if (comment != null && comment.isNotEmpty) 'comment': comment},
+      );
+
   // --- bookings / sessions ---
   Future<Session> createBooking({
     required String tutorId,
