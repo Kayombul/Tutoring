@@ -1,4 +1,10 @@
-import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import {
+  BadRequestException,
+  ConflictException,
+  ForbiddenException,
+  Injectable,
+  NotFoundException,
+} from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
 import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
@@ -147,6 +153,45 @@ export class GroupSessionsService {
       },
     });
     return this.getGroupSessionDetail(created.id.toString(), userId);
+  }
+
+  /**
+   * Join a group session (V1). Atomic: locks the group_session row, counts current
+   * participants, and only inserts if still under max_seats — this is what prevents two
+   * students racing for the last seat from both succeeding (a plain count-then-insert
+   * outside a lock is a classic TOCTOU race).
+   */
+  async joinGroupSession(userId: string, groupSessionId: string) {
+    const uid = toBigId(userId);
+    const gsId = toBigId(groupSessionId, 'groupSessionId');
+
+    const existing = await this.prisma.group_session_participant.findUnique({
+      where: { group_session_id_student_id: { group_session_id: gsId, student_id: uid } },
+    });
+    if (existing) {
+      throw new ConflictException('You have already joined this session');
+    }
+
+    await this.prisma.$transaction(async (txClient) => {
+      const tx = txClient as unknown as PrismaService;
+      const locked = await tx.$queryRaw<{ id: bigint; max_seats: number }[]>(
+        Prisma.sql`SELECT id, max_seats FROM group_session WHERE id = ${gsId} FOR UPDATE`,
+      );
+      if (locked.length === 0) {
+        throw new NotFoundException('Group session not found');
+      }
+      const seatCount = await tx.group_session_participant.count({
+        where: { group_session_id: gsId },
+      });
+      if (seatCount >= locked[0].max_seats) {
+        throw new ConflictException('This session is full');
+      }
+      await tx.group_session_participant.create({
+        data: { group_session_id: gsId, student_id: uid },
+      });
+    });
+
+    return this.getGroupSessionDetail(groupSessionId, userId);
   }
 
   /** Detail view (any authenticated user). Roster is only exposed to a participant or the

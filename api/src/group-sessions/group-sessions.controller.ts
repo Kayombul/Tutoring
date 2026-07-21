@@ -23,6 +23,12 @@ export class GroupSessionsController {
     return this.groupSessions.search(dto);
   }
 
+  @Post(':id/join')
+  @HttpCode(201)
+  join(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.groupSessions.joinGroupSession(user.userId, id);
+  }
+
   @Get(':id')
   detail(@Param('id') id: string, @CurrentUser() user: AuthUser) {
     return this.groupSessions.getGroupSessionDetail(id, user.userId);

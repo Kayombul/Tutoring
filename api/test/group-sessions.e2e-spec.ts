@@ -277,3 +277,137 @@ describe('Group sessions — create (e2e)', () => {
     expect(r.body.meetupLocation.id).toBe(locationId);
   });
 });
+
+describe('Group sessions — join (e2e)', () => {
+  let db: Client;
+  let universityId: string;
+  let courseId: string;
+  let tutorToken: string;
+  let sessionId: string;
+  let fullSessionId: string;
+
+  const tag3 = `grpjoin_${Date.now()}`;
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag3}_${name}@peertute.test`, password, name, phone: '+260970004200' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const helper = await signup('Helper');
+    const bearer = { Authorization: `Bearer ${helper.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    courseId = courses.body[0].id;
+
+    const t = await signup('Tutor');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    tutorToken = t.token;
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      reg.body.userId,
+    ]);
+
+    const create = async (maxSeats: number) => {
+      const r = await request(BASE)
+        .post('/api/group-sessions')
+        .set('Authorization', `Bearer ${tutorToken}`)
+        .send({
+          courseId,
+          title: 'Join Test Session',
+          mode: 'online',
+          scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+          durationMinutes: 60,
+          pricePerStudent: 20,
+          maxSeats,
+        })
+        .expect(201);
+      return r.body.id as string;
+    };
+    sessionId = await create(5);
+    fullSessionId = await create(1);
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag3}_%`]);
+    await db.end();
+  });
+
+  it('lets a student join and increments seatsTaken', async () => {
+    const s = await signup('Joiner');
+    const r = await request(BASE)
+      .post(`/api/group-sessions/${sessionId}/join`)
+      .set('Authorization', `Bearer ${s.token}`)
+      .expect(201);
+    expect(r.body.seatsTaken).toBe(1);
+    expect(r.body.isParticipant).toBe(true);
+  });
+
+  it('rejects joining twice (409)', async () => {
+    const s = await signup('DoubleJoiner');
+    await request(BASE)
+      .post(`/api/group-sessions/${sessionId}/join`)
+      .set('Authorization', `Bearer ${s.token}`)
+      .expect(201);
+    await request(BASE)
+      .post(`/api/group-sessions/${sessionId}/join`)
+      .set('Authorization', `Bearer ${s.token}`)
+      .expect(409);
+  });
+
+  it('rejects joining a full session (409)', async () => {
+    const first = await signup('FirstSeat');
+    await request(BASE)
+      .post(`/api/group-sessions/${fullSessionId}/join`)
+      .set('Authorization', `Bearer ${first.token}`)
+      .expect(201);
+    const second = await signup('SecondSeat');
+    await request(BASE)
+      .post(`/api/group-sessions/${fullSessionId}/join`)
+      .set('Authorization', `Bearer ${second.token}`)
+      .expect(409);
+  });
+
+  it('allows exactly one winner when two students race for the last seat', async () => {
+    const raceSession = await request(BASE)
+      .post('/api/group-sessions')
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({
+        courseId,
+        title: 'Race Test Session',
+        mode: 'online',
+        scheduledStartAt: new Date(Date.now() + 48 * 60 * 60 * 1000).toISOString(),
+        durationMinutes: 60,
+        pricePerStudent: 20,
+        maxSeats: 1,
+      })
+      .expect(201);
+    const raceId = raceSession.body.id as string;
+
+    const a = await signup('RacerA');
+    const b = await signup('RacerB');
+    const [ra, rb] = await Promise.all([
+      request(BASE).post(`/api/group-sessions/${raceId}/join`).set('Authorization', `Bearer ${a.token}`),
+      request(BASE).post(`/api/group-sessions/${raceId}/join`).set('Authorization', `Bearer ${b.token}`),
+    ]);
+    const statuses = [ra.status, rb.status].sort();
+    expect(statuses).toEqual([201, 409]);
+
+    const detail = await request(BASE)
+      .get(`/api/group-sessions/${raceId}`)
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .expect(200);
+    expect(detail.body.seatsTaken).toBe(1);
+  });
+});
