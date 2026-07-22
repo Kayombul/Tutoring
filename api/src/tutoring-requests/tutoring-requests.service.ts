@@ -100,7 +100,7 @@ export class TutoringRequestsService {
       _avg: { rating: true },
       _count: { _all: true },
     });
-    const byTutor = new Map(aggs.map((a) => [a.target_id.toString(), a]));
+    const byTutor = new Map<string, (typeof aggs)[number]>(aggs.map((a) => [a.target_id.toString(), a]));
     return {
       ...base,
       interestedTutors: base.interestedTutors.map((it) => {
@@ -160,7 +160,7 @@ export class TutoringRequestsService {
       where: { id: { in: rows.map((r) => r.id) } },
       include: requestInclude,
     });
-    const byId = new Map(full.map((r) => [r.id, r]));
+    const byId = new Map<bigint, (typeof full)[number]>(full.map((r) => [r.id, r]));
     const alreadyInterestedById = new Map(rows.map((r) => [r.id.toString(), r.already_interested]));
 
     return {
