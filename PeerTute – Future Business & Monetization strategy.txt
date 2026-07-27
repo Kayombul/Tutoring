@@ -1,0 +1,254 @@
+PeerTute – Future Business & Monetization Strategy
+Core Philosophy
+
+PeerTute should not only be a tutoring marketplace—it should evolve into a platform that helps tutors build successful tutoring businesses while making it easy for students to find quality academic support.
+
+The platform should always create value before asking users to pay.
+
+1. Subscription Model
+
+Keep the subscription simple during launch.
+
+Starter Plan
+K69/month
+Tutor profile
+Student messaging
+Booking management
+Private tutoring
+Basic group sessions(2 sessions, 5 students max)
+Basic analytics
+
+The goal is to minimize the barrier to entry for tutors while building the platform.
+
+2. Do NOT Charge Commission Initially
+
+Avoid taking a percentage from every tutoring session during the early stages.
+
+Reasons:
+
+Tutors with very few students may feel unfairly charged.
+New platforms should build trust first.
+Simple pricing encourages adoption.
+
+Instead, focus on growing the marketplace.
+
+3. Future Premium Subscription Plans
+
+As PeerTute grows, introduce higher subscription tiers.
+
+Pro Plan
+
+Possible features:
+
+Priority search ranking
+Featured tutor badge
+Advanced analytics
+Greater visibility
+Marketing tools
+Larger group sessions
+Business Plan
+
+Designed for professional tutors.
+
+Possible features:
+
+Unlimited large group sessions
+Revenue reports
+Attendance management
+Student management
+Custom branding
+Premium support
+Business analytics
+4. Visibility-Based Revenue (Recommended)
+
+Instead of charging tutors because they earn more, charge them if they want more visibility.
+
+Possible products:
+
+Profile Boost
+
+Appear higher in search results.
+
+Examples:
+
+7 days
+30 days
+Featured Tutor
+
+Display tutors on:
+
+Homepage
+Subject pages
+Recommended tutors
+Group Session Promotion
+
+Tutors can promote specific sessions.
+
+Example:
+
+Statistics Revision
+
+Saturday
+
+Maximum 100 students
+
+Instead of waiting for students to discover the session naturally, the tutor pays to increase visibility.
+
+Subject Promotion
+
+Allow tutors to promote themselves only to students interested in their subjects.
+
+Example:
+
+Java Programming tutor promoted only to Computer Science students.
+
+This provides more relevant advertising.
+
+5. Tutors Pay for Growth, Not Penalties
+
+The business philosophy should be:
+
+Tutors are never punished for being successful.
+
+Instead:
+
+Tutors choose whether they want additional exposure.
+
+Revenue is generated from optional marketing tools rather than mandatory commissions.
+
+6. Tutor Performance Score
+
+Develop a ranking algorithm based on quality.
+
+Possible factors:
+
+Student ratings
+Reviews
+Response time
+Completed lessons
+Repeat students
+Attendance
+Cancellation rate
+
+Promoted tutors should still maintain quality standards.
+
+Visibility should never completely replace merit.
+
+7. Trending Sessions
+
+Highlight popular sessions.
+
+Examples:
+
+🔥 Statistics Revision
+
+45 students enrolled
+
+Starts Tomorrow
+
+or
+
+🔥 Java Programming Bootcamp
+
+80 students enrolled
+
+Limited seats remaining
+
+This creates social proof and encourages more students to join.
+
+8. Group Session Marketplace
+
+Allow tutors to create public revision sessions.
+
+Example:
+
+Subject:
+
+Statistics
+
+Price:
+
+K35
+
+Maximum:
+
+100 Students
+
+Students enroll individually.
+
+Benefits:
+
+Lower cost per student.
+Higher earnings for tutors.
+Strong alternative to traditional tutorials.
+9. Marketplace Vision
+
+The platform should become the preferred place where:
+
+Students
+
+Find trusted tutors
+Join revision sessions
+Book private lessons
+Build study groups
+
+Tutors
+
+Find more students
+Build reputation
+Increase income
+Manage tutoring professionally
+Grow their tutoring business
+10. Long-Term Expansion
+
+Potential future services:
+
+AI tutor recommendations
+Tutor business dashboard
+Referral rewards
+Educational advertisements
+University partnerships
+Internship advertisements
+Scholarship opportunities
+Online teaching tools
+Digital whiteboard
+Video tutoring
+Assignment support
+Study communities
+11. Product Strategy
+
+The platform should focus on helping tutors succeed.
+
+When tutors earn more, they become more willing to invest in premium features.
+
+Instead of saying:
+
+"Pay more because you're successful."
+
+The platform should say:
+
+"Would you like more students?"
+
+This creates a positive relationship between PeerTute and tutors.
+
+12. Long-Term Business Goal
+
+PeerTute should evolve from a tutoring marketplace into an educational ecosystem where:
+
+Students discover learning opportunities.
+Tutors build sustainable businesses.
+Universities connect with students.
+Educational organizations promote services.
+Companies advertise internships and graduate opportunities.
+
+The platform becomes a central hub for academic success rather than just a place to book tutoring sessions.
+
+Guiding Principle
+
+Every new monetization feature should answer one question:
+
+"Does this help tutors earn more money or grow their tutoring business?"
+
+If the answer is yes, tutors are much more likely to see the feature as an investment rather than an expense.
+
+Monetization should always be tied to creating measurable value, not simply charging for access.

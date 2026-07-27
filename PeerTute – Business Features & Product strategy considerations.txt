@@ -1,0 +1,324 @@
+PeerTute – Business Features & Product Strategy Considerations
+Core Business Philosophy
+
+PeerTute should not compete with tutorial centers on price. Instead, it should compete on:
+
+Convenience
+Personalization
+Flexibility
+Accessibility
+Speed of finding a tutor
+
+Tutorial centers provide structured group learning over several weeks, whereas PeerTute provides immediate access to trusted tutors for personalized assistance.
+
+1. Flexible Tutor Pricing
+
+Do not enforce a fixed tutoring price.
+
+Allow tutors to configure:
+
+Hourly rate
+30-minute rate
+Group session price
+Online session price
+Physical session price
+Home visit surcharge (optional)
+Free consultation (optional)
+
+Suggested pricing ranges:
+
+30 minutes: K30–K50
+1 hour: K50–K100
+2 hours: K100–K180
+
+The market should determine pricing rather than the platform.
+
+2. Group Tutoring Sessions
+
+Allow tutors to create group sessions.
+
+Example:
+
+Statistics Revision
+
+Saturday
+
+2 Hours
+
+Maximum: 10 Students
+
+Price: K35 per student
+
+If 10 students join:
+
+Tutor earns K350
+
+Each student pays only K35 instead of K150 for a private lesson.
+
+Benefits:
+
+Affordable for students
+Higher income for tutors
+Competes directly with tutorial centers
+3. Student Budget Requests
+
+Allow students to create tutoring requests with a budget.
+
+Example:
+
+Need help with Statistics before Friday.
+
+Budget: K80
+
+Tutors can:
+
+Accept
+Negotiate
+Ignore
+
+This gives students with limited budgets more opportunities while allowing tutors to decide whether the request is worthwhile.
+
+4. Tutor Value Proposition
+
+Tutors are not paying for an app.
+
+They are paying for:
+
+More students
+More bookings
+Better visibility
+Professional branding
+Increased income
+
+Marketing should never focus on:
+
+"Subscribe for K69/month."
+
+Instead focus on:
+
+"Find more students and grow your tutoring business."
+
+5. Tutor Analytics Dashboard
+
+Provide meaningful statistics such as:
+
+Profile views
+Search appearances
+Student enquiries
+Booking requests
+Lessons completed
+Revenue generated
+Student ratings
+
+At the end of the free trial show something like:
+
+Your profile received:
+
+126 profile views
+24 student enquiries
+12 tutoring sessions
+
+Continue growing your tutoring business for K69/month.
+
+This demonstrates value before asking tutors to subscribe.
+
+6. Subscription Strategy
+
+Launch pricing:
+
+First 3 Months
+
+FREE
+
+After Trial
+
+Starter Plan
+
+K69/month
+
+Later introduce:
+
+Pro Plan
+
+K149/month
+
+Features may include:
+
+Priority ranking
+Featured tutor badge
+Enhanced analytics
+Homepage promotion
+Increased visibility
+
+Grandfather early tutors at their original subscription price.
+
+7. Marketplace Strategy
+
+The biggest challenge is balancing both sides of the marketplace.
+
+Students join because there are quality tutors.
+
+Tutors join because there are students.
+
+Initial launch priorities:
+
+Recruit quality tutors first
+Recruit students simultaneously
+Encourage tutors to invite existing students
+Encourage students to invite classmates
+
+Do not rely solely on paid advertising initially.
+
+8. Tutor Trust & Reputation
+
+Implement:
+
+Verified tutor badges
+Student ratings
+Written reviews
+Completed session count
+Response rate
+Response time
+Repeat student percentage
+
+Trust is one of the strongest competitive advantages.
+
+9. Student Experience
+
+Students should be able to filter tutors by:
+
+Subject
+University
+Location
+Online/In-person
+Price range
+Rating
+Availability
+Experience level
+
+The goal is to make finding a tutor fast and effortless.
+
+10. Business Positioning
+
+PeerTute should position itself as:
+
+"The fastest and easiest way for students to find trusted tutors."
+
+Not:
+
+"A cheaper alternative to tutorial centers."
+
+11. Revenue Philosophy
+
+The subscription should feel like an investment.
+
+Example:
+
+If a tutor charges K120 per lesson and PeerTute helps them gain one extra lesson every month, the subscription has already paid for itself.
+
+The message becomes:
+
+"PeerTute helps tutors make more money."
+
+not
+
+"PeerTute charges tutors money."
+
+12. Marketing Strategy
+
+Focus marketing on outcomes rather than features.
+
+Instead of advertising:
+
+Mobile app
+Messaging
+Dashboard
+
+Advertise:
+
+Find students faster
+Earn more as a tutor
+Learn from verified tutors
+Book tutors in minutes
+One-on-one learning
+Group revision sessions
+13. Growth Strategy
+
+Phase 1
+
+Launch at one university
+Recruit 20–50 tutors
+Recruit 200–500 students
+Collect testimonials
+Measure engagement
+
+Phase 2
+
+Expand to additional universities
+Introduce paid subscriptions
+Add premium features
+
+Phase 3
+
+Scale nationally
+Increase marketing
+Partner with institutions
+Introduce corporate and institutional tutoring
+14. Future Features
+
+Potential future additions:
+
+AI tutor recommendations
+AI matching between tutors and students
+Tutor calendar integration
+Assignment help requests
+Emergency "Need Help Now" tutoring
+Video tutoring
+Screen sharing
+Digital whiteboard
+Study groups
+Session recording
+Referral rewards
+Promo codes
+Scholarships and bursary opportunities
+Campus ambassador program
+Learning progress tracking
+15. Guiding Principle
+
+Every feature should answer one of these questions:
+
+For students:
+
+Does this make it easier to find the right tutor?
+Does this improve learning outcomes?
+Does this save time?
+
+For tutors:
+
+Does this help tutors earn more?
+Does this save tutors time?
+Does this increase tutor visibility?
+Does this improve tutor professionalism?
+Does this make tutors more likely to renew their subscription?
+
+If a feature doesn't clearly improve value for either students or tutors, it should be lower priority for the MVP.
+
+Addendum (2026-07-18) — Group Sessions + Tiered Pricing, refined
+
+The app should support one-on-one and group sessions side by side, not as competing modes. A tutor can offer either, both, or neither — the two are independent.
+
+Pricing is independent per mode. A tutor's one-on-one rate and their group per-seat rate are two separate numbers. Setting one does not require setting the other, and changing one does not affect the other.
+
+Student-facing discovery: students should be able to switch between browsing one-on-one tutors and browsing group sessions via a toggle, rather than the two being mixed into one search result list.
+
+One-on-one mode: today's tutor search — subject, university, price, rating, availability.
+
+Group mode: browse open group sessions — subject, date/time, price per seat, spots remaining.
+
+Addendum (2026-07-20) — Group Sessions (V1), scope for initial release
+
+Add a new feature that allows tutors to create scheduled group tutoring sessions alongside the existing one-on-one booking system. A tutor should be able to create a session by specifying the course, title, optional description, session mode (online or in-person), meeting location (if applicable), date, start time, duration, price per student, and maximum number of seats. Students should be able to browse upcoming group sessions, view the session details, and join with a single action, after which the available seat count is automatically updated. Each group session should have its own participant list and an automatically created group conversation where the tutor can communicate with all enrolled students. Group sessions should follow their scheduled start and end times (not the one-on-one booking timer), transitioning through statuses such as Upcoming, In Progress, Completed, and Full when all seats are taken. After the session ends, participants should be able to rate and review the tutor. The initial version should focus only on creating sessions, joining sessions, managing participants, group communication, and post-session ratings, while leaving advanced features such as recurring sessions, waitlists, attendance tracking, minimum participant requirements, cancellations, and rescheduling for future releases.
+
+Addendum (2026-07-21) — Student & Tutor Home Dashboard
+
+Replace the empty space beneath the search filters with a role-specific dashboard that keeps the platform active and engaging. On the student side, the dashboard should display a curated feed of relevant content such as upcoming group tutoring sessions, recommended or highly rated tutors, trending or popular courses, and student testimonials or success stories to build trust and encourage discovery. Students should not see other students' tutoring requests, as those are not relevant to their experience. Instead, students can create their own help requests using a floating action button when they need assistance. On the tutor side, the dashboard should display student tutoring requests that match their courses, allowing tutors to express interest, alongside their upcoming group sessions, bookings, and other tutor-relevant information. The dashboard should feel like a professional activity hub rather than a social media feed, using clean, card-based sections that highlight opportunities and useful information without encouraging endless scrolling. This approach keeps both sides of the marketplace engaged while ensuring each user only sees content that is valuable to their role.
