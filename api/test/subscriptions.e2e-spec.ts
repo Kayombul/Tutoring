@@ -107,7 +107,13 @@ describe('Subscriptions / mobile money (e2e)', () => {
   });
 
   it('renews through a grace window and keeps the tutor listed', async () => {
-    await db.query(`UPDATE subscription SET renewal_date=(now() - interval '1 day')::date WHERE tutor_id=$1`, [u.tutor.id]);
+    // Compute "yesterday" from now() converted to UTC explicitly, not the session's ambient
+    // timezone (which on a dev box tracks the host OS and can disagree with the app's
+    // UTC-pinned Prisma connection near local midnight, making this fixture flaky).
+    await db.query(
+      `UPDATE subscription SET renewal_date=((now() AT TIME ZONE 'UTC') - interval '1 day')::date WHERE tutor_id=$1`,
+      [u.tutor.id],
+    );
     const result = (await sweep(u.student.token).expect(200)).body;
     expect(result.renewalsProcessed).toBeGreaterThanOrEqual(1);
     expect(await subStatus(u.tutor.id)).toBe('grace');
@@ -120,7 +126,7 @@ describe('Subscriptions / mobile money (e2e)', () => {
 
   it('expires when the grace window lapses and drops out of search, then reactivates', async () => {
     await db.query(
-      `UPDATE subscription SET status='grace', grace_until=(now() - interval '1 day')::date WHERE tutor_id=$1`,
+      `UPDATE subscription SET status='grace', grace_until=((now() AT TIME ZONE 'UTC') - interval '1 day')::date WHERE tutor_id=$1`,
       [u.tutor.id],
     );
     await db.query(`UPDATE tutor_profile SET subscription_state='grace' WHERE user_id=$1`, [u.tutor.id]);

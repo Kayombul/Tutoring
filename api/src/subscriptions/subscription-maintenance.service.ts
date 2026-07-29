@@ -1,6 +1,7 @@
 import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
+import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionsService } from './subscriptions.service';
 import { payment_purpose, subscription_status } from '../generated/prisma/client';
@@ -28,14 +29,15 @@ export class SubscriptionMaintenanceService {
   }
 
   async runAll() {
-    const renewalsProcessed = await this.processRenewals();
-    const graceLapsed = await this.processGraceLapses();
+    const today = await this.dbToday();
+    const renewalsProcessed = await this.processRenewals(today);
+    const graceLapsed = await this.processGraceLapses(today);
     return { renewalsProcessed, graceLapsed };
   }
 
   /** Move due trial/active subscriptions into grace and request a collection. */
-  async processRenewals(): Promise<number> {
-    const today = this.startOfTodayUtc();
+  async processRenewals(today?: Date): Promise<number> {
+    today ??= await this.dbToday();
     const subs = await this.prisma.subscription.findMany({
       where: { status: { in: [subscription_status.trial, subscription_status.active] } },
       include: { tutor_profile: { select: { trial_end_date: true } } },
@@ -80,8 +82,8 @@ export class SubscriptionMaintenanceService {
   }
 
   /** Expire subscriptions whose grace window has lapsed (they leave search). */
-  async processGraceLapses(): Promise<number> {
-    const today = this.startOfTodayUtc();
+  async processGraceLapses(today?: Date): Promise<number> {
+    today ??= await this.dbToday();
     const lapsed = await this.prisma.subscription.findMany({
       where: { status: subscription_status.grace, grace_until: { lt: today } },
       select: { tutor_id: true },
@@ -115,10 +117,19 @@ export class SubscriptionMaintenanceService {
     return Number.isFinite(n) && n > 0 ? n : 5;
   }
 
-  private startOfTodayUtc(): Date {
-    const d = new Date();
-    d.setUTCHours(0, 0, 0, 0);
-    return d;
+  /**
+   * "Today" from Postgres's own clock (the Prisma connection is pinned to UTC, see
+   * PrismaService), not Node's. A JS `new Date()` boundary sent as a query param gets
+   * re-cast to `date` by Postgres using ITS session timezone — if that ever drifted from
+   * Node's notion of UTC-midnight, the comparison could land on the wrong calendar day
+   * right around midnight. Fetching CURRENT_DATE keeps both sides of every comparison on
+   * one authoritative clock instead of two independently-computed ones.
+   */
+  private async dbToday(): Promise<Date> {
+    const [{ today }] = await this.prisma.$queryRaw<{ today: Date }[]>(
+      Prisma.sql`SELECT CURRENT_DATE AS today`,
+    );
+    return today;
   }
 
   private addDays(from: Date, days: number): Date {
