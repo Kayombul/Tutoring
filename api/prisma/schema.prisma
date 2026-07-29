@@ -49,11 +49,15 @@ model app_user {
   admin_action                                                        admin_action[]
   booking_session_booking_session_student_idToapp_user                booking_session[]           @relation("booking_session_student_idToapp_user")
   booking_session_booking_session_tutor_idToapp_user                  booking_session[]           @relation("booking_session_tutor_idToapp_user")
+  course                                                              course[]
+  course_endorsement                                                  course_endorsement[]
   engagement_stats                                                    engagement_stats?
   group_message                                                       group_message[]
   group_session                                                       group_session[]
   group_session_participant                                           group_session_participant[]
   message                                                             message[]
+  program                                                             program[]
+  program_endorsement                                                 program_endorsement[]
   report_report_reporter_idToapp_user                                 report[]                    @relation("report_reporter_idToapp_user")
   report_report_target_idToapp_user                                   report[]                    @relation("report_target_idToapp_user")
   request_interest                                                    request_interest[]
@@ -124,19 +128,26 @@ model booking_session {
   @@index([tutor_id, status], map: "idx_session_tutor_status")
 }
 
+/// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model course {
   id                   BigInt                 @id @default(autoincrement())
   program_id           BigInt
   code                 String
   title                String
+  status               catalog_status         @default(approved)
+  submitted_by_user_id BigInt?
+  rejected_at          DateTime?              @db.Timestamptz(6)
   booking_session      booking_session[]
   program              program                @relation(fields: [program_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user             app_user?              @relation(fields: [submitted_by_user_id], references: [id], onUpdate: NoAction)
+  course_endorsement   course_endorsement[]
   group_session        group_session[]
   tutor_specialization tutor_specialization[]
   tutoring_request     tutoring_request[]
 
   @@unique([program_id, code])
   @@index([program_id], map: "idx_course_program")
+  @@index([program_id, status], map: "idx_course_program_status")
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -204,15 +215,24 @@ model payment_transaction {
 }
 
 model program {
-  id              BigInt            @id @default(autoincrement())
-  school_id       BigInt
-  name            String
-  course          course[]
-  school          school            @relation(fields: [school_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  student_profile student_profile[]
+  id                   BigInt                @id @default(autoincrement())
+  school_id            BigInt?
+  name                 String
+  university_id        BigInt
+  status               catalog_status        @default(approved)
+  submitted_by_user_id BigInt?
+  rejected_at          DateTime?             @db.Timestamptz(6)
+  course               course[]
+  school               school?               @relation(fields: [school_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user             app_user?             @relation(fields: [submitted_by_user_id], references: [id], onUpdate: NoAction)
+  university           university            @relation(fields: [university_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  program_endorsement  program_endorsement[]
+  student_profile      student_profile[]
 
   @@unique([school_id, name])
   @@index([school_id], map: "idx_program_school")
+  @@index([name(ops: raw("gin_trgm_ops"))], map: "idx_program_name_trgm", type: Gin)
+  @@index([university_id, status], map: "idx_program_university_status")
 }
 
 model report {
@@ -248,6 +268,7 @@ model review {
   group_session                       group_session?   @relation(fields: [group_session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   booking_session                     booking_session? @relation(fields: [session_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   app_user_review_target_idToapp_user app_user         @relation("review_target_idToapp_user", fields: [target_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  tutor_profile                       tutor_profile[]
 
   @@unique([group_session_id, author_id], map: "review_group_session_author_unique", where: raw("(group_session_id IS NOT NULL)"))
   @@unique([session_id, author_id], map: "review_session_author_unique", where: raw("(session_id IS NOT NULL)"))
@@ -354,8 +375,11 @@ model tutor_profile {
   engagement_boost             Decimal                 @default(0) @db.Decimal(4, 3)
   online_rate                  Decimal?                @db.Decimal(10, 2)
   preferred_meetup_location_id BigInt?
+  featured_review_id           BigInt?
+  year_of_study                Int?                    @db.SmallInt
   payment_transaction          payment_transaction[]
   subscription                 subscription?
+  review                       review?                 @relation(fields: [featured_review_id], references: [id], onUpdate: NoAction)
   meetup_location              meetup_location?        @relation(fields: [preferred_meetup_location_id], references: [id], onUpdate: NoAction)
   university                   university?             @relation(fields: [university_id], references: [id], onUpdate: NoAction)
   app_user                     app_user                @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
@@ -381,6 +405,7 @@ model university {
   name                     String                     @unique
   accepted_credential_type accepted_credential_type[]
   meetup_location          meetup_location[]
+  program                  program[]
   school                   school[]
   student_profile          student_profile[]
   tutor_profile            tutor_profile[]
@@ -557,12 +582,33 @@ model tutoring_request {
   deadline         DateTime?          @db.Date
   closed_at        DateTime?          @db.Timestamptz(6)
   created_at       DateTime           @default(now()) @db.Timestamptz(6)
+  year_of_study    Int?               @db.SmallInt
   request_interest request_interest[]
   course           course             @relation(fields: [course_id], references: [id], onDelete: NoAction, onUpdate: NoAction)
   app_user         app_user           @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([course_id], map: "idx_tutoringrequest_course_open", where: raw("(closed_at IS NULL)"))
   @@index([student_id], map: "idx_tutoringrequest_student")
+}
+
+model course_endorsement {
+  course_id  BigInt
+  user_id    BigInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  course     course   @relation(fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user   app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([course_id, user_id])
+}
+
+model program_endorsement {
+  program_id BigInt
+  user_id    BigInt
+  created_at DateTime @default(now()) @db.Timestamptz(6)
+  program    program  @relation(fields: [program_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user   app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([program_id, user_id])
 }
 
 enum admin_action_type {
@@ -696,4 +742,9 @@ enum analytics_event_type {
 enum group_session_mode {
   online
   in_person
+}
+
+enum catalog_status {
+  approved
+  pending
 }

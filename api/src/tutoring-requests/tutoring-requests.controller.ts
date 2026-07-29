@@ -29,6 +29,11 @@ export class TutoringRequestsController {
     return this.requests.matching(user.userId, dto);
   }
 
+  @Get('my-interests')
+  myInterests(@CurrentUser() user: AuthUser, @Query() dto: ListMyTutoringRequestsDto) {
+    return this.requests.myInterests(user.userId, dto);
+  }
+
   @Patch(':id/close')
   close(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.requests.closeRequest(user.userId, id);

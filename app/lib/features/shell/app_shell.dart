@@ -2,7 +2,9 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/models.dart';
+import '../messages/messages_screen.dart';
 import '../profile/profile_screen.dart';
+import '../search/create_request_screen.dart';
 import '../search/search_screen.dart';
 import '../session/sessions_screen.dart';
 import '../tutor/tutor_home_screen.dart';
@@ -19,6 +21,11 @@ class AppShell extends StatefulWidget {
 class _AppShellState extends State<AppShell> {
   int _index = 0;
 
+  /// Bumped after posting a budget request from the Find-tab FAB, to force
+  /// SearchScreen (and its dashboard) to remount and refetch — it has no other way to
+  /// know a request was created from outside its own widget subtree.
+  int _findTabRefreshKey = 0;
+
   @override
   Widget build(BuildContext context) {
     final auth = context.watch<AuthService>();
@@ -27,13 +34,14 @@ class _AppShellState extends State<AppShell> {
     final tabs = <_Tab>[
       isTutor
           ? const _Tab('Home', Icons.dashboard_rounded, TutorHomeScreen())
-          : const _Tab('Find', Icons.search_rounded, SearchScreen()),
+          : _Tab('Find', Icons.search_rounded, SearchScreen(key: ValueKey(_findTabRefreshKey))),
       const _Tab('Sessions', Icons.event_note_rounded, SessionsScreen()),
-      const _Tab('Messages', Icons.chat_bubble_outline_rounded, SessionsScreen(chatMode: true)),
+      const _Tab('Messages', Icons.chat_bubble_outline_rounded, MessagesScreen()),
       const _Tab('Profile', Icons.person_outline_rounded, ProfileScreen()),
     ];
 
     final tab = tabs[_index];
+    final showRequestFab = !isTutor && _index == 0;
 
     return Scaffold(
       appBar: AppBar(
@@ -53,6 +61,17 @@ class _AppShellState extends State<AppShell> {
         ],
       ),
       body: tab.body,
+      floatingActionButton: showRequestFab
+          ? FloatingActionButton(
+              tooltip: 'Post a budget request',
+              onPressed: () async {
+                final created = await Navigator.of(context)
+                    .push<bool>(MaterialPageRoute(builder: (_) => const CreateRequestScreen()));
+                if (created == true) setState(() => _findTabRefreshKey++);
+              },
+              child: const Icon(Icons.add_rounded),
+            )
+          : null,
       bottomNavigationBar: NavigationBar(
         selectedIndex: _index,
         onDestinationSelected: (i) => setState(() => _index = i),

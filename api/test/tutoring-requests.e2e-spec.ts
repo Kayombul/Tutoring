@@ -409,3 +409,96 @@ describe('Tutoring requests — interest messaging (e2e)', () => {
       .set(auth(studentTok))
       .expect(404));
 });
+
+describe('Tutoring requests — tutor my-interests (e2e)', () => {
+  let db: Client;
+  let studentTok: string;
+  let tutorTok: string;
+  let universityId: string;
+  let courseId: string;
+
+  const signup4 = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${tag}4_${name}@peertute.test`, password, name, phone: '+260970008000' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const s = await signup4('Student');
+    studentTok = s.token;
+    const bearer = { Authorization: `Bearer ${studentTok}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    courseId = courses.body[0].id;
+
+    await request(BASE)
+      .put('/api/me/student-profile')
+      .set(bearer)
+      .send({ programId: programs.body[0].id })
+      .expect(200);
+
+    const t = await signup4('Tutor');
+    tutorTok = t.token;
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${t.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${tag}4_%`]);
+    await db.end();
+  });
+
+  const auth = (tok: string) => ({ Authorization: `Bearer ${tok}` });
+
+  it('includes an interest even after the request closes, with isOpen=false — the gap matching() has', async () => {
+    const created = await request(BASE)
+      .post('/api/tutoring-requests')
+      .set(auth(studentTok))
+      .send({ courseId, description: 'My-interests test', budgetZmw: 90 })
+      .expect(201);
+
+    const interest = await request(BASE)
+      .post(`/api/tutoring-requests/${created.body.id}/interest`)
+      .set(auth(tutorTok))
+      .expect(201);
+
+    await request(BASE).patch(`/api/tutoring-requests/${created.body.id}/close`).set(auth(studentTok)).expect(200);
+
+    const mine = await request(BASE).get('/api/tutoring-requests/my-interests').set(auth(tutorTok)).expect(200);
+    const row = mine.body.items.find((r: { interestId: string }) => r.interestId === interest.body.interestId);
+    expect(row).toBeDefined();
+    expect(row.request.isOpen).toBe(false);
+    expect(row.request.id).toBe(created.body.id);
+    expect(row.student.name).toBeTruthy();
+
+    // matching() would NOT show this request anymore (closed) — confirms my-interests
+    // is filling a real gap, not duplicating matching().
+    const matches = await request(BASE).get('/api/tutoring-requests/matching').set(auth(tutorTok)).expect(200);
+    expect(matches.body.items.some((r: { id: string }) => r.id === created.body.id)).toBe(false);
+  });
+
+  it('is scoped to the calling tutor only', async () => {
+    const otherTutor = await signup4('OtherTutorNoInterest');
+    const reg = await request(BASE)
+      .post('/api/me/tutor-registration')
+      .set('Authorization', `Bearer ${otherTutor.token}`)
+      .send({ universityId, defaultRate: 100, courseIds: [courseId] })
+      .expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
+
+    const mine = await request(BASE).get('/api/tutoring-requests/my-interests').set(auth(otherTutor.token)).expect(200);
+    expect(mine.body.items).toEqual([]);
+  });
+});

@@ -43,7 +43,7 @@ async function main() {
       `INSERT INTO university (name) VALUES ($1)
        ON CONFLICT (name) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
-      ['University of Zambia'],
+      ['Copperbelt University'],
     );
 
     const schoolId = await upsertId(

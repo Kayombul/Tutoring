@@ -21,6 +21,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   bool _joining = false;
   List<GroupMessage> _messages = [];
   bool _loadingMessages = false;
+  bool _messagesRequested = false;
   final _messageController = TextEditingController();
   bool _sendingMessage = false;
 
@@ -30,7 +31,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
     super.dispose();
   }
 
-  void _reload() => setState(() => _future = _api.groupSession(widget.groupSessionId));
+  void _reload() => setState(() { _future = _api.groupSession(widget.groupSessionId); });
 
   Future<void> _loadMessages() async {
     setState(() => _loadingMessages = true);
@@ -86,7 +87,10 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
           }
           final s = snap.data!;
           if (s.isParticipant || s.isTutor) {
-            if (_messages.isEmpty && !_loadingMessages) _loadMessages();
+            if (_messages.isEmpty && !_loadingMessages && !_messagesRequested) {
+              _messagesRequested = true;
+              WidgetsBinding.instance.addPostFrameCallback((_) => _loadMessages());
+            }
           }
           return Column(children: [
             Expanded(child: _body(s)),
@@ -172,6 +176,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
                 ]),
               ),
           Row(children: [
+            EmojiPickerButton(controller: _messageController),
             Expanded(
               child: TextField(
                 controller: _messageController,

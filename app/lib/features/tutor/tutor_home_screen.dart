@@ -120,7 +120,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                 if (snap.connectionState != ConnectionState.done) return const LoadingView();
                 if (snap.hasError) {
                   return ErrorView(snap.error.toString(),
-                      onRetry: () => setState(() => _groupSessionsFuture = _api.myGroupSessions(role: 'tutor')));
+                      onRetry: () => setState(() { _groupSessionsFuture = _api.myGroupSessions(role: 'tutor'); }));
                 }
                 final items = snap.data!.items;
                 if (items.isEmpty) {
@@ -165,7 +165,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                 if (snap.connectionState != ConnectionState.done) return const LoadingView();
                 if (snap.hasError) {
                   return ErrorView(snap.error.toString(),
-                      onRetry: () => setState(() => _matchingRequestsFuture = _api.matchingRequests()));
+                      onRetry: () => setState(() { _matchingRequestsFuture = _api.matchingRequests(); }));
                 }
                 final items = snap.data!.items;
                 if (items.isEmpty) {

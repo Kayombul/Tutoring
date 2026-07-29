@@ -101,6 +101,7 @@ class _RequestChatScreenState extends State<RequestChatScreen> {
               padding: const EdgeInsets.all(8),
               child: Row(
                 children: [
+                  EmojiPickerButton(controller: _controller),
                   Expanded(child: TextField(controller: _controller, decoration: const InputDecoration(hintText: 'Message'))),
                   IconButton(onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
                 ],

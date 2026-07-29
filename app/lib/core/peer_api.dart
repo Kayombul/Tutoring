@@ -193,6 +193,16 @@ class PeerApi {
   Future<MyTutorProfile> myTutorProfile() async =>
       MyTutorProfile.fromJson(await _api.get('/me/tutor-profile') as Map<String, dynamic>);
 
+  Future<Paged<MyReceivedReview>> myReceivedReviews({int page = 1, int pageSize = 20}) async {
+    final r = await _api.get('/me/reviews?page=$page&pageSize=$pageSize');
+    return Paged.fromJson(r as Map<String, dynamic>, MyReceivedReview.fromJson);
+  }
+
+  Future<MyTutorProfile> setFeaturedReview(String? reviewId) async {
+    final r = await _api.put('/me/tutor-profile', {'featuredReviewId': reviewId});
+    return MyTutorProfile.fromJson(r as Map<String, dynamic>);
+  }
+
   Future<void> submitVerification({required String resultSlipRef, required String livePhotoRef}) =>
       _api.post('/me/tutor-verification', {'resultSlipRef': resultSlipRef, 'livePhotoRef': livePhotoRef});
 
@@ -265,6 +275,11 @@ class PeerApi {
   Future<Paged<TutoringRequest>> matchingRequests({int page = 1, int pageSize = 20}) async {
     final r = await _api.get('/tutoring-requests/matching?page=$page&pageSize=$pageSize');
     return Paged.fromJson(r as Map<String, dynamic>, TutoringRequest.fromJson);
+  }
+
+  Future<Paged<MyRequestInterest>> myRequestInterests({int page = 1, int pageSize = 20}) async {
+    final r = await _api.get('/tutoring-requests/my-interests?page=$page&pageSize=$pageSize');
+    return Paged.fromJson(r as Map<String, dynamic>, MyRequestInterest.fromJson);
   }
 
   Future<Map<String, String>> expressInterest(String requestId) async {

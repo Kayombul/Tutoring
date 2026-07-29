@@ -303,6 +303,24 @@ class TutorDetail {
 }
 
 /// The signed-in tutor's own profile (FR-3.x).
+/// The review a tutor has chosen to feature on the Find tab (see FeaturedReview vs the
+/// distinct MyReceivedReview below — that one is for the tutor's own picker list, this one
+/// is just the current selection embedded in MyTutorProfile).
+class FeaturedReview {
+  FeaturedReview({required this.id, required this.rating, required this.comment, required this.courseLabel});
+  final String id;
+  final int rating;
+  final String? comment;
+  final String? courseLabel;
+
+  factory FeaturedReview.fromJson(Map<String, dynamic> j) => FeaturedReview(
+        id: j['id'] as String,
+        rating: j['rating'] as int,
+        comment: j['comment'] as String?,
+        courseLabel: j['courseLabel'] as String?,
+      );
+}
+
 class MyTutorProfile {
   MyTutorProfile({
     required this.university,
@@ -311,6 +329,7 @@ class MyTutorProfile {
     required this.defaultHours,
     required this.onlineRate,
     required this.preferredMeetupLocation,
+    required this.featuredReview,
     required this.bio,
     required this.subscriptionState,
     required this.strikeCount,
@@ -323,6 +342,7 @@ class MyTutorProfile {
   final int? defaultHours;
   final double? onlineRate;
   final Ref? preferredMeetupLocation;
+  final FeaturedReview? featuredReview;
   final String? bio;
   final String subscriptionState;
   final int strikeCount;
@@ -337,6 +357,7 @@ class MyTutorProfile {
         onlineRate: (j['onlineRate'] as num?)?.toDouble(),
         preferredMeetupLocation:
             j['preferredMeetupLocation'] == null ? null : Ref.fromJson(j['preferredMeetupLocation'] as Map<String, dynamic>),
+        featuredReview: j['featuredReview'] == null ? null : FeaturedReview.fromJson(j['featuredReview'] as Map<String, dynamic>),
         bio: j['bio'] as String?,
         subscriptionState: j['subscriptionState'] as String? ?? 'trial',
         strikeCount: j['strikeCount'] as int? ?? 0,
@@ -574,6 +595,38 @@ class TutoringRequest {
       );
 }
 
+/// A tutor's own request-interest thread — any request state (open or closed), unlike
+/// the `matching` feed which only surfaces open requests. See PeerApi.myRequestInterests.
+class MyRequestInterestRequest {
+  MyRequestInterestRequest({required this.id, required this.course, required this.budgetZmw, required this.isOpen});
+  final String id;
+  final Course course;
+  final double budgetZmw;
+  final bool isOpen;
+
+  factory MyRequestInterestRequest.fromJson(Map<String, dynamic> j) => MyRequestInterestRequest(
+        id: j['id'] as String,
+        course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        budgetZmw: (j['budgetZmw'] as num).toDouble(),
+        isOpen: j['isOpen'] as bool,
+      );
+}
+
+class MyRequestInterest {
+  MyRequestInterest({required this.interestId, required this.request, required this.student, required this.createdAt});
+  final String interestId;
+  final MyRequestInterestRequest request;
+  final Ref student;
+  final DateTime createdAt;
+
+  factory MyRequestInterest.fromJson(Map<String, dynamic> j) => MyRequestInterest(
+        interestId: j['interestId'] as String,
+        request: MyRequestInterestRequest.fromJson(j['request'] as Map<String, dynamic>),
+        student: Ref.fromJson(j['student'] as Map<String, dynamic>),
+        createdAt: DateTime.parse(j['createdAt'] as String),
+      );
+}
+
 class RequestMessage {
   RequestMessage({
     required this.id,
@@ -657,4 +710,34 @@ class StudentDashboard {
             .map((e) => Testimonial.fromJson(e as Map<String, dynamic>))
             .toList(),
       );
+}
+
+/// A review the current tutor has received, for the testimonial picker
+/// (`GET /me/reviews`) — distinct from [ReviewItem] (used for a tutor's public review
+/// list on their detail screen), which carries no `id` and can't be used to submit
+/// `featuredReviewId`.
+class MyReceivedReview {
+  MyReceivedReview({
+    required this.id,
+    required this.rating,
+    required this.comment,
+    required this.courseLabel,
+    required this.createdAt,
+  });
+  final String id;
+  final int rating;
+  final String? comment;
+  final String? courseLabel;
+  final DateTime createdAt;
+
+  factory MyReceivedReview.fromJson(Map<String, dynamic> j) {
+    final course = j['course'] as Map<String, dynamic>?;
+    return MyReceivedReview(
+      id: j['id'] as String,
+      rating: j['rating'] as int,
+      comment: j['comment'] as String?,
+      courseLabel: course == null ? null : '${course['code']} · ${course['title']}',
+      createdAt: DateTime.parse(j['createdAt'] as String),
+    );
+  }
 }

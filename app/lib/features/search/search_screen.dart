@@ -5,7 +5,6 @@ import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
-import 'create_request_screen.dart';
 import 'group_session_detail_screen.dart';
 import 'request_detail_screen.dart';
 import 'tutor_detail_screen.dart';
@@ -32,6 +31,10 @@ class _SearchScreenState extends State<SearchScreen> {
   bool _availableOnly = false;
   String _mode = 'any';
   String _experienceLevel = 'any';
+  bool _filtersExpanded = false;
+
+  bool get _hasActiveFilters =>
+      _locationId != null || _experienceLevel != 'any' || _mode != 'any' || _availableOnly;
 
   bool _loadingPicker = true;
   String? _pickerError;
@@ -193,66 +196,92 @@ class _SearchScreenState extends State<SearchScreen> {
             _dropdown('Program', _programId, _programs.map((p) => (p.id, p.name)).toList(), (v) => _selectProgram(v!)),
           _dropdown('Course', _courseId, _courses.map((c) => (c.id, c.label)).toList(),
               _courses.isEmpty ? null : (v) => _selectCourse(v!)),
-          if (_locations.isNotEmpty)
-            _dropdown(
-              'Meetup spot',
-              _locationId ?? _anyLocation,
-              [(_anyLocation, 'Any location'), ..._locations.map((l) => (l.id, l.name))],
-              (v) {
-                setState(() => _locationId = v == _anyLocation ? null : v);
-                _search();
-              },
-            ),
-          _dropdown(
-            'Experience',
-            _experienceLevel,
-            const [
-              ('any', 'Any experience'),
-              ('new', 'New'),
-              ('experienced', 'Experienced'),
-              ('veteran', 'Veteran'),
-              ('expert', 'Expert'),
-              ('master_tutor', 'Master Tutor'),
-            ],
-            (v) {
-              setState(() => _experienceLevel = v ?? 'any');
-              _search();
-            },
-          ),
-          const SizedBox(height: 6),
+          const SizedBox(height: 4),
           Row(children: [
-            const Text('Mode', style: TextStyle(fontSize: 13.5)),
-            const Spacer(),
-            SegmentedButton<String>(
-              style: SegmentedButton.styleFrom(
-                visualDensity: VisualDensity.compact,
-                textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+            Expanded(
+              child: OutlinedButton.icon(
+                onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),
+                style: OutlinedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  backgroundColor:
+                      _filtersExpanded || _hasActiveFilters ? AppColors.tealDark.withValues(alpha: 0.12) : null,
+                ),
+                icon: Icon(_filtersExpanded ? Icons.expand_less_rounded : Icons.tune_rounded, size: 18),
+                label: Text(_hasActiveFilters ? 'Filters •' : 'Filters'),
               ),
-              segments: const [
-                ButtonSegment(value: 'any', label: Text('Any')),
-                ButtonSegment(value: 'in_person', label: Text('In-person')),
-                ButtonSegment(value: 'online', label: Text('Online')),
+            ),
+          ]),
+          if (_filtersExpanded) ...[
+            const SizedBox(height: 10),
+            if (_locations.isNotEmpty)
+              _dropdown(
+                'Meetup spot',
+                _locationId ?? _anyLocation,
+                [(_anyLocation, 'Any location'), ..._locations.map((l) => (l.id, l.name))],
+                (v) {
+                  setState(() => _locationId = v == _anyLocation ? null : v);
+                  _search();
+                },
+              ),
+            _dropdown(
+              'Experience',
+              _experienceLevel,
+              const [
+                ('any', 'Any experience'),
+                ('new', 'New'),
+                ('experienced', 'Experienced'),
+                ('veteran', 'Veteran'),
+                ('expert', 'Expert'),
+                ('master_tutor', 'Master Tutor'),
               ],
-              selected: {_mode},
-              onSelectionChanged: (s) {
-                setState(() => _mode = s.first);
-                _search();
-              },
-              showSelectedIcon: false,
-            ),
-          ]),
-          const SizedBox(height: 6),
-          Row(children: [
-            const Text('Available now only', style: TextStyle(fontSize: 13.5)),
-            const Spacer(),
-            Switch(
-              value: _availableOnly,
-              onChanged: (v) {
-                setState(() => _availableOnly = v);
+              (v) {
+                setState(() => _experienceLevel = v ?? 'any');
                 _search();
               },
             ),
-          ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              const Text('Mode', style: TextStyle(fontSize: 13.5)),
+              const Spacer(),
+              SegmentedButton<String>(
+                style: SegmentedButton.styleFrom(
+                  visualDensity: VisualDensity.compact,
+                  textStyle: const TextStyle(fontSize: 12.5, fontWeight: FontWeight.w600),
+                ),
+                segments: const [
+                  ButtonSegment(value: 'any', label: Text('Any')),
+                  ButtonSegment(value: 'in_person', label: Text('In-person')),
+                  ButtonSegment(value: 'online', label: Text('Online')),
+                ],
+                selected: {_mode},
+                onSelectionChanged: (s) {
+                  setState(() => _mode = s.first);
+                  _search();
+                },
+                showSelectedIcon: false,
+              ),
+            ]),
+            const SizedBox(height: 6),
+            Row(children: [
+              const Text('Available now only', style: TextStyle(fontSize: 13.5)),
+              const Spacer(),
+              Switch(
+                value: _availableOnly,
+                onChanged: (v) {
+                  setState(() => _availableOnly = v);
+                  _search();
+                },
+              ),
+            ]),
+            const SizedBox(height: 4),
+            Align(
+              alignment: Alignment.centerRight,
+              child: TextButton(
+                onPressed: () => setState(() => _filtersExpanded = false),
+                child: const Text('Done'),
+              ),
+            ),
+          ],
         ],
       ),
     );
@@ -274,7 +303,9 @@ class _SearchScreenState extends State<SearchScreen> {
   }
 
   void _loadDashboard() {
-    setState(() => _dashboardFuture = _api.studentDashboard());
+    setState(() {
+      _dashboardFuture = _api.studentDashboard();
+    });
   }
 
   Widget _resultsArea() {
@@ -523,8 +554,9 @@ class _SectionHeader extends StatelessWidget {
 }
 
 /// Card showing the student's own tutoring requests (open + closed) with interested-tutor
-/// counts, plus an entry point to post a new one. Manages its own fetch/refresh cycle
-/// independently of the rest of the dashboard.
+/// counts. Posting a new one is the Find tab's floating action button (AppShell), not
+/// this card — see AppShell._findTabRefreshKey for how this card picks up a newly
+/// created request despite living outside the FAB's own widget subtree.
 class _MyRequestsCard extends StatefulWidget {
   const _MyRequestsCard();
   @override
@@ -542,14 +574,9 @@ class _MyRequestsCardState extends State<_MyRequestsCard> {
   }
 
   void _load() {
-    setState(() => _future = _api.myTutoringRequests());
-  }
-
-  Future<void> _createRequest() async {
-    final created = await Navigator.of(context).push<bool>(MaterialPageRoute(
-      builder: (_) => const CreateRequestScreen(),
-    ));
-    if (created == true) _load();
+    setState(() {
+      _future = _api.myTutoringRequests();
+    });
   }
 
   @override
@@ -608,15 +635,6 @@ class _MyRequestsCardState extends State<_MyRequestsCard> {
               ],
             );
           },
-        ),
-        const SizedBox(height: 10),
-        SizedBox(
-          width: double.infinity,
-          child: OutlinedButton.icon(
-            onPressed: _createRequest,
-            icon: const Icon(Icons.add_rounded),
-            label: const Text('New request'),
-          ),
         ),
       ],
     );

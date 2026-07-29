@@ -115,6 +115,7 @@ export class ProfilesService {
           online_rate: dto.onlineRate ?? null,
           preferred_meetup_location_id: preferredMeetupLocationId,
           bio: dto.bio ?? null,
+          year_of_study: dto.yearOfStudy ?? null,
           // trial clock intentionally NOT started here — it starts at the first confirmed
           // booking (FR-7.1). subscription/verification states default in the schema.
         },
@@ -134,6 +135,12 @@ export class ProfilesService {
       include: {
         university: true,
         meetup_location: true,
+        review: {
+          include: {
+            booking_session: { include: { course: true } },
+            group_session: { include: { course: true } },
+          },
+        },
         tutor_specialization: {
           include: { course: true },
           orderBy: { course_id: 'asc' },
@@ -155,7 +162,19 @@ export class ProfilesService {
       preferredMeetupLocation: p.meetup_location
         ? { id: p.meetup_location.id.toString(), name: p.meetup_location.name }
         : null,
+      featuredReview: p.review
+        ? {
+            id: p.review.id.toString(),
+            rating: p.review.rating,
+            comment: p.review.comment,
+            courseLabel: (() => {
+              const course = p.review.booking_session?.course ?? p.review.group_session?.course;
+              return course ? `${course.code} · ${course.title}` : null;
+            })(),
+          }
+        : null,
       bio: p.bio,
+      yearOfStudy: p.year_of_study,
       subscriptionState: p.subscription_state,
       strikeCount: p.strike_count,
       noShowCount: p.no_show_count,
@@ -204,6 +223,20 @@ export class ProfilesService {
       );
     }
 
+    let featuredReviewId: bigint | null | undefined;
+    if (dto.featuredReviewId !== undefined) {
+      if (dto.featuredReviewId === null) {
+        featuredReviewId = null;
+      } else {
+        const rid = toBigId(dto.featuredReviewId, 'featuredReviewId');
+        const review = await this.prisma.review.findUnique({ where: { id: rid } });
+        if (!review || review.target_id !== uid) {
+          throw new BadRequestException('You can only feature a review you received');
+        }
+        featuredReviewId = rid;
+      }
+    }
+
     await this.prisma.tutor_profile.update({
       where: { user_id: uid },
       data: {
@@ -220,7 +253,9 @@ export class ProfilesService {
         ...(preferredMeetupLocationId !== undefined
           ? { preferred_meetup_location_id: preferredMeetupLocationId }
           : {}),
+        ...(featuredReviewId !== undefined ? { featured_review_id: featuredReviewId } : {}),
         ...(dto.bio !== undefined ? { bio: dto.bio } : {}),
+        ...(dto.yearOfStudy !== undefined ? { year_of_study: dto.yearOfStudy } : {}),
       },
     });
     return this.getTutorProfile(userId);
@@ -330,7 +365,6 @@ export class ProfilesService {
     if (programId !== null) {
       const program = await this.prisma.program.findUnique({
         where: { id: programId },
-        include: { school: true },
       });
       if (!program) {
         throw new BadRequestException('program not found');
@@ -340,16 +374,20 @@ export class ProfilesService {
           'program does not belong to the given school',
         );
       }
+      // school is retired as a user-facing concept (see the input-experience-redesign
+      // design doc) — program now carries its own university_id directly, so school no
+      // longer needs to be resolved here at all; it stays null for programs created
+      // after that change (school_id is nullable on program going forward).
       schoolId = program.school_id;
       if (
         universityId !== null &&
-        program.school.university_id !== universityId
+        program.university_id !== universityId
       ) {
         throw new BadRequestException(
-          'school does not belong to the given university',
+          'program does not belong to the given university',
         );
       }
-      universityId = program.school.university_id;
+      universityId = program.university_id;
     } else if (schoolId !== null) {
       const school = await this.prisma.school.findUnique({
         where: { id: schoolId },

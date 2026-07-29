@@ -1,9 +1,16 @@
 import { Type } from 'class-transformer';
-import { IsDateString, IsNumber, IsNumberString, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
+import { IsDateString, IsInt, IsNumber, IsNumberString, IsOptional, IsString, Max, MaxLength, Min, MinLength } from 'class-validator';
 
 export class CreateTutoringRequestDto {
   @IsNumberString()
   courseId!: string;
+
+  /** The student's current year of study when asking for help (1st–5th year). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  yearOfStudy?: number;
 
   @IsString()
   @MinLength(1)

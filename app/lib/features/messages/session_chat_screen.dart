@@ -154,6 +154,7 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
         child: Row(children: [
+          EmojiPickerButton(controller: _input),
           Expanded(
             child: TextField(
               controller: _input,

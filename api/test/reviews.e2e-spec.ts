@@ -132,4 +132,76 @@ describe('Reviews (e2e)', () => {
     );
     expect(high.rows[0].n).toBe(0);
   });
+
+  it('a tutor can feature one of their own received reviews', async () => {
+    const id = await closeSession();
+    const review = await post(`/api/bookings/${id}/reviews`, studentTok, {
+      rating: 5,
+      comment: 'Fantastic tutor!',
+    }).expect(201);
+
+    const featured = await request(BASE)
+      .put('/api/me/tutor-profile')
+      .set('Authorization', `Bearer ${tutorTok}`)
+      .send({ featuredReviewId: review.body.id })
+      .expect(200);
+    expect(featured.body.featuredReview.id).toBe(review.body.id);
+    expect(featured.body.featuredReview.rating).toBe(5);
+    expect(featured.body.featuredReview.comment).toBe('Fantastic tutor!');
+    expect(featured.body.featuredReview.courseLabel).toContain('·');
+  });
+
+  it('rejects featuring a review that does not target this tutor (400)', async () => {
+    const id = await closeSession();
+    // The tutor's review of the student (target is the student, not the tutor).
+    const t2s = await post(`/api/bookings/${id}/reviews`, tutorTok, { rating: 4 }).expect(201);
+
+    await request(BASE)
+      .put('/api/me/tutor-profile')
+      .set('Authorization', `Bearer ${tutorTok}`)
+      .send({ featuredReviewId: t2s.body.id })
+      .expect(400);
+  });
+
+  it('un-features by sending null', async () => {
+    const id = await closeSession();
+    const review = await post(`/api/bookings/${id}/reviews`, studentTok, { rating: 5, comment: 'Nice!' }).expect(
+      201,
+    );
+    await request(BASE)
+      .put('/api/me/tutor-profile')
+      .set('Authorization', `Bearer ${tutorTok}`)
+      .send({ featuredReviewId: review.body.id })
+      .expect(200);
+
+    const cleared = await request(BASE)
+      .put('/api/me/tutor-profile')
+      .set('Authorization', `Bearer ${tutorTok}`)
+      .send({ featuredReviewId: null })
+      .expect(200);
+    expect(cleared.body.featuredReview).toBeNull();
+  });
+
+  it('only tutor-featured reviews show up in dashboard testimonials, not just any 5-star review', async () => {
+    const id = await closeSession();
+    const review = await post(`/api/bookings/${id}/reviews`, studentTok, {
+      rating: 5,
+      comment: 'Testimonial-worthy!',
+    }).expect(201);
+
+    // Not featured yet — should not appear.
+    const before = await get('/api/me/dashboard', studentTok).expect(200);
+    expect(before.body.testimonials.some((t: { comment: string }) => t.comment === 'Testimonial-worthy!')).toBe(
+      false,
+    );
+
+    await request(BASE)
+      .put('/api/me/tutor-profile')
+      .set('Authorization', `Bearer ${tutorTok}`)
+      .send({ featuredReviewId: review.body.id })
+      .expect(200);
+
+    const after = await get('/api/me/dashboard', studentTok).expect(200);
+    expect(after.body.testimonials.some((t: { comment: string }) => t.comment === 'Testimonial-worthy!')).toBe(true);
+  });
 });

@@ -48,4 +48,11 @@ export class TutorRegistrationDto {
   @ArrayMaxSize(50)
   @IsNumberString({}, { each: true })
   courseIds?: string[];
+
+  /** The year level this tutor primarily teaches at (1st–5th year). */
+  @IsOptional()
+  @IsInt()
+  @Min(1)
+  @Max(5)
+  yearOfStudy?: number;
 }

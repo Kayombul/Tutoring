@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
 import '../tutor/become_tutor_screen.dart';
 import '../tutor/subscription_screen.dart';
+import '../tutor/testimonial_screen.dart';
 import '../tutor/tutor_analytics_screen.dart';
 import '../tutor/verification_screen.dart';
 
@@ -90,6 +91,15 @@ class ProfileScreen extends StatelessWidget {
                 trailing: const Icon(Icons.chevron_right_rounded),
                 onTap: () => Navigator.of(context).push(
                     MaterialPageRoute(builder: (_) => const TutorAnalyticsScreen())),
+              ),
+              const Divider(height: 1),
+              ListTile(
+                leading: Icon(Icons.format_quote_rounded, color: AppColors.teal),
+                title: const Text('Testimonial'),
+                subtitle: const Text('Feature a review on the Find tab'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const TestimonialScreen())),
               ),
             ]),
           ),

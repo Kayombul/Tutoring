@@ -106,21 +106,22 @@ export class DashboardService {
     }));
   }
 
-  /** A handful of genuine top-rated reviews (rating 5, non-empty comment), platform-wide —
-   *  no admin curation in V1 (see plan Global Constraints). Covers both one-on-one
-   *  (`booking_session.course_id`) and group-session (`group_session.course_id`) reviews via
-   *  the widened `review` table from Group Sessions V1. */
+  /** Testimonials a tutor has explicitly chosen to feature (`tutor_profile.featured_review_id`,
+   *  documentation/specs/2026-07-28-tutor-curated-testimonials-design.md) — not an algorithmic
+   *  pick. Covers both one-on-one (`booking_session.course_id`) and group-session
+   *  (`group_session.course_id`) reviews via the widened `review` table from Group Sessions V1. */
   private async testimonials() {
     const rows = await this.prisma.$queryRaw<TestimonialRow[]>(Prisma.sql`
       SELECT r.rating::int AS rating, r.comment, u.name AS tutor_name,
         COALESCE(bc.title, gc.title) AS course_title
-      FROM review r
-      JOIN app_user u ON u.id = r.target_id
+      FROM tutor_profile tp
+      JOIN review r ON r.id = tp.featured_review_id
+      JOIN app_user u ON u.id = tp.user_id
       LEFT JOIN booking_session bs ON bs.id = r.session_id
       LEFT JOIN course bc ON bc.id = bs.course_id
       LEFT JOIN group_session gs ON gs.id = r.group_session_id
       LEFT JOIN course gc ON gc.id = gs.course_id
-      WHERE r.rating = 5 AND r.comment IS NOT NULL AND length(trim(r.comment)) > 0
+      WHERE tp.featured_review_id IS NOT NULL
       ORDER BY r.created_at DESC
       LIMIT 5
     `);

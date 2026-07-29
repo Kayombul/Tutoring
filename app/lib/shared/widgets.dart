@@ -160,3 +160,61 @@ void showOk(BuildContext context, String message) {
       behavior: SnackBarBehavior.floating,
     ));
 }
+
+const _kCommonEmoji = [
+  '😀', '😂', '🥲', '😊', '😍', '🤔', '😅', '😢', '😭', '😡',
+  '👍', '👎', '🙏', '👏', '💪', '🤝', '✌️', '🤞', '👋', '🙌',
+  '❤️', '🔥', '🎉', '✅', '❌', '⭐', '💡', '📌', '⏰', '📚',
+  '😴', '🤯', '😎', '🥳', '😬', '🙄', '😇', '🤗', '😱', '🫡',
+];
+
+/// A small in-place emoji picker for chat composers: tapping the icon opens a popup
+/// grid; picking an emoji inserts it into [controller] at the current cursor position
+/// (not just appended) and keeps focus in the field. No third-party package — a
+/// curated common-emoji set only.
+class EmojiPickerButton extends StatelessWidget {
+  const EmojiPickerButton({super.key, required this.controller});
+  final TextEditingController controller;
+
+  void _insert(String emoji) {
+    final sel = controller.selection;
+    final text = controller.text;
+    final start = sel.start < 0 ? text.length : sel.start;
+    final end = sel.end < 0 ? text.length : sel.end;
+    final newText = text.replaceRange(start, end, emoji);
+    final cursor = start + emoji.length;
+    controller.value = TextEditingValue(
+      text: newText,
+      selection: TextSelection.collapsed(offset: cursor),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return IconButton(
+      icon: const Icon(Icons.emoji_emotions_outlined),
+      onPressed: () {
+        showModalBottomSheet<void>(
+          context: context,
+          builder: (sheetContext) => SafeArea(
+            child: GridView.count(
+              crossAxisCount: 8,
+              shrinkWrap: true,
+              padding: const EdgeInsets.all(12),
+              children: [
+                for (final e in _kCommonEmoji)
+                  InkWell(
+                    onTap: () {
+                      _insert(e);
+                      Navigator.of(sheetContext).pop();
+                    },
+                    child: Center(child: Text(e, style: const TextStyle(fontSize: 22))),
+                  ),
+              ],
+            ),
+          ),
+        );
+      },
+    );
+  }
+}

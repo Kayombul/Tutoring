@@ -37,6 +37,7 @@ export class TutoringRequestsService {
         description: dto.description,
         budget_zmw: dto.budgetZmw,
         deadline: dto.deadline ? new Date(dto.deadline) : null,
+        year_of_study: dto.yearOfStudy ?? null,
       },
       include: requestInclude,
     });
@@ -181,6 +182,53 @@ export class TutoringRequestsService {
     };
   }
 
+  /** This tutor's own request-interest threads, any request state (open or closed) —
+   *  unlike matching(), which only surfaces open requests and never exposes interestId
+   *  even for the tutor's own interest (to avoid leaking other tutors' identities on the
+   *  same request). This endpoint is scoped to the caller's own interests only, so that
+   *  privacy boundary doesn't apply here — it's the fix for a tutor otherwise having no
+   *  way to reopen a conversation once the request they were discussing closes. */
+  async myInterests(tutorId: string, dto: ListMyTutoringRequestsDto) {
+    const tid = toBigId(tutorId);
+    const [total, rows] = await this.prisma.$transaction([
+      this.prisma.request_interest.count({ where: { tutor_id: tid } }),
+      this.prisma.request_interest.findMany({
+        where: { tutor_id: tid },
+        include: {
+          tutoring_request: {
+            include: { course: true, app_user: { select: { id: true, name: true } } },
+          },
+        },
+        orderBy: { created_at: 'desc' },
+        skip: (dto.page - 1) * dto.pageSize,
+        take: dto.pageSize,
+      }),
+    ]);
+    return {
+      items: rows.map((ri) => ({
+        interestId: ri.id.toString(),
+        request: {
+          id: ri.tutoring_request.id.toString(),
+          course: {
+            id: ri.tutoring_request.course.id.toString(),
+            code: ri.tutoring_request.course.code,
+            title: ri.tutoring_request.course.title,
+          },
+          budgetZmw: Number(ri.tutoring_request.budget_zmw),
+          isOpen: ri.tutoring_request.closed_at === null,
+        },
+        student: {
+          id: ri.tutoring_request.app_user.id.toString(),
+          name: ri.tutoring_request.app_user.name,
+        },
+        createdAt: ri.created_at.toISOString(),
+      })),
+      page: dto.page,
+      pageSize: dto.pageSize,
+      total,
+    };
+  }
+
   /** Express interest in an open request (tutor). Own status gate here (open, tutor
    *  teaches the course, same university) — do NOT rely solely on the `matching` browse
    *  query already filtering to eligible rows, since a stale client could call this
@@ -320,6 +368,7 @@ export class TutoringRequestsService {
     deadline: Date | null;
     closed_at: Date | null;
     created_at: Date;
+    year_of_study?: number | null;
     request_interest: { id: bigint; app_user: { id: bigint; name: string } }[];
   }) {
     return {
@@ -330,6 +379,7 @@ export class TutoringRequestsService {
       deadline: r.deadline ? r.deadline.toISOString().slice(0, 10) : null,
       closedAt: r.closed_at ? r.closed_at.toISOString() : null,
       createdAt: r.created_at.toISOString(),
+      yearOfStudy: r.year_of_study ?? null,
       interestedTutors: r.request_interest.map((ri) => ({
         interestId: ri.id.toString(),
         tutor: { id: ri.app_user.id.toString(), name: ri.app_user.name, averageRating: 0, reviewCount: 0 },

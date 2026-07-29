@@ -1,6 +1,15 @@
-import { Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
+import { Prisma } from '../generated/prisma/client';
+
+/** Similarity threshold for "close enough to just reuse without asking" — used by the
+ *  resolve endpoints once a user has already committed free text (past the point of
+ *  picking a suggestion). Deliberately stricter than SUGGEST_THRESHOLD below, which only
+ *  has to be loose enough to surface candidates while the user is still typing. */
+const RESOLVE_THRESHOLD = 0.6;
+const SUGGEST_THRESHOLD = 0.2;
+const PROMOTION_ENDORSEMENT_COUNT = 2;
 
 /**
  * Read-only access to the curated academic hierarchy and campus reference data
@@ -40,7 +49,9 @@ export class AcademicsService {
     return rows.map((p) => ({
       id: p.id.toString(),
       name: p.name,
-      schoolId: p.school_id.toString(),
+      // Filtered by this exact school_id above, so it can't be null here even though the
+      // column is nullable now that School is retired as a user-facing concept.
+      schoolId: p.school_id!.toString(),
     }));
   }
 
@@ -67,6 +78,173 @@ export class AcademicsService {
       orderBy: { name: 'asc' },
     });
     return rows.map((m) => ({ id: m.id.toString(), name: m.name }));
+  }
+
+  /** The single seeded university — every screen that used to show a University picker
+   *  now just resolves to this instead of asking (single-campus launch, see
+   *  documentation/specs/2026-07-28-input-experience-redesign-design.md). */
+  async primaryUniversityId(): Promise<bigint> {
+    const uni = await this.prisma.university.findFirst({ orderBy: { id: 'asc' } });
+    if (!uni) {
+      throw new NotFoundException('No university configured');
+    }
+    return uni.id;
+  }
+
+  /** Catch-all program new pending courses attach to when the caller has no specific
+   *  program context (e.g. a tutoring request's course field) — program is retired as a
+   *  meaningful grouping for courses (see design doc), so this is just schema plumbing to
+   *  satisfy course.program_id's NOT NULL FK, not a user-facing concept. */
+  private async fallbackProgramId(universityId: bigint): Promise<bigint> {
+    const existing = await this.prisma.program.findFirst({
+      where: { university_id: universityId, name: 'General', status: 'approved' },
+    });
+    if (existing) return existing.id;
+    const created = await this.prisma.program.create({
+      data: { name: 'General', university_id: universityId, status: 'approved' },
+    });
+    return created.id;
+  }
+
+  async suggestPrograms(q: string) {
+    const text = q?.trim() ?? '';
+    if (text.length < 2) return { items: [] };
+    const universityId = await this.primaryUniversityId();
+    const rows = await this.prisma.$queryRaw<{ id: bigint; name: string }[]>(Prisma.sql`
+      SELECT id, name FROM program
+      WHERE university_id = ${universityId} AND status = 'approved'::catalog_status
+        AND similarity(name, ${text}) > ${SUGGEST_THRESHOLD}
+      ORDER BY similarity(name, ${text}) DESC LIMIT 8
+    `);
+    return { items: rows.map((r) => ({ id: r.id.toString(), name: r.name })) };
+  }
+
+  async suggestCourses(q: string) {
+    const text = q?.trim() ?? '';
+    if (text.length < 2) return { items: [] };
+    const rows = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
+      SELECT id, code, title FROM course
+      WHERE status = 'approved'::catalog_status
+        AND similarity(code || ' ' || title, ${text}) > ${SUGGEST_THRESHOLD}
+      ORDER BY similarity(code || ' ' || title, ${text}) DESC LIMIT 8
+    `);
+    return { items: rows.map((r) => ({ id: r.id.toString(), code: r.code, title: r.title })) };
+  }
+
+  /** Resolves free-typed program text to a real id: reuse an approved match if close
+   *  enough, otherwise reuse (and endorse) a pending match, otherwise create a new
+   *  pending row and endorse it. Endorsing promotes to approved once 2 distinct users
+   *  have endorsed the same row. */
+  async resolveProgram(userId: string, text: string) {
+    const uid = toBigId(userId);
+    const universityId = await this.primaryUniversityId();
+    const trimmed = text.trim();
+    if (!trimmed) {
+      throw new BadRequestException('text is required');
+    }
+
+    const approved = await this.prisma.$queryRaw<{ id: bigint; name: string }[]>(Prisma.sql`
+      SELECT id, name FROM program
+      WHERE university_id = ${universityId} AND status = 'approved'::catalog_status
+        AND similarity(name, ${trimmed}) > ${RESOLVE_THRESHOLD}
+      ORDER BY similarity(name, ${trimmed}) DESC LIMIT 1
+    `);
+    if (approved[0]) {
+      return { id: approved[0].id.toString(), name: approved[0].name, status: 'approved' as const };
+    }
+
+    const pending = await this.prisma.$queryRaw<{ id: bigint; name: string }[]>(Prisma.sql`
+      SELECT id, name FROM program
+      WHERE university_id = ${universityId} AND status = 'pending'::catalog_status AND rejected_at IS NULL
+        AND similarity(name, ${trimmed}) > ${RESOLVE_THRESHOLD}
+      ORDER BY similarity(name, ${trimmed}) DESC LIMIT 1
+    `);
+    if (pending[0]) {
+      const status = await this.endorseProgram(pending[0].id, uid);
+      return { id: pending[0].id.toString(), name: pending[0].name, status };
+    }
+
+    const created = await this.prisma.program.create({
+      data: { name: trimmed, university_id: universityId, status: 'pending', submitted_by_user_id: uid },
+    });
+    await this.endorseProgram(created.id, uid);
+    return { id: created.id.toString(), name: created.name, status: 'pending' as const };
+  }
+
+  /** Same resolution flow for courses. `programId` is only used to attach a brand-new
+   *  pending row's required program_id FK — matching itself is not program-scoped (the
+   *  same course can legitimately sit under more than one program). */
+  async resolveCourse(userId: string, text: string, programId?: string) {
+    const uid = toBigId(userId);
+    const trimmed = text.trim();
+    if (!trimmed) {
+      throw new BadRequestException('text is required');
+    }
+
+    const approved = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
+      SELECT id, code, title FROM course
+      WHERE status = 'approved'::catalog_status AND similarity(code || ' ' || title, ${trimmed}) > ${RESOLVE_THRESHOLD}
+      ORDER BY similarity(code || ' ' || title, ${trimmed}) DESC LIMIT 1
+    `);
+    if (approved[0]) {
+      return { id: approved[0].id.toString(), code: approved[0].code, title: approved[0].title, status: 'approved' as const };
+    }
+
+    const pending = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
+      SELECT id, code, title FROM course
+      WHERE status = 'pending'::catalog_status AND rejected_at IS NULL
+        AND similarity(code || ' ' || title, ${trimmed}) > ${RESOLVE_THRESHOLD}
+      ORDER BY similarity(code || ' ' || title, ${trimmed}) DESC LIMIT 1
+    `);
+    if (pending[0]) {
+      const status = await this.endorseCourse(pending[0].id, uid);
+      return { id: pending[0].id.toString(), code: pending[0].code, title: pending[0].title, status };
+    }
+
+    const universityId = await this.primaryUniversityId();
+    const resolvedProgramId = programId ? toBigId(programId, 'programId') : await this.fallbackProgramId(universityId);
+    // Course text has no fixed "code" vs "title" split when free-typed — store the whole
+    // thing as the title and leave code as a short prefix of it; search matches on the
+    // concatenation of both anyway, so this doesn't affect matching quality.
+    const created = await this.prisma.course.create({
+      data: {
+        code: trimmed.slice(0, 20),
+        title: trimmed,
+        program_id: resolvedProgramId,
+        status: 'pending',
+        submitted_by_user_id: uid,
+      },
+    });
+    await this.endorseCourse(created.id, uid);
+    return { id: created.id.toString(), code: created.code, title: created.title, status: 'pending' as const };
+  }
+
+  private async endorseProgram(programId: bigint, userId: bigint): Promise<'approved' | 'pending'> {
+    await this.prisma.program_endorsement.upsert({
+      where: { program_id_user_id: { program_id: programId, user_id: userId } },
+      create: { program_id: programId, user_id: userId },
+      update: {},
+    });
+    const count = await this.prisma.program_endorsement.count({ where: { program_id: programId } });
+    if (count >= PROMOTION_ENDORSEMENT_COUNT) {
+      await this.prisma.program.update({ where: { id: programId }, data: { status: 'approved' } });
+      return 'approved';
+    }
+    return 'pending';
+  }
+
+  private async endorseCourse(courseId: bigint, userId: bigint): Promise<'approved' | 'pending'> {
+    await this.prisma.course_endorsement.upsert({
+      where: { course_id_user_id: { course_id: courseId, user_id: userId } },
+      create: { course_id: courseId, user_id: userId },
+      update: {},
+    });
+    const count = await this.prisma.course_endorsement.count({ where: { course_id: courseId } });
+    if (count >= PROMOTION_ENDORSEMENT_COUNT) {
+      await this.prisma.course.update({ where: { id: courseId }, data: { status: 'approved' } });
+      return 'approved';
+    }
+    return 'pending';
   }
 
   /** Narrow existence check used to give 404s on unknown parent ids. */

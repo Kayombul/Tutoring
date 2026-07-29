@@ -32,7 +32,7 @@ class _SessionsScreenState extends State<SessionsScreen> {
     _future = _api.sessions(role: _role);
   }
 
-  void _reload() => setState(() => _future = _api.sessions(role: _role));
+  void _reload() => setState(() { _future = _api.sessions(role: _role); });
 
   @override
   Widget build(BuildContext context) {

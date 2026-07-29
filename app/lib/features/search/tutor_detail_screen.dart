@@ -29,7 +29,7 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
         builder: (context, snap) {
           if (snap.connectionState != ConnectionState.done) return const LoadingView();
           if (snap.hasError) {
-            return ErrorView(snap.error.toString(), onRetry: () => setState(() => _future = _api.tutor(widget.tutorId)));
+            return ErrorView(snap.error.toString(), onRetry: () => setState(() { _future = _api.tutor(widget.tutorId); }));
           }
           final t = snap.data!;
           return Column(children: [

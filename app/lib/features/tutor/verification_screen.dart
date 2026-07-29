@@ -30,7 +30,7 @@ class _VerificationScreenState extends State<VerificationScreen> {
     'webp': 'image/webp', 'pdf': 'application/pdf',
   };
 
-  void _reload() => setState(() => _future = _api.myTutorProfile());
+  void _reload() => setState(() { _future = _api.myTutorProfile(); });
 
   Future<void> _pickSlip() async {
     setState(() => _slipBusy = true);
