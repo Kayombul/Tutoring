@@ -22,16 +22,13 @@ class _SearchScreenState extends State<SearchScreen> {
 
   static const _anyLocation = '__any__';
 
-  List<Ref> _unis = [];
-  List<Ref> _schools = [];
-  List<Ref> _programs = [];
-  List<Course> _courses = [];
   List<Ref> _locations = [];
-  String? _uniId, _schoolId, _programId, _courseId, _locationId;
+  String? _uniId, _courseId, _courseLabel, _locationId;
   bool _availableOnly = false;
   String _mode = 'any';
   String _experienceLevel = 'any';
   bool _filtersExpanded = false;
+  final int _courseFieldGen = 0;
 
   bool get _hasActiveFilters =>
       _locationId != null || _experienceLevel != 'any' || _mode != 'any' || _availableOnly;
@@ -53,19 +50,18 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   void initState() {
     super.initState();
-    _loadUnis();
+    _load();
   }
 
-  Future<void> _loadUnis() async {
+  Future<void> _load() async {
     setState(() {
       _loadingPicker = true;
       _pickerError = null;
     });
     try {
-      _unis = await _api.universities();
-      if (_unis.length == 1) {
-        await _selectUni(_unis.first.id, notify: false);
-      }
+      final unis = await _api.universities();
+      _uniId = unis.isNotEmpty ? unis.first.id : null;
+      if (_uniId != null) _locations = await _api.meetupLocations(_uniId!);
     } catch (e) {
       _pickerError = e.toString();
     } finally {
@@ -73,40 +69,11 @@ class _SearchScreenState extends State<SearchScreen> {
     }
   }
 
-  Future<void> _selectUni(String id, {bool notify = true}) async {
-    _uniId = id;
-    _schoolId = _programId = _courseId = null;
-    _schools = _programs = [];
-    _courses = [];
-    _locationId = null;
-    _results = null;
-    _schools = await _api.schools(id);
-    _locations = await _api.meetupLocations(id);
-    if (_schools.length == 1) await _selectSchool(_schools.first.id, notify: false);
-    if (_showGroupSessions) await _loadGroupSessions();
-    if (notify && mounted) setState(() {});
-  }
-
-  Future<void> _selectSchool(String id, {bool notify = true}) async {
-    _schoolId = id;
-    _programId = _courseId = null;
-    _programs = await _api.programs(id);
-    _courses = [];
-    _results = null;
-    if (_programs.length == 1) await _selectProgram(_programs.first.id, notify: false);
-    if (notify && mounted) setState(() {});
-  }
-
-  Future<void> _selectProgram(String id, {bool notify = true}) async {
-    _programId = id;
-    _courseId = null;
-    _courses = await _api.courses(id);
-    _results = null;
-    if (notify && mounted) setState(() {});
-  }
-
-  Future<void> _selectCourse(String id) async {
-    setState(() => _courseId = id);
+  Future<void> _selectCourse(String id, String label) async {
+    setState(() {
+      _courseId = id;
+      _courseLabel = label;
+    });
     if (_showGroupSessions) {
       await _loadGroupSessions();
     } else {
@@ -152,7 +119,7 @@ class _SearchScreenState extends State<SearchScreen> {
   @override
   Widget build(BuildContext context) {
     if (_loadingPicker) return const LoadingView();
-    if (_pickerError != null) return ErrorView(_pickerError!, onRetry: _loadUnis);
+    if (_pickerError != null) return ErrorView(_pickerError!, onRetry: _load);
 
     return Column(
       children: [
@@ -188,14 +155,20 @@ class _SearchScreenState extends State<SearchScreen> {
               showSelectedIcon: false,
             ),
           ),
-          if (_unis.length > 1)
-            _dropdown('University', _uniId, _unis.map((u) => (u.id, u.name)).toList(), (v) => _selectUni(v!)),
-          if (_schools.length > 1)
-            _dropdown('School', _schoolId, _schools.map((s) => (s.id, s.name)).toList(), (v) => _selectSchool(v!)),
-          if (_programs.length > 1)
-            _dropdown('Program', _programId, _programs.map((p) => (p.id, p.name)).toList(), (v) => _selectProgram(v!)),
-          _dropdown('Course', _courseId, _courses.map((c) => (c.id, c.label)).toList(),
-              _courses.isEmpty ? null : (v) => _selectCourse(v!)),
+          Padding(
+            padding: const EdgeInsets.only(bottom: 4),
+            child: AutocompleteField(
+              key: ValueKey(_courseFieldGen),
+              label: 'Course',
+              placeholder: 'e.g. CS110 - Programming I',
+              initialText: _courseLabel,
+              suggest: _api.suggestCourses,
+              // No `resolve` here deliberately — a search filter must never create a new
+              // catalog entry just because the typed text doesn't match anything; it
+              // should only ever act on an explicitly-picked suggestion.
+              onResolved: (item) => _selectCourse(item.id, item.label),
+            ),
+          ),
           const SizedBox(height: 4),
           Row(children: [
             Expanded(

@@ -21,6 +21,28 @@ class PeerApi {
   Future<List<Ref>> meetupLocations(String uniId) async =>
       _list(await _api.get('/universities/$uniId/meetup-locations'), Ref.fromJson);
 
+  Future<List<SuggestionItem>> suggestPrograms(String q) async {
+    final res = await _api.get('/programs/suggest?q=${Uri.encodeQueryComponent(q)}') as Map<String, dynamic>;
+    return _list(res['items'], (j) => SuggestionItem(j['id'] as String, j['name'] as String));
+  }
+
+  Future<SuggestionItem> resolveProgram(String text) async {
+    final r = await _api.post('/programs/resolve', {'text': text}) as Map<String, dynamic>;
+    return SuggestionItem(r['id'] as String, r['name'] as String);
+  }
+
+  Future<List<SuggestionItem>> suggestCourses(String q) async {
+    final res = await _api.get('/courses/suggest?q=${Uri.encodeQueryComponent(q)}') as Map<String, dynamic>;
+    return _list(res['items'], (j) => SuggestionItem(j['id'] as String, '${j['code']} · ${j['title']}'));
+  }
+
+  Future<SuggestionItem> resolveCourse(String text, {String? programId}) async {
+    final body = <String, dynamic>{'text': text};
+    if (programId != null) body['programId'] = programId;
+    final r = await _api.post('/courses/resolve', body) as Map<String, dynamic>;
+    return SuggestionItem(r['id'] as String, '${r['code']} · ${r['title']}');
+  }
+
   // --- search ---
   Future<Paged<TutorSummary>> searchTutors({
     String? courseId,
@@ -179,6 +201,7 @@ class PeerApi {
     String? preferredMeetupLocationId,
     String? bio,
     List<String>? courseIds,
+    int? yearOfStudy,
   }) {
     final body = <String, dynamic>{'universityId': universityId};
     if (defaultRate != null) body['defaultRate'] = defaultRate;
@@ -187,6 +210,7 @@ class PeerApi {
     if (preferredMeetupLocationId != null) body['preferredMeetupLocationId'] = preferredMeetupLocationId;
     if (bio != null && bio.isNotEmpty) body['bio'] = bio;
     if (courseIds != null && courseIds.isNotEmpty) body['courseIds'] = courseIds;
+    if (yearOfStudy != null) body['yearOfStudy'] = yearOfStudy;
     return _api.post('/me/tutor-registration', body);
   }
 
@@ -252,12 +276,14 @@ class PeerApi {
     required String description,
     required double budgetZmw,
     String? deadline,
+    int? yearOfStudy,
   }) async {
     final r = await _api.post('/tutoring-requests', {
       'courseId': courseId,
       'description': description,
       'budgetZmw': budgetZmw,
       'deadline': ?deadline,
+      'yearOfStudy': ?yearOfStudy,
     });
     return TutoringRequest.fromJson(r as Map<String, dynamic>);
   }

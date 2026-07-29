@@ -10,6 +10,7 @@ import { AdminVerificationService } from './admin-verification.service';
 import { AdminSubscriptionsService } from './admin-subscriptions.service';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminGroupSessionsService } from './admin-group-sessions.service';
+import { AdminCatalogService } from './admin-catalog.service';
 import { StaffAuthService } from './auth/staff-auth.service';
 import { staff_role } from '../generated/prisma/client';
 import type { StaffContext } from './auth/staff-types';
@@ -18,6 +19,7 @@ import {
   CompDto,
   ExtendTrialDto,
   IssueStrikeDto,
+  ListCatalogQuery,
   ListReportsQuery,
   ListSubscriptionsQuery,
   CreateStaffDto,
@@ -38,6 +40,7 @@ export class AdminController {
     private readonly subscriptions: AdminSubscriptionsService,
     private readonly dashboard: AdminDashboardService,
     private readonly groupSessions: AdminGroupSessionsService,
+    private readonly catalog: AdminCatalogService,
     private readonly staffAuth: StaffAuthService,
   ) {}
 
@@ -83,6 +86,25 @@ export class AdminController {
   @Get('group-sessions')
   listGroupSessions(@Query() q: PaginationQuery) {
     return this.groupSessions.listGroupSessions(q.page, q.pageSize);
+  }
+
+  @Get('catalog/pending')
+  listPendingCatalog(@Query() q: ListCatalogQuery) {
+    return this.catalog.listPending(q.type, q.page, q.pageSize);
+  }
+
+  @Roles(staff_role.admin)
+  @Post('catalog/:type/:id/approve')
+  @HttpCode(200)
+  approveCatalog(@Param('type') type: 'program' | 'course', @Param('id') id: string) {
+    return this.catalog.approve(type, id);
+  }
+
+  @Roles(staff_role.admin)
+  @Post('catalog/:type/:id/reject')
+  @HttpCode(200)
+  rejectCatalog(@Param('type') type: 'program' | 'course', @Param('id') id: string) {
+    return this.catalog.reject(type, id);
   }
 
   @Roles(staff_role.admin)

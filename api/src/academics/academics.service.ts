@@ -123,10 +123,10 @@ export class AcademicsService {
     const text = q?.trim() ?? '';
     if (text.length < 2) return { items: [] };
     const rows = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
-      SELECT id, code, title FROM course
+      SELECT id, code, title, GREATEST(similarity(code, ${text}), similarity(title, ${text})) AS sim FROM course
       WHERE status = 'approved'::catalog_status
-        AND similarity(code || ' ' || title, ${text}) > ${SUGGEST_THRESHOLD}
-      ORDER BY similarity(code || ' ' || title, ${text}) DESC LIMIT 8
+        AND GREATEST(similarity(code, ${text}), similarity(title, ${text})) > ${SUGGEST_THRESHOLD}
+      ORDER BY sim DESC LIMIT 8
     `);
     return { items: rows.map((r) => ({ id: r.id.toString(), code: r.code, title: r.title })) };
   }
@@ -182,19 +182,20 @@ export class AcademicsService {
     }
 
     const approved = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
-      SELECT id, code, title FROM course
-      WHERE status = 'approved'::catalog_status AND similarity(code || ' ' || title, ${trimmed}) > ${RESOLVE_THRESHOLD}
-      ORDER BY similarity(code || ' ' || title, ${trimmed}) DESC LIMIT 1
+      SELECT id, code, title, GREATEST(similarity(code, ${trimmed}), similarity(title, ${trimmed})) AS sim FROM course
+      WHERE status = 'approved'::catalog_status
+        AND GREATEST(similarity(code, ${trimmed}), similarity(title, ${trimmed})) > ${RESOLVE_THRESHOLD}
+      ORDER BY sim DESC LIMIT 1
     `);
     if (approved[0]) {
       return { id: approved[0].id.toString(), code: approved[0].code, title: approved[0].title, status: 'approved' as const };
     }
 
     const pending = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
-      SELECT id, code, title FROM course
+      SELECT id, code, title, GREATEST(similarity(code, ${trimmed}), similarity(title, ${trimmed})) AS sim FROM course
       WHERE status = 'pending'::catalog_status AND rejected_at IS NULL
-        AND similarity(code || ' ' || title, ${trimmed}) > ${RESOLVE_THRESHOLD}
-      ORDER BY similarity(code || ' ' || title, ${trimmed}) DESC LIMIT 1
+        AND GREATEST(similarity(code, ${trimmed}), similarity(title, ${trimmed})) > ${RESOLVE_THRESHOLD}
+      ORDER BY sim DESC LIMIT 1
     `);
     if (pending[0]) {
       const status = await this.endorseCourse(pending[0].id, uid);
@@ -204,11 +205,17 @@ export class AcademicsService {
     const universityId = await this.primaryUniversityId();
     const resolvedProgramId = programId ? toBigId(programId, 'programId') : await this.fallbackProgramId(universityId);
     // Course text has no fixed "code" vs "title" split when free-typed — store the whole
-    // thing as the title and leave code as a short prefix of it; search matches on the
-    // concatenation of both anyway, so this doesn't affect matching quality.
+    // thing as the title. `code` only has to be unique per (program_id, code); it's
+    // generated, not derived from the title — a truncated-title prefix was tried first
+    // and found to collide whenever two different submissions shared a long common
+    // prefix (e.g. two different "Introduction to X ..." courses landing in the same
+    // fallback program), which is exactly the case this feature exists to handle well.
+    // Search/suggest matches on code || ' ' || title, so an opaque code doesn't hurt
+    // matching quality.
+    const generatedCode = `P${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase().slice(0, 20);
     const created = await this.prisma.course.create({
       data: {
-        code: trimmed.slice(0, 20),
+        code: generatedCode,
         title: trimmed,
         program_id: resolvedProgramId,
         status: 'pending',

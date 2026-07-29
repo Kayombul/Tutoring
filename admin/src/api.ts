@@ -198,6 +198,13 @@ export interface VerificationItem {
   verificationState: string
   documents: VerificationDoc[]
 }
+export type CatalogType = 'program' | 'course'
+export interface CatalogItem {
+  id: string
+  text: string
+  submittedBy: string | null
+  endorsementCount: number
+}
 export interface SubscriptionRow {
   tutorId: string
   name: string
@@ -266,6 +273,13 @@ export const api = {
   approve: (tutorId: string) => raw<unknown>('POST', `/admin/verifications/${tutorId}/approve`, {}),
   reject: (tutorId: string, reason: string) =>
     raw<unknown>('POST', `/admin/verifications/${tutorId}/reject`, { reason }),
+
+  pendingCatalog: (type: CatalogType, page: number) =>
+    raw<Paged<CatalogItem>>('GET', `/admin/catalog/pending${qs({ type, page })}`),
+  approveCatalog: (type: CatalogType, id: string) =>
+    raw<unknown>('POST', `/admin/catalog/${type}/${id}/approve`, {}),
+  rejectCatalog: (type: CatalogType, id: string) =>
+    raw<unknown>('POST', `/admin/catalog/${type}/${id}/reject`, {}),
 
   subscriptions: (p: { status?: string; page: number }) =>
     raw<Paged<SubscriptionRow>>('GET', `/admin/subscriptions${qs(p)}`),

@@ -26,6 +26,10 @@ export class ListUsersQuery extends Pagination {
   @IsOptional() @Transform(({ value }) => value === true || value === 'true') @IsBoolean() banned?: boolean;
 }
 
+export class ListCatalogQuery extends Pagination {
+  @IsIn(['program', 'course']) type: 'program' | 'course';
+}
+
 export class ListReportsQuery extends Pagination {
   @IsOptional() @IsEnum(report_status) status?: report_status;
 }

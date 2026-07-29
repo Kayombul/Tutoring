@@ -16,6 +16,15 @@ class Course {
       Course(id: j['id'] as String, code: j['code'] as String, title: j['title'] as String);
 }
 
+/// A suggestion returned by the program/course autocomplete suggest/resolve endpoints —
+/// an id paired with the label to render/type. Used by shared/widgets.dart's
+/// AutocompleteField.
+class SuggestionItem {
+  const SuggestionItem(this.id, this.label);
+  final String id;
+  final String label;
+}
+
 class Paged<T> {
   Paged({required this.items, required this.page, required this.pageSize, required this.total});
   final List<T> items;
@@ -335,6 +344,7 @@ class MyTutorProfile {
     required this.strikeCount,
     required this.noShowCount,
     required this.specializations,
+    this.yearOfStudy,
   });
   final Ref? university;
   final String verificationState;
@@ -348,6 +358,7 @@ class MyTutorProfile {
   final int strikeCount;
   final int noShowCount;
   final List<Course> specializations;
+  final int? yearOfStudy;
 
   factory MyTutorProfile.fromJson(Map<String, dynamic> j) => MyTutorProfile(
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
@@ -364,6 +375,7 @@ class MyTutorProfile {
         noShowCount: j['noShowCount'] as int? ?? 0,
         specializations:
             (j['specializations'] as List).map((e) => Course.fromJson(e as Map<String, dynamic>)).toList(),
+        yearOfStudy: j['yearOfStudy'] as int?,
       );
 }
 
@@ -566,6 +578,7 @@ class TutoringRequest {
     required this.createdAt,
     required this.interestedTutors,
     this.alreadyInterested = false,
+    this.yearOfStudy,
   });
 
   final String id;
@@ -577,6 +590,7 @@ class TutoringRequest {
   final String createdAt;
   final List<InterestedTutor> interestedTutors;
   final bool alreadyInterested;
+  final int? yearOfStudy;
 
   bool get isOpen => closedAt == null;
 
@@ -591,6 +605,7 @@ class TutoringRequest {
         interestedTutors: (j['interestedTutors'] as List<dynamic>? ?? [])
             .map((e) => InterestedTutor.fromJson(e as Map<String, dynamic>))
             .toList(),
+        yearOfStudy: j['yearOfStudy'] as int?,
         alreadyInterested: j['alreadyInterested'] as bool? ?? false,
       );
 }

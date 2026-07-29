@@ -12,6 +12,7 @@ import { Verifications } from './pages/Verifications'
 import { Users } from './pages/Users'
 import { Subscriptions } from './pages/Subscriptions'
 import { GroupSessions } from './pages/GroupSessions'
+import { PendingCatalog } from './pages/PendingCatalog'
 import { Audit } from './pages/Audit'
 
 createRoot(document.getElementById('root')!).render(
@@ -33,6 +34,7 @@ createRoot(document.getElementById('root')!).render(
             <Route path="users" element={<Users />} />
             <Route path="subscriptions" element={<Subscriptions />} />
             <Route path="group-sessions" element={<GroupSessions />} />
+            <Route path="catalog" element={<PendingCatalog />} />
             <Route path="audit" element={<Audit />} />
           </Route>
           <Route path="*" element={<Navigate to="/" replace />} />

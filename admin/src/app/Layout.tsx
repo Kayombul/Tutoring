@@ -11,13 +11,15 @@ const NAV = [
   { to: '/users', icon: 'users', label: 'Users', count: () => 0 },
   { to: '/subscriptions', icon: 'card', label: 'Subscriptions', count: () => 0 },
   { to: '/group-sessions', icon: 'users', label: 'Group Sessions', count: () => 0 },
+  { to: '/catalog', icon: 'search', label: 'Catalog', count: () => 0 },
   { to: '/audit', icon: 'audit', label: 'Audit log', count: () => 0 },
 ] as const
 
 type Counts = { openReports: number; flaggedSessions: number; pendingVerifications: number }
 const TITLES: Record<string, string> = {
   '/': 'Dashboard', '/moderation': 'Moderation queue', '/verifications': 'Verification review',
-  '/users': 'Users', '/subscriptions': 'Subscriptions', '/group-sessions': 'Group Sessions', '/audit': 'Audit log',
+  '/users': 'Users', '/subscriptions': 'Subscriptions', '/group-sessions': 'Group Sessions',
+  '/catalog': 'Pending programs & courses', '/audit': 'Audit log',
 }
 
 export function Layout() {

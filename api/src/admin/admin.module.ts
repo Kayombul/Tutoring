@@ -13,6 +13,7 @@ import { AdminVerificationService } from './admin-verification.service';
 import { AdminSubscriptionsService } from './admin-subscriptions.service';
 import { AdminDashboardService } from './admin-dashboard.service';
 import { AdminGroupSessionsService } from './admin-group-sessions.service';
+import { AdminCatalogService } from './admin-catalog.service';
 import { StorageModule } from '../storage/storage.module';
 
 /**
@@ -35,6 +36,7 @@ import { StorageModule } from '../storage/storage.module';
     AdminSubscriptionsService,
     AdminDashboardService,
     AdminGroupSessionsService,
+    AdminCatalogService,
   ],
 })
 export class AdminModule {}

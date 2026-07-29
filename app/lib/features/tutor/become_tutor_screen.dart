@@ -5,10 +5,14 @@ import '../../auth/auth_service.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
-import '../../theme/app_theme.dart';
 
 /// Become a tutor (FR-3.1): choose the courses you teach, set a rate, and go. The tutor
 /// still needs verification (separate step) before appearing in search.
+///
+/// University/School/Program pickers are gone (single-campus launch — the university is
+/// resolved silently; program was never actually stored on a tutor profile, it only ever
+/// existed to narrow the course dropdown, which course autocomplete no longer needs). See
+/// documentation/specs/2026-07-28-input-experience-redesign-design.md.
 class BecomeTutorScreen extends StatefulWidget {
   const BecomeTutorScreen({super.key});
   @override
@@ -18,13 +22,11 @@ class BecomeTutorScreen extends StatefulWidget {
 class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
   late final PeerApi _api = context.read<PeerApi>();
 
-  List<Ref> _unis = [];
-  List<Ref> _schools = [];
-  List<Ref> _programs = [];
-  List<Course> _courses = [];
   List<Ref> _locations = [];
-  String? _uniId, _schoolId, _programId, _locationId;
-  final Set<String> _selectedCourses = {};
+  String? _uniId, _locationId;
+  int? _yearOfStudy;
+  final Map<String, String> _selectedCourses = {}; // id -> label
+  int _courseFieldGen = 0;
 
   final _rate = TextEditingController();
   final _hours = TextEditingController(text: '2');
@@ -38,7 +40,7 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
   @override
   void initState() {
     super.initState();
-    _loadUnis();
+    _load();
   }
 
   @override
@@ -50,46 +52,20 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
     super.dispose();
   }
 
-  Future<void> _loadUnis() async {
-    setState(() { _loading = true; _error = null; });
+  Future<void> _load() async {
+    setState(() {
+      _loading = true;
+      _error = null;
+    });
     try {
-      _unis = await _api.universities();
-      if (_unis.length == 1) await _selectUni(_unis.first.id, notify: false);
+      final unis = await _api.universities();
+      _uniId = unis.isNotEmpty ? unis.first.id : null;
+      if (_uniId != null) _locations = await _api.meetupLocations(_uniId!);
     } catch (e) {
       _error = e.toString();
     } finally {
       if (mounted) setState(() => _loading = false);
     }
-  }
-
-  Future<void> _selectUni(String id, {bool notify = true}) async {
-    _uniId = id;
-    _schoolId = _programId = null;
-    _programs = [];
-    _courses = [];
-    _locationId = null;
-    _selectedCourses.clear();
-    _schools = await _api.schools(id);
-    _locations = await _api.meetupLocations(id);
-    if (_schools.length == 1) await _selectSchool(_schools.first.id, notify: false);
-    if (notify && mounted) setState(() {});
-  }
-
-  Future<void> _selectSchool(String id, {bool notify = true}) async {
-    _schoolId = id;
-    _programId = null;
-    _courses = [];
-    _selectedCourses.clear();
-    _programs = await _api.programs(id);
-    if (_programs.length == 1) await _selectProgram(_programs.first.id, notify: false);
-    if (notify && mounted) setState(() {});
-  }
-
-  Future<void> _selectProgram(String id, {bool notify = true}) async {
-    _programId = id;
-    _selectedCourses.clear();
-    _courses = await _api.courses(id);
-    if (notify && mounted) setState(() {});
   }
 
   bool get _canSubmit => _uniId != null && _selectedCourses.isNotEmpty && !_submitting;
@@ -105,7 +81,8 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
         onlineRate: double.tryParse(_onlineRate.text.trim()),
         preferredMeetupLocationId: _locationId,
         bio: _bio.text.trim(),
-        courseIds: _selectedCourses.toList(),
+        courseIds: _selectedCourses.keys.toList(),
+        yearOfStudy: _yearOfStudy,
       );
       await auth.refreshUser();
       if (mounted) {
@@ -127,7 +104,7 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
       body: _loading
           ? const LoadingView()
           : _error != null
-              ? ErrorView(_error!, onRetry: _loadUnis)
+              ? ErrorView(_error!, onRetry: _load)
               : _form(),
       bottomNavigationBar: SafeArea(
         minimum: const EdgeInsets.all(16),
@@ -145,35 +122,31 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        if (_unis.length > 1) ...[
-          const SectionLabel('University'),
-          _dropdown(_uniId, _unis.map((u) => (u.id, u.name)).toList(), (v) => _selectUni(v!)),
-          const SizedBox(height: 16),
-        ],
-        if (_schools.length > 1) ...[
-          const SectionLabel('School'),
-          _dropdown(_schoolId, _schools.map((s) => (s.id, s.name)).toList(), (v) => _selectSchool(v!)),
-          const SizedBox(height: 16),
-        ],
-        if (_programs.length > 1) ...[
-          const SectionLabel('Program'),
-          _dropdown(_programId, _programs.map((p) => (p.id, p.name)).toList(), (v) => _selectProgram(v!)),
-          const SizedBox(height: 16),
-        ],
         const SectionLabel('Courses you teach'),
-        if (_courses.isEmpty)
-          Text('Pick a program to choose courses.', style: TextStyle(color: AppColors.inkSoft))
-        else
+        if (_selectedCourses.isNotEmpty) ...[
           Wrap(spacing: 8, runSpacing: 8, children: [
-            for (final c in _courses)
-              FilterChip(
-                label: Text(c.code),
-                selected: _selectedCourses.contains(c.id),
-                onSelected: (sel) => setState(() => sel ? _selectedCourses.add(c.id) : _selectedCourses.remove(c.id)),
-                showCheckmark: true,
-                selectedColor: AppColors.teal.withValues(alpha: 0.16),
+            for (final entry in _selectedCourses.entries)
+              InputChip(
+                label: Text(entry.value),
+                onDeleted: () => setState(() => _selectedCourses.remove(entry.key)),
               ),
           ]),
+          const SizedBox(height: 10),
+        ],
+        AutocompleteField(
+          key: ValueKey(_courseFieldGen),
+          label: 'Add a course',
+          placeholder: 'e.g. CS110 - Programming I',
+          suggest: _api.suggestCourses,
+          resolve: _api.resolveCourse,
+          onResolved: (item) => setState(() {
+            _selectedCourses[item.id] = item.label;
+            _courseFieldGen++;
+          }),
+        ),
+        const SizedBox(height: 20),
+        const SectionLabel('Year you primarily teach at'),
+        _yearDropdown(_yearOfStudy, (v) => setState(() => _yearOfStudy = v)),
         const SizedBox(height: 20),
         const SectionLabel('Pricing'),
         Row(children: [
@@ -224,6 +197,17 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
       initialValue: value,
       isExpanded: true,
       items: [for (final (id, name) in items) DropdownMenuItem(value: id, child: Text(name, overflow: TextOverflow.ellipsis))],
+      onChanged: onChanged,
+    );
+  }
+
+  Widget _yearDropdown(int? value, ValueChanged<int?> onChanged) {
+    const labels = {1: '1st year', 2: '2nd year', 3: '3rd year', 4: '4th year', 5: '5th year'};
+    return DropdownButtonFormField<int>(
+      initialValue: value,
+      isExpanded: true,
+      hint: const Text('Select year (optional)'),
+      items: [for (final e in labels.entries) DropdownMenuItem(value: e.key, child: Text(e.value))],
       onChanged: onChanged,
     );
   }
