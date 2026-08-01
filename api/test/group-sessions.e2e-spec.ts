@@ -645,6 +645,33 @@ describe('Group sessions — messaging (e2e)', () => {
     expect(r.body.items[0].senderName).toBeTruthy();
   });
 
+  it('supports incremental fetch via after= (polling for new messages)', async () => {
+    const first = await request(BASE)
+      .get(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(200);
+    const lastId = first.body.items[first.body.items.length - 1].id as string;
+
+    const noneNewer = await request(BASE)
+      .get(`/api/group-sessions/${groupSessionId}/messages?after=${lastId}`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(200);
+    expect(noneNewer.body.items).toEqual([]);
+
+    await request(BASE)
+      .post(`/api/group-sessions/${groupSessionId}/messages`)
+      .set('Authorization', `Bearer ${tutorToken}`)
+      .send({ body: 'One more thing —' })
+      .expect(201);
+
+    const newer = await request(BASE)
+      .get(`/api/group-sessions/${groupSessionId}/messages?after=${lastId}`)
+      .set('Authorization', `Bearer ${participantToken}`)
+      .expect(200);
+    expect(newer.body.items).toHaveLength(1);
+    expect(newer.body.items[0].body).toBe('One more thing —');
+  });
+
   it('rejects a non-participant, non-tutor from sending or reading (403)', async () => {
     await request(BASE)
       .post(`/api/group-sessions/${groupSessionId}/messages`)

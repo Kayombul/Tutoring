@@ -20,6 +20,7 @@ import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
+import { ListGroupMessagesDto } from './dto/list-group-messages.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 import type { AuthUser } from '../auth/types';
 
@@ -88,9 +89,14 @@ export class GroupSessionsController {
     res.send(obj.body);
   }
 
+  // GET /api/group-sessions/:id/messages?after=&before=&limit=
   @Get(':id/messages')
-  listMessages(@CurrentUser() user: AuthUser, @Param('id') id: string) {
-    return this.groupSessions.listGroupMessages(user.userId, id);
+  listMessages(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Query() dto: ListGroupMessagesDto,
+  ) {
+    return this.groupSessions.listGroupMessages(user.userId, id, dto);
   }
 
   @Post(':id/reviews')

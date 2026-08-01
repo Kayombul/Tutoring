@@ -12,6 +12,7 @@ import { Prisma, group_session_mode, verification_status } from '../generated/pr
 import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
+import { ListGroupMessagesDto } from './dto/list-group-messages.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { StoredObject } from '../storage/storage.provider';
@@ -392,16 +393,42 @@ export class GroupSessionsService {
 
   /** List a group session's thread, chronological (ascending). Tutor or an enrolled
    *  participant only. */
-  async listGroupMessages(userId: string, groupSessionId: string) {
+  async listGroupMessages(userId: string, groupSessionId: string, dto: ListGroupMessagesDto) {
     const uid = toBigId(userId);
     const gsId = toBigId(groupSessionId, 'groupSessionId');
     await this.assertGroupMessageParticipant(uid, gsId);
 
-    const rows = await this.prisma.group_message.findMany({
-      where: { group_session_id: gsId },
-      orderBy: { id: 'asc' },
-      include: { app_user: { select: { id: true, name: true } } },
-    });
+    let rows: {
+      id: bigint;
+      group_session_id: bigint;
+      sender_id: bigint;
+      body: string;
+      attachment_key: string | null;
+      attachment_name: string | null;
+      attachment_mime: string | null;
+      attachment_size: number | null;
+      created_at: Date;
+      app_user: { id: bigint; name: string };
+    }[];
+    if (dto.after) {
+      rows = await this.prisma.group_message.findMany({
+        where: { group_session_id: gsId, id: { gt: toBigId(dto.after, 'after') } },
+        orderBy: { id: 'asc' },
+        take: dto.limit,
+        include: { app_user: { select: { id: true, name: true } } },
+      });
+    } else {
+      rows = await this.prisma.group_message.findMany({
+        where: {
+          group_session_id: gsId,
+          ...(dto.before ? { id: { lt: toBigId(dto.before, 'before') } } : {}),
+        },
+        orderBy: { id: 'desc' },
+        take: dto.limit,
+        include: { app_user: { select: { id: true, name: true } } },
+      });
+      rows.reverse();
+    }
     return { items: rows.map((m) => this.mapGroupMessage(m)) };
   }
 
