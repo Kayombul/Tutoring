@@ -673,6 +673,42 @@ detail screen sat open with zero interaction, and it appeared automatically with
 tick — no manual refresh. New e2e test asserts the `after=` contract directly. `nest build`
 clean, `flutter analyze` clean, **164/164 e2e passing**.
 
+### Feature 18 — Closed-pilot deployment prep (2026-08-02)
+Scoped and prepped a closed-pilot deployment (Railway + Postgres, Cloudflare R2, Firebase) —
+see `documentation/DEPLOYMENT.md` for the full guide. Deliberately smaller than "public
+launch with real payments": subscriptions stay free/comped, `MockMomoGateway` stays in place.
+
+- **Found and fixed a real gap discovered while scoping this**: `main.ts` only called
+  `enableCors()` outside production — in production there was no CORS handling at all, which
+  would have silently blocked the admin console the moment it's hosted on a different origin
+  than the API (the normal case for a real deployment). Added `CORS_ORIGINS` (comma-separated
+  allowlist) for production; dev behavior unchanged.
+- `admin/src/api.ts` and `app/lib/core/config.dart` now support an absolute/overridden API
+  base URL (`VITE_API_BASE_URL`, `--dart-define=API_BASE_URL=...`) for when the admin console
+  or Flutter app is built against a real hosted API instead of localhost/emulator — both
+  empty-by-default, no change to any existing dev workflow.
+- **Real Android release signing wired up**: generated an actual upload keystore
+  (`app/android/upload-keystore.jks` + `android/key.properties`, both gitignored, never
+  commit either) and wired it into `build.gradle.kts`, falling back to debug signing if
+  they're absent so a fresh clone still builds `flutter run --release`. Verified via
+  `apksigner` that a real release build's certificate matches the new key
+  (`CN=PeerTute, ...`), not the debug keystore's.
+- Also fixed, while regression-testing the CORS change: a real (not flaky) failure in the
+  subscription grace-lapse notification test — it backdated a `DATE` column via a raw
+  `pg.Client` not pinned to UTC like `PrismaService`'s own connection, so the test's
+  "yesterday" and the app's "today" landed on opposite sides of a real-world UTC/local
+  calendar-day boundary despite both being internally consistent. Pinned the test client to
+  UTC to match.
+
+**Not done — genuinely needs the project owner's own account/browser access**: creating the
+Railway project + Postgres + API/admin services, the Cloudflare R2 bucket + API token, the
+Firebase project (Android app registration, `google-services.json`, service-account JSON,
+App Distribution tester list), running the first migration against the hosted DB, deciding
+what real academic-catalog data the pilot campus needs beyond the demo seed, and applying the
+Google Services Gradle plugin (deliberately still not applied — see the notifications design
+doc's reasoning — until `google-services.json` actually exists). `nest build` clean,
+`flutter analyze` clean, **164/164 e2e passing**.
+
 ## Open business decisions (do not guess — ask)
 
 1. ~~Subscription price~~ **CONFIRMED (2026-08-01): K69/month flat.** `SUBSCRIPTION_PRICE_ZMW=69`
