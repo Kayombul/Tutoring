@@ -1,5 +1,13 @@
 // ── API client: token storage + transparent refresh on 401 ──────────────────
 
+// Empty by default (dev: Vite proxies /api -> :3000; same-origin prod deploys where the
+// static host itself proxies /api to the backend need nothing here either). Set
+// VITE_API_BASE_URL only when the admin console is hosted on a different origin than the
+// API and nothing in front of it rewrites /api — e.g. a Vercel/Netlify static deploy with
+// no rewrite rule configured, pointed straight at the Railway API's own URL.
+const API_BASE_URL: string = import.meta.env.VITE_API_BASE_URL ?? ''
+const apiUrl = (path: string) => `${API_BASE_URL}${path}`
+
 const ACCESS = 'pt_staff_access'
 const REFRESH = 'pt_staff_refresh'
 
@@ -38,7 +46,7 @@ async function doRefresh(): Promise<boolean> {
   const rt = tokens.refresh
   if (!rt) return false
   try {
-    const res = await fetch('/api/admin/auth/refresh', {
+    const res = await fetch(apiUrl('/api/admin/auth/refresh'), {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ refreshToken: rt }),
@@ -67,7 +75,7 @@ async function raw<T>(
   if (body !== undefined) headers['Content-Type'] = 'application/json'
   if (withAuth && tokens.access) headers['Authorization'] = `Bearer ${tokens.access}`
 
-  const res = await fetch(`/api${path}`, {
+  const res = await fetch(apiUrl(`/api${path}`), {
     method,
     headers,
     body: body !== undefined ? JSON.stringify(body) : undefined,
@@ -298,7 +306,7 @@ export const api = {
 export async function getBlob(path: string, retry = true): Promise<Blob> {
   const headers: Record<string, string> = {}
   if (tokens.access) headers['Authorization'] = `Bearer ${tokens.access}`
-  const res = await fetch(`/api${path}`, { headers })
+  const res = await fetch(apiUrl(`/api${path}`), { headers })
   if (res.status === 401 && retry && tokens.refresh) {
     if (await tryRefresh()) return getBlob(path, false)
     tokens.clear()
