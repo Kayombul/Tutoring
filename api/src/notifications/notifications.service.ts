@@ -65,7 +65,7 @@ export class NotificationsService {
       this.prisma.notification.count({ where: { user_id: uid, read_at: null } }),
       this.prisma.notification.findMany({
         where: { user_id: uid },
-        orderBy: { created_at: 'desc' },
+        orderBy: [{ created_at: 'desc' }, { id: 'desc' }],
         skip: (dto.page - 1) * dto.pageSize,
         take: dto.pageSize,
       }),

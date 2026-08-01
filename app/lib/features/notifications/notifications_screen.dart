@@ -31,7 +31,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     _load();
   }
 
-  void _load() => setState(() => _future = _api.listNotifications());
+  void _load() => setState(() {
+        _future = _api.listNotifications();
+      });
 
   Future<void> _markAllRead() async {
     if (_busy) return;
