@@ -30,11 +30,14 @@ own the schema; Prisma 7 is queries-only, migrations disabled — never hand-edi
 their own client mid-session, which is how it happened; nothing was lost). Remote:
 `https://github.com/Kayombul/PeerTute.git`. Working branch: **`main`**.
 
-**As of 2026-08-01: `main` is fully merged AND pushed through Feature 13** — everything
-described in this doc is on `origin/main`. Note that Features 11–13 were built directly on
-`main` rather than via the spec→plan→worktree cycle described under "Working conventions"
-below — the project owner drove these interactively, so treat that section as describing the
-*preferred* process for large features rather than what literally happened most recently.
+**As of 2026-08-01: `main` is merged through Feature 14 locally, pushed through Feature 13** —
+Feature 14 (notifications) landed as a stack of commits directly on `main` this session and
+has not been pushed to `origin/main` yet; confirm with the project owner before pushing.
+Note that Features 11–14 were all built directly on `main` rather than via the
+spec→plan→worktree cycle described under "Working conventions" below (Feature 14 did use the
+spec→plan half of that cycle, just not an isolated worktree) — treat that section as
+describing the *preferred* process for large features rather than what literally happened
+most recently.
 Untracked local-tooling dirs `.claude/` and `.serena/` are deliberately **not** committed
 (machine-specific absolute paths, no portable value); `admin/package-lock.json` has an
 unrelated stray diff that's been intentionally left alone across several commits.
@@ -535,6 +538,68 @@ login refusal) — the backend path is covered by the endpoint's own logic and t
 verified, but the full irreversible flow was never exercised end-to-end in the UI. Same for
 attachment picking through the Flutter file picker (the API layer was verified directly instead).
 
+### Feature 14 — Notifications, in-app + push (2026-08-01)
+Closed the last genuine gap from `PeerTute missing features.md`: an in-app notification tab
+plus real push via FCM, spec+plan committed under `documentation/specs/` and
+`documentation/plans/` (2026-08-01).
+
+- **New `notification`/`device_token` tables** (migration `0020`) and a new
+  `NotificationsModule` (`api/src/notifications/`). `NotificationsService.notify()`/
+  `.notifyMany()` is the single entry point sixteen trigger points across bookings,
+  messages, group sessions, tutoring requests, reviews, subscriptions, and verification now
+  call — additive only, no existing endpoint's response shape changed.
+- **Push goes through a swappable `PushProvider`** (mirrors the existing
+  `StorageProvider`/`MomoGateway` pattern): `NoopPushProvider` by default, `FcmPushProvider`
+  once `FIREBASE_SERVICE_ACCOUNT_JSON` is set. **The feature ships and works end-to-end —
+  DB, in-app tab, all sixteen triggers — without any Firebase project.** Real push delivery
+  is the one piece still gated on the project owner creating a Firebase project and
+  supplying `google-services.json` (Android) + that env var (API) — the same category of
+  external Cloud Console setup that stalled Google Sign-In (Feature 3).
+  - Deliberately did **not** apply the Google Services Gradle plugin or add
+    `google-services.json` to the Flutter app — applying that plugin without the real file
+    present breaks the Android build for everyone, not just push. `firebase_core`/
+    `firebase_messaging`/`flutter_local_notifications` are added at the Dart level only;
+    `Firebase.initializeApp()` is wrapped so its failure (no project configured) leaves push
+    silently inert rather than crashing.
+- **Privacy rule enforced and e2e-tested**: the tutoring-request `request_interest`
+  notification goes only to the requesting student and never names or counts other
+  interested tutors — this codebase already shipped one real bug in exactly this area
+  (`4a5b461`), so this got its own explicit test assertion, not just code-review attention.
+- Bell + unread badge live in `AppShell`'s `AppBar` (not a 5th tab). New 30s foreground poll
+  for the badge — push can't update an in-foreground badge, and push isn't live yet anyway.
+  Tapping a notification (in-app or, once configured, a real push) routes through one shared
+  `notificationDestination()` function.
+
+Two real bugs found only by running the app on the `peertute_qa` emulator, not by
+`flutter analyze` or per-task review:
+- `NotificationsScreen._load()` used `setState(() => _future = api.call())` — Dart allows a
+  non-void arrow body where `void Function()` is expected (the return value is discarded at
+  compile time), but Flutter's `setState()` throws at runtime if that discarded value is a
+  `Future`. Fixed with a block body.
+- `flutter_local_notifications` needs core library desugaring enabled in
+  `android/app/build.gradle.kts` regardless of Firebase setup — a real build failure,
+  unrelated to credentials, that only surfaced when actually building the APK.
+Also caught: `flutter_local_notifications` 22.x's `initialize()`/`show()` use named
+parameters, not the positional shape assumed while planning from an older version; and the
+FCM push payload originally omitted the notification `type`, which the shared
+`notificationDestination()` needs to disambiguate notifications that share a data key (e.g.
+`message_received` vs. `review_received`, both carrying only `sessionId`).
+
+Verified on-device (dark mode; light mode not separately re-verified — the screen uses only
+theme-token `AppColors.*` getters, the same pattern as every other screen, so risk there is
+low): badge count rendering/updating, unread-vs-read row styling, mark-all-read, and
+deep-link navigation including a graceful "not found" state (not a crash) for a stale id.
+Migration `0020`. `nest build` clean, `flutter analyze` clean, **173/177 e2e passing** — the
+4 failures are the pre-existing, unrelated `subscriptions.e2e-spec.ts` gap (that suite
+requires `SUBSCRIPTION_PRICE_ZMW`, deliberately left unset per the project's pricing
+decision).
+
+**Not done this session**: the actual Firebase project / credentials (owner action,
+external to this codebase); "request closed" notice to non-chosen tutors (deferred, see the
+design doc); notification preferences/muting (deferred); deep-linking for
+`verification_approved`/`verification_rejected` (no single obvious destination screen
+existed — left as mark-read-only rather than guessing one).
+
 ## Open business decisions (do not guess — ask)
 
 1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — **deliberately deferred**
@@ -586,10 +651,8 @@ project owner's own addendum recognized these as one build, not two — see that
   (Feature 3, built then deliberately hidden pre-V1), profile settings (Feature 13),
   school/program/year/course on tutor signup (satisfied by Feature 11's redesign — the
   "school" dropdown was dropped on the owner's explicit instruction rather than built).
-  **The one item from that file still genuinely unbuilt is notifications** — both in-app (a
-  notification tab for request approvals/denials) and external (OS push with sound/vibration).
-  Verified absent: no notification feature anywhere in `app/lib` or `api/src`, and no push or
-  local-notification package in `app/pubspec.yaml`. This is the most obvious next feature.
+  **Notifications — the one remaining item from that file — shipped as Feature 14 below.**
+  `PeerTute missing features.md` is now fully addressed.
 - Longer list of explicitly-future items (AI matching, video/screen-share/whiteboard, session
   recording, referrals, campus ambassador program, etc.) in the strategy doc §14 — reasonable
   backlog, nothing urgent.
