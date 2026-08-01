@@ -139,8 +139,11 @@ class PeerApi {
         await _api.get('/group-sessions/mine?$q') as Map<String, dynamic>, GroupSessionSummary.fromJson);
   }
 
-  Future<List<GroupMessage>> groupMessages(String groupSessionId) async {
-    final res = await _api.get('/group-sessions/$groupSessionId/messages') as Map<String, dynamic>;
+  Future<List<GroupMessage>> groupMessages(String groupSessionId, {String? after}) async {
+    final path = after == null
+        ? '/group-sessions/$groupSessionId/messages'
+        : '/group-sessions/$groupSessionId/messages?after=$after';
+    final res = await _api.get(path) as Map<String, dynamic>;
     return _list(res['items'], GroupMessage.fromJson);
   }
 

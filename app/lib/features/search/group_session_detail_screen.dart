@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
@@ -8,6 +9,10 @@ import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../session/review_sheet.dart';
 
+/// Group session detail + discussion thread. The thread polls for new messages every 4s
+/// (see _fetchNewMessages()) the same way session_chat_screen.dart and request_chat_screen.dart
+/// do — previously this screen had no live-update mechanism at all, only loading messages
+/// once and relying on the sender's own post-send reload to see anything new.
 class GroupSessionDetailScreen extends StatefulWidget {
   const GroupSessionDetailScreen({super.key, required this.groupSessionId});
   final String groupSessionId;
@@ -26,9 +31,20 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   final _messageController = TextEditingController();
   bool _sendingMessage = false;
   PlatformFile? _pendingFile;
+  Timer? _poll;
+
+  @override
+  void initState() {
+    super.initState();
+    // Polls only once the first load actually kicks off (build() gates that on
+    // isParticipant/isTutor) — a non-participant never populates _messages, so this stays a
+    // harmless no-op for them rather than hitting the participant-gated endpoint every tick.
+    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _fetchNewMessages());
+  }
 
   @override
   void dispose() {
+    _poll?.cancel();
     _messageController.dispose();
     super.dispose();
   }
@@ -43,6 +59,22 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
       // Best-effort: a failed message load shouldn't block viewing session details.
     } finally {
       if (mounted) setState(() => _loadingMessages = false);
+    }
+  }
+
+  /// Incremental poll — mirrors session_chat_screen.dart's _fetchNew(): fetch only what's
+  /// newer than the last message we have, falling back to a full load if we don't have a
+  /// baseline yet.
+  Future<void> _fetchNewMessages() async {
+    if (!_messagesRequested) return;
+    if (_messages.isEmpty) return _loadMessages();
+    try {
+      final newer = await _api.groupMessages(widget.groupSessionId, after: _messages.last.id);
+      if (newer.isNotEmpty && mounted) {
+        setState(() => _messages.addAll(newer));
+      }
+    } catch (_) {
+      // Transient — the next tick tries again.
     }
   }
 
