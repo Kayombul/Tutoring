@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/models.dart';
 import '../../core/peer_api.dart';
+import '../../core/push_service.dart';
 import '../messages/messages_screen.dart';
 import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
@@ -42,12 +43,25 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     // alone can't update an in-foreground badge, and push isn't live until Firebase is
     // configured anyway (see documentation/specs/2026-08-01-notifications-design.md).
     _unreadPoll = Timer.periodic(const Duration(seconds: 30), (_) => _refreshUnreadCount());
+
+    // Tapping a real system push (background/terminated) routes through the same
+    // notificationDestination() an in-app row tap uses.
+    PushService.instance.onNotificationTap = (data) {
+      final type = data['type'];
+      if (type == null) return;
+      final destination = notificationDestination(type, data);
+      if (destination != null) {
+        Navigator.of(context).push(MaterialPageRoute(builder: (_) => destination));
+      }
+      _refreshUnreadCount();
+    };
   }
 
   @override
   void dispose() {
     _unreadPoll?.cancel();
     WidgetsBinding.instance.removeObserver(this);
+    PushService.instance.onNotificationTap = null;
     super.dispose();
   }
 

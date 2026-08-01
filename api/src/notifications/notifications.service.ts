@@ -44,7 +44,11 @@ export class NotificationsService {
     await this.prisma.notification.create({
       data: { user_id: uid, type, title, body, data: data ?? undefined },
     });
-    void this.sendPushBestEffort(uid, title, body, data);
+    // The push payload includes `type` (unlike the stored `data` column, which already has
+    // its own `type` field) so a tapped system notification can route the same way an
+    // in-app row tap does — data alone is ambiguous (e.g. message_received and
+    // review_received both only carry a sessionId key).
+    void this.sendPushBestEffort(uid, title, body, { ...(data ?? {}), type });
   }
 
   /** Same as notify(), for events with more than one recipient. Never include the actor. */

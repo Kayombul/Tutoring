@@ -12,6 +12,40 @@ import '../search/request_chat_screen.dart';
 import '../session/session_detail_screen.dart';
 import '../tutor/subscription_screen.dart';
 
+/// Given a notification's `type` and `data` payload, builds the screen a tap should
+/// open — shared by an in-app row tap (NotificationsScreen) and a real push tap
+/// (PushService.onNotificationTap, wired in AppShell), so the two never drift apart.
+/// `title` is used only as a cosmetic AppBar label for request-thread destinations.
+Widget? notificationDestination(String type, Map<String, String>? data, {String title = ''}) {
+  switch (type) {
+    case 'booking_requested':
+    case 'booking_accepted':
+    case 'booking_declined':
+    case 'booking_cancelled':
+    case 'booking_timeout':
+    case 'review_received':
+      final bookingId = data?['bookingId'] ?? data?['sessionId'];
+      return bookingId == null ? null : SessionDetailScreen(sessionId: bookingId);
+    case 'message_received':
+      final sessionId = data?['sessionId'];
+      return sessionId == null ? null : SessionChatScreen(sessionId: sessionId, title: title);
+    case 'group_session_joined':
+    case 'group_message_received':
+    case 'group_session_reminder':
+      final groupSessionId = data?['groupSessionId'];
+      return groupSessionId == null ? null : GroupSessionDetailScreen(groupSessionId: groupSessionId);
+    case 'request_interest':
+    case 'request_message_received':
+      final interestId = data?['interestId'];
+      return interestId == null ? null : RequestChatScreen(interestId: interestId, tutorName: title);
+    case 'subscription_grace':
+    case 'subscription_lapsed':
+      return const SubscriptionScreen();
+    default:
+      return null;
+  }
+}
+
 /// The full notification list, opened from AppShell's bell icon. Tapping a row marks it
 /// read and deep-links to the relevant screen using the notification's `data` payload.
 class NotificationsScreen extends StatefulWidget {
@@ -50,41 +84,9 @@ class _NotificationsScreenState extends State<NotificationsScreen> {
     if (!n.read) {
       unawaited(_api.markNotificationRead(n.id));
     }
-    final data = n.data;
-    Widget? destination;
-    switch (n.type) {
-      case 'booking_requested':
-      case 'booking_accepted':
-      case 'booking_declined':
-      case 'booking_cancelled':
-      case 'booking_timeout':
-      case 'review_received':
-        final bookingId = data?['bookingId'] ?? data?['sessionId'];
-        if (bookingId != null) destination = SessionDetailScreen(sessionId: bookingId);
-      case 'message_received':
-        final sessionId = data?['sessionId'];
-        if (sessionId != null) {
-          destination = SessionChatScreen(sessionId: sessionId, title: n.title);
-        }
-      case 'group_session_joined':
-      case 'group_message_received':
-      case 'group_session_reminder':
-        final groupSessionId = data?['groupSessionId'];
-        if (groupSessionId != null) {
-          destination = GroupSessionDetailScreen(groupSessionId: groupSessionId);
-        }
-      case 'request_interest':
-      case 'request_message_received':
-        final interestId = data?['interestId'];
-        if (interestId != null) {
-          destination = RequestChatScreen(interestId: interestId, tutorName: n.title);
-        }
-      case 'subscription_grace':
-      case 'subscription_lapsed':
-        destination = const SubscriptionScreen();
-    }
+    final destination = notificationDestination(n.type, n.data, title: n.title);
     if (destination != null && mounted) {
-      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => destination!));
+      await Navigator.of(context).push(MaterialPageRoute(builder: (_) => destination));
     }
     _load();
   }

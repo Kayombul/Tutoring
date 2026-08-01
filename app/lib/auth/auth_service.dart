@@ -1,5 +1,7 @@
+import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
+import '../core/push_service.dart';
 import 'models.dart';
 
 enum GoogleSignInOutcome { loggedIn, needsPhone }
@@ -92,6 +94,7 @@ class AuthService extends ChangeNotifier {
     if (_api.hasSession) {
       try {
         _user = AppUser.fromJson(await _api.get('/auth/me') as Map<String, dynamic>);
+        unawaited(PushService.instance.registerForCurrentUser(_api));
       } catch (_) {
         await _api.clearTokens();
         _user = null;
@@ -151,6 +154,7 @@ class AuthService extends ChangeNotifier {
         await _api.post('/auth/logout', {'refreshToken': rt});
       } catch (_) {/* best effort */}
     }
+    await PushService.instance.unregister(_api);
     await _api.clearTokens();
   }
 
@@ -161,6 +165,7 @@ class AuthService extends ChangeNotifier {
     await _api.delete('/auth/me');
     _user = null;
     _activeRole = AppRole.student;
+    await PushService.instance.unregister(_api);
     await _api.clearTokens();
     notifyListeners();
   }
@@ -188,6 +193,7 @@ class AuthService extends ChangeNotifier {
     await _api.setTokens(res['accessToken'] as String, res['refreshToken'] as String);
     _user = AppUser.fromJson(res['user'] as Map<String, dynamic>);
     _activeRole = _user!.isTutor && !_user!.isStudent ? AppRole.tutor : AppRole.student;
+    unawaited(PushService.instance.registerForCurrentUser(_api));
     notifyListeners();
   }
 
