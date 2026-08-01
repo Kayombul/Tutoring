@@ -1,6 +1,9 @@
 import request from 'supertest';
+import { Client } from 'pg';
 
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
+const DB_URL =
+  process.env.DATABASE_URL ?? 'postgresql://peertute:peertute@127.0.0.1:5433/peertute';
 const password = 'SuperSecret123';
 const tag = `notif_${Date.now()}`;
 
@@ -53,4 +56,121 @@ describe('Notifications — core (e2e)', () => {
       .set(auth())
       .send({ token: `${tag}_device2`, platform: 'toaster' })
       .expect(400));
+});
+
+describe('Notifications — booking lifecycle (e2e)', () => {
+  const btag = `notifbk_${Date.now()}`;
+  let db: Client;
+  let studentToken: string;
+  let tutorToken: string;
+  let tutorId: string;
+  let courseId: string;
+
+  const post = (path: string, tok: string, body?: object) =>
+    request(BASE).post(path).set('Authorization', `Bearer ${tok}`).send(body ?? {});
+  const get = (path: string, tok: string) =>
+    request(BASE).get(path).set('Authorization', `Bearer ${tok}`);
+
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${btag}_${name}@peertute.test`, password, name, phone: '+260970005100' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  const newBooking = async (studentTok: string) =>
+    (await post('/api/bookings', studentTok, { tutorId, courseId }).expect(201)).body.id as string;
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+
+    const student = await signup('Student');
+    studentToken = student.token;
+    const tutor = await signup('Tutor');
+    tutorToken = tutor.token;
+    tutorId = tutor.id;
+
+    const unis = await get('/api/universities', studentToken).expect(200);
+    const schools = await get(`/api/universities/${unis.body[0].id}/schools`, studentToken).expect(200);
+    const programs = await get(`/api/schools/${schools.body[0].id}/programs`, studentToken).expect(200);
+    const courses = await get(`/api/programs/${programs.body[0].id}/courses`, studentToken).expect(200);
+    courseId = courses.body[0].id;
+
+    await post('/api/me/tutor-registration', tutorToken, {
+      universityId: unis.body[0].id,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [tutorId]);
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${btag}_%`]);
+    await db.end();
+  });
+
+  it('notifies the tutor when a booking is requested', async () => {
+    const bookingId = await newBooking(studentToken);
+    const notifs = await get('/api/me/notifications', tutorToken).expect(200);
+    expect(
+      notifs.body.items.some(
+        (n: { type: string; data: { bookingId?: string } | null }) =>
+          n.type === 'booking_requested' && n.data?.bookingId === bookingId,
+      ),
+    ).toBe(true);
+  });
+
+  it('notifies the student when the tutor accepts', async () => {
+    const bookingId = await newBooking(studentToken);
+    await post(`/api/bookings/${bookingId}/accept`, tutorToken).expect(200);
+    const notifs = await get('/api/me/notifications', studentToken).expect(200);
+    expect(
+      notifs.body.items.some(
+        (n: { type: string; data: { bookingId?: string } | null }) =>
+          n.type === 'booking_accepted' && n.data?.bookingId === bookingId,
+      ),
+    ).toBe(true);
+  });
+
+  it('notifies the student when the tutor declines', async () => {
+    const bookingId = await newBooking(studentToken);
+    await post(`/api/bookings/${bookingId}/decline`, tutorToken).expect(200);
+    const notifs = await get('/api/me/notifications', studentToken).expect(200);
+    expect(
+      notifs.body.items.some(
+        (n: { type: string; data: { bookingId?: string } | null }) =>
+          n.type === 'booking_declined' && n.data?.bookingId === bookingId,
+      ),
+    ).toBe(true);
+  });
+
+  it('notifies the other party when a booking is cancelled', async () => {
+    const bookingId = await newBooking(studentToken);
+    await post(`/api/bookings/${bookingId}/accept`, tutorToken).expect(200);
+    await post(`/api/bookings/${bookingId}/cancel`, studentToken).expect(200);
+    const notifs = await get('/api/me/notifications', tutorToken).expect(200);
+    expect(
+      notifs.body.items.some(
+        (n: { type: string; data: { bookingId?: string } | null }) =>
+          n.type === 'booking_cancelled' && n.data?.bookingId === bookingId,
+      ),
+    ).toBe(true);
+  });
+
+  it('notifies the student when a request times out via the sweep', async () => {
+    const bookingId = await newBooking(studentToken);
+    await db.query(`UPDATE booking_session SET request_expires_at = now() - interval '1 hour' WHERE id=$1`, [
+      bookingId,
+    ]);
+    await post('/api/maintenance/session-sweep', studentToken).expect(200);
+    const notifs = await get('/api/me/notifications', studentToken).expect(200);
+    expect(
+      notifs.body.items.some(
+        (n: { type: string; data: { bookingId?: string } | null }) =>
+          n.type === 'booking_timeout' && n.data?.bookingId === bookingId,
+      ),
+    ).toBe(true);
+  });
 });

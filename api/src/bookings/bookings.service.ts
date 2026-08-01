@@ -12,6 +12,7 @@ import { CreateBookingDto } from './dto/create-booking.dto';
 import { SetLocationDto } from './dto/set-location.dto';
 import { ListBookingsDto } from './dto/list-bookings.dto';
 import { EngagementService } from '../engagement/engagement.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma, session_status, timer_agreement } from '../generated/prisma/client';
 
 const HOUR_MS = 3_600_000;
@@ -44,6 +45,7 @@ export class BookingsService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly engagement: EngagementService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   async createBooking(studentId: string, dto: CreateBookingDto) {
@@ -100,7 +102,15 @@ export class BookingsService {
         request_expires_at: new Date(Date.now() + this.requestTimeoutHours() * HOUR_MS),
       },
     });
-    return this.fetchAndMap(created.id);
+    const mapped = await this.fetchAndMap(created.id);
+    await this.notifications.notify(
+      dto.tutorId,
+      'booking_requested',
+      'New booking request',
+      `${mapped.student.name} requested a session for ${mapped.course.title}`,
+      { bookingId: mapped.id },
+    );
+    return mapped;
   }
 
   async accept(userId: string, sessionId: string) {
@@ -139,6 +149,13 @@ export class BookingsService {
       );
     }
     await this.prisma.$transaction(ops);
+    await this.notifications.notify(
+      session.student_id.toString(),
+      'booking_accepted',
+      'Booking accepted',
+      'Your tutor accepted your session request.',
+      { bookingId: session.id.toString() },
+    );
     return this.fetchAndMap(session.id);
   }
 
@@ -151,16 +168,31 @@ export class BookingsService {
       throw new ConflictException(`Cannot decline a ${session.status} session`);
     }
     await this.setStatus(session.id, session_status.declined);
+    await this.notifications.notify(
+      session.student_id.toString(),
+      'booking_declined',
+      'Booking declined',
+      'Your tutor declined your session request.',
+      { bookingId: session.id.toString() },
+    );
     return this.fetchAndMap(session.id);
   }
 
   async cancel(userId: string, sessionId: string) {
-    const { session } = await this.loadParticipant(userId, sessionId);
+    const { session, role } = await this.loadParticipant(userId, sessionId);
     // FR-4.7: only before the session reaches in_progress.
     if (session.status !== session_status.requested && session.status !== session_status.confirmed) {
       throw new ConflictException('A session can only be cancelled before it starts');
     }
     await this.setStatus(session.id, session_status.cancelled);
+    const otherPartyId = role === 'student' ? session.tutor_id : session.student_id;
+    await this.notifications.notify(
+      otherPartyId.toString(),
+      'booking_cancelled',
+      'Booking cancelled',
+      'A session you were part of was cancelled.',
+      { bookingId: session.id.toString() },
+    );
     return this.fetchAndMap(session.id);
   }
 

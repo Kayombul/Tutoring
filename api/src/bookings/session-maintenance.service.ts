@@ -2,6 +2,7 @@ import { Injectable, Logger } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { Cron, CronExpression } from '@nestjs/schedule';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma, session_status, timer_agreement } from '../generated/prisma/client';
 
 export interface SweepResult {
@@ -26,6 +27,7 @@ export class SessionMaintenanceService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Cron(CronExpression.EVERY_MINUTE)
@@ -49,11 +51,25 @@ export class SessionMaintenanceService {
 
   /** Auto-decline booking requests nobody answered in time (FR-4.2). */
   async expireRequests(): Promise<number> {
-    const res = await this.prisma.booking_session.updateMany({
+    const expiring = await this.prisma.booking_session.findMany({
       where: { status: session_status.requested, request_expires_at: { lt: new Date() } },
+      select: { id: true, student_id: true },
+    });
+    if (expiring.length === 0) return 0;
+    await this.prisma.booking_session.updateMany({
+      where: { id: { in: expiring.map((s) => s.id) } },
       data: { status: session_status.expired, updated_at: new Date() },
     });
-    return res.count;
+    for (const s of expiring) {
+      await this.notifications.notify(
+        s.student_id.toString(),
+        'booking_timeout',
+        'Request timed out',
+        'Your booking request timed out with no response.',
+        { bookingId: s.id.toString() },
+      );
+    }
+    return expiring.length;
   }
 
   /**

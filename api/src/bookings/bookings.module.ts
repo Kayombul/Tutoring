@@ -6,9 +6,10 @@ import { MaintenanceController } from './maintenance.controller';
 import { NonProductionGuard } from '../common/non-production.guard';
 import { AuthModule } from '../auth/auth.module';
 import { EngagementModule } from '../engagement/engagement.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [AuthModule, EngagementModule], // AuthModule for JwtAuthGuard; EngagementModule for XP hooks
+  imports: [AuthModule, EngagementModule, NotificationsModule], // AuthModule for JwtAuthGuard; EngagementModule for XP hooks
   controllers: [BookingsController, MaintenanceController],
   providers: [BookingsService, SessionMaintenanceService, NonProductionGuard],
 })
