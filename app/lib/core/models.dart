@@ -803,3 +803,61 @@ class MyReceivedReview {
     );
   }
 }
+
+/// One row in the user's notification list (`GET /me/notifications`).
+class NotificationItem {
+  NotificationItem({
+    required this.id,
+    required this.type,
+    required this.title,
+    required this.body,
+    required this.data,
+    required this.read,
+    required this.createdAt,
+  });
+  final String id;
+  final String type;
+  final String title;
+  final String body;
+  final Map<String, String>? data;
+  final bool read;
+  final DateTime createdAt;
+
+  factory NotificationItem.fromJson(Map<String, dynamic> j) => NotificationItem(
+        id: j['id'] as String,
+        type: j['type'] as String,
+        title: j['title'] as String,
+        body: j['body'] as String,
+        data: (j['data'] as Map<String, dynamic>?)?.map((k, v) => MapEntry(k, v.toString())),
+        read: j['read'] as bool,
+        createdAt: DateTime.parse(j['createdAt'] as String),
+      );
+}
+
+/// A page of notifications plus the account's total unread count
+/// (`GET /me/notifications` — unlike [Paged], this response also carries `unreadCount`
+/// for the AppShell badge, so it gets its own wrapper rather than reusing `Paged<T>`).
+class NotificationsPage {
+  NotificationsPage({
+    required this.items,
+    required this.page,
+    required this.pageSize,
+    required this.total,
+    required this.unreadCount,
+  });
+  final List<NotificationItem> items;
+  final int page;
+  final int pageSize;
+  final int total;
+  final int unreadCount;
+
+  factory NotificationsPage.fromJson(Map<String, dynamic> j) => NotificationsPage(
+        items: (j['items'] as List<dynamic>)
+            .map((e) => NotificationItem.fromJson(e as Map<String, dynamic>))
+            .toList(),
+        page: j['page'] as int? ?? 1,
+        pageSize: j['pageSize'] as int? ?? 20,
+        total: j['total'] as int? ?? 0,
+        unreadCount: j['unreadCount'] as int? ?? 0,
+      );
+}

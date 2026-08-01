@@ -414,4 +414,23 @@ class PeerApi {
     final r = await _api.get('/me/dashboard');
     return StudentDashboard.fromJson(r as Map<String, dynamic>);
   }
+
+  Future<NotificationsPage> listNotifications({int page = 1}) async {
+    final r = await _api.get('/me/notifications?page=$page');
+    return NotificationsPage.fromJson(r as Map<String, dynamic>);
+  }
+
+  Future<int> unreadNotificationCount() async {
+    final r = await _api.get('/me/notifications/unread-count');
+    return (r as Map<String, dynamic>)['count'] as int;
+  }
+
+  Future<void> markNotificationRead(String id) => _api.post('/me/notifications/$id/read');
+
+  Future<void> markAllNotificationsRead() => _api.post('/me/notifications/read-all');
+
+  Future<void> registerDeviceToken(String token, String platform) =>
+      _api.post('/me/device-tokens', {'token': token, 'platform': platform});
+
+  Future<void> unregisterDeviceToken(String token) => _api.delete('/me/device-tokens/$token');
 }
