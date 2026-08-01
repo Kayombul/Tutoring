@@ -421,13 +421,13 @@ class _TutorCard extends StatelessWidget {
 /// Featured-carousel version of a tutor card, for the dashboard's "Recommended tutors"
 /// row only — the main search-results list keeps using `_TutorCard` unchanged.
 class _RecommendedTutorCard extends StatelessWidget {
-  const _RecommendedTutorCard({required this.tutor, required this.onTap});
+  const _RecommendedTutorCard({required this.tutor});
   final TutorSummary tutor;
-  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final api = context.read<PeerApi>();
+    final course = tutor.course;
     return _CarouselCardFrame(
       avatar: InitialsAvatar(
         tutor.name,
@@ -438,7 +438,10 @@ class _RecommendedTutorCard extends StatelessWidget {
       badgeIcon: Icons.school_rounded,
       title: Text(tutor.name,
           maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
-      subtitle: tutor.university?.name ?? 'PeerTute tutor',
+      // Names the course this recommendation is anchored to (the student's own recent
+      // search history, or — cold start — the tutor's own first specialization), rather
+      // than just the university, so the card explains *why* this tutor showed up here.
+      subtitle: course != null ? course.label : (tutor.university?.name ?? 'PeerTute tutor'),
       footer: Row(children: [
         _CarouselStat(
           icon: Icons.star_rounded,
@@ -453,7 +456,11 @@ class _RecommendedTutorCard extends StatelessWidget {
             color: AppColors.tealDark,
           ),
       ]),
-      onTap: onTap,
+      onTap: course == null
+          ? () {}
+          : () => Navigator.of(context).push(MaterialPageRoute(
+                builder: (_) => TutorDetailScreen(tutorId: tutor.id, courseId: course.id),
+              )),
     );
   }
 }
@@ -531,7 +538,7 @@ class _StudentDashboard extends StatelessWidget {
                     clipBehavior: Clip.none,
                     itemCount: d.recommendedTutors.length,
                     itemBuilder: (_, i) =>
-                        _RecommendedTutorCard(tutor: d.recommendedTutors[i], onTap: () {}),
+                        _RecommendedTutorCard(tutor: d.recommendedTutors[i]),
                     separatorBuilder: (_, _) => const SizedBox(width: 12),
                   ),
                 ),

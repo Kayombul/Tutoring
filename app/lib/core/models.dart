@@ -54,6 +54,7 @@ class TutorSummary {
     required this.completedSessionCount,
     required this.experienceLevel,
     required this.occupied,
+    this.course,
   });
   final String id;
   final String name;
@@ -68,6 +69,9 @@ class TutorSummary {
   final int completedSessionCount;
   final String experienceLevel;
   final bool occupied;
+  /// The course that earned this tutor a "Recommended tutors" slot on the student
+  /// dashboard (`GET /me/dashboard` only — absent from the plain tutor-search response).
+  final Course? course;
 
   factory TutorSummary.fromJson(Map<String, dynamic> j) => TutorSummary(
         id: j['id'] as String,
@@ -84,6 +88,7 @@ class TutorSummary {
         completedSessionCount: j['completedSessionCount'] as int? ?? 0,
         experienceLevel: j['experienceLevel'] as String? ?? 'new',
         occupied: j['occupied'] as bool? ?? false,
+        course: j['course'] == null ? null : Course.fromJson(j['course'] as Map<String, dynamic>),
       );
 }
 
