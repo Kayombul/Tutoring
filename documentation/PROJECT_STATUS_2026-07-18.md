@@ -634,6 +634,45 @@ instead of doing nothing. `nest build` clean, `flutter analyze` clean, **163/163
 passing**. Light mode not separately re-verified for the carousel redesign — same
 theme-token-only (`AppColors.*`) approach as the rest of the app.
 
+### Feature 16 — Admin console header didn't follow theme switch (2026-08-01)
+`.topbar`'s background in `admin/src/styles.css` was a hardcoded `rgba(255, 255, 255, 0.86)`
+— the one place in that file that didn't route through a themed CSS variable, so the header
+stayed a translucent white bar under `[data-theme="dark"]` regardless of the toggle. Added
+`--topbar-bg` (defined in both `:root` and `[data-theme="dark"]`, same alpha as `--surface`)
+so the frosted-glass header actually re-themes now.
+
+Verified via Chrome DevTools Protocol rather than simulated mouse input (which wasn't
+reliably reaching this app's web form fields all session — logged in via a direct `fetch()`
++ localStorage token injection instead of the login form): toggled `data-theme`
+programmatically and confirmed the computed `.topbar` background actually changes
+(`rgba(255,255,255,0.86)` light → `rgba(23,31,40,0.86)` dark), screenshotted both. `admin`
+build clean.
+
+### Feature 17 — Group session chat had no live-update mechanism at all (2026-08-01)
+Of the three chat surfaces, group-session chat was the odd one out: 1:1 session chat and the
+tutoring-request thread both already polled every 4s; group chat only loaded messages once
+on open and updated again only when *you* sent one — another participant's message never
+appeared until you left the screen and came back.
+
+- Backend: `GET /group-sessions/:id/messages` gained `after`/`before`/`limit` query params
+  (new `ListGroupMessagesDto`, mirrors `messages/dto/list-messages.dto.ts` exactly), so
+  `group-sessions.service.ts#listGroupMessages()` now supports the same incremental-fetch
+  contract session chat already used instead of always returning the full thread.
+- Flutter: `group_session_detail_screen.dart` now polls every 4s via `_fetchNewMessages()`,
+  copying `session_chat_screen.dart`'s `_fetchNew()` pattern (fetch only what's newer than
+  the last message held, falling back to a full load if there's no baseline yet) — gated on
+  `_messagesRequested` so it's a harmless no-op for a non-participant who never populates
+  `_messages` in the first place.
+- Noted, not fixed here: the tutoring-request thread's own poll still re-fetches the whole
+  thread every tick rather than using `after` (see "Other pending items" below) — left alone
+  since it's low-volume and out of scope for this pass.
+
+Verified end-to-end on-device (`peertute_qa` emulator, group session id 353): inserted a new
+group message directly in Postgres (simulating another participant sending one) while the
+detail screen sat open with zero interaction, and it appeared automatically within one poll
+tick — no manual refresh. New e2e test asserts the `after=` contract directly. `nest build`
+clean, `flutter analyze` clean, **164/164 e2e passing**.
+
 ## Open business decisions (do not guess — ask)
 
 1. ~~Subscription price~~ **CONFIRMED (2026-08-01): K69/month flat.** `SUBSCRIPTION_PRICE_ZMW=69`
@@ -695,7 +734,14 @@ project owner's own addendum recognized these as one build, not two — see that
 - `session_completed_paid` XP hook at session close (only review-XP hooks ship today).
 - `session_share` UI (FR-2.11/3.10).
 - FR-7.2 60-day no-booking search deprioritization.
-- Realtime WebSocket chat (polling today).
+- **Realtime chat is still polling, not WebSocket** — but as of 2026-08-01 all three thread
+  types now poll (previously group chat had *no* live-update mechanism at all, only loading
+  once; see Feature 16 below). A real WebSocket gateway remains future work — see that
+  Feature's write-up for the tradeoff reasoning on why polling was kept for now. One
+  remaining inconsistency: 1:1 session chat and group chat both poll incrementally
+  (`after=<lastId>`); the tutoring-request thread (`request_chat_screen.dart`) still
+  re-fetches the whole thread every 4s — low-volume threads, so not urgent, but worth
+  aligning if that screen gets touched again.
 - Richer admin analytics (FR-9.6) — the tutor analytics dashboard (Feature 4) was scoped
   Flutter-only by explicit decision, so this is still unaddressed on the admin side.
 - **Search-appearances tracking** — deferred from Feature 4: would need an event fired per
@@ -703,12 +749,7 @@ project owner's own addendum recognized these as one build, not two — see that
   can return many rows per request) that needs its own design pass on batching/sampling.
   The `tutor_analytics_event` schema (Feature 4) already supports adding this as a new
   `event_type` enum value with no further migration.
-- **Dead "Recommended tutors" tap target** (found during Feature 13 QA, pre-existing, not
-  caused by that work): the student dashboard's Recommended-tutors card passes
-  `onTap: () {}` — a literal no-op — so tapping a recommended tutor does nothing, while the
-  identical `_TutorCard` in the search-results list navigates correctly.
-  `app/lib/features/search/search_screen.dart`, the `d.recommendedTutors` loop. Small fix,
-  left alone only because it was out of scope mid-QA.
+- ~~Dead "Recommended tutors" tap target~~ **FIXED as part of Feature 15.**
 - Drift to revisit if touched: `tutor_profile.subscription_state` duplicates
   `subscription.status` (synced in code, not a real bug); stale `uml/*.mermaid` diagram.
 - Deferred by explicit choice during the Google Sign-In review: a genuine concurrent
