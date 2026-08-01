@@ -347,7 +347,12 @@ describe('Notifications — requests, reviews, subscriptions, verification (e2e)
   };
 
   beforeAll(async () => {
-    db = new Client({ connectionString: DB_URL });
+    // Pinned to UTC to match PrismaService's own connection (see prisma.service.ts) — the
+    // grace/lapse test below backdates a DATE column (subscription.grace_until) via raw
+    // now()-relative SQL, and a session-timezone mismatch between this client and the app's
+    // UTC-pinned one can put the two on different sides of a calendar-day boundary right
+    // around real-world UTC midnight, even though both are "correct" in their own timezone.
+    db = new Client({ connectionString: DB_URL, options: '-c timezone=UTC' });
     await db.connect();
   });
 

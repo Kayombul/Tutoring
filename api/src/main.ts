@@ -17,10 +17,23 @@ async function bootstrap() {
   app.useGlobalPipes(new ValidationPipe({ whitelist: true, transform: true }));
 
   const config = app.get(ConfigService);
-  // Allow browser clients (admin app via Vite proxy, Flutter web dev server) to call the
-  // API cross-origin outside production. Lock this to known origins for a real deployment.
+  // Outside production: allow any origin (admin app via Vite proxy, Flutter web dev server).
+  // In production: the admin console is typically hosted on a different origin than this
+  // API (e.g. a separate Vercel/Netlify/Railway static deploy) and needs an explicit
+  // allowlist — CORS_ORIGINS is a comma-separated list of exact origins
+  // (e.g. "https://console.peertute.app"). Left unset, production has no CORS handling at
+  // all, which silently blocks any browser client on a different origin (the Flutter app
+  // itself is unaffected either way, since native HTTP requests aren't subject to CORS).
   if (config.get<string>('NODE_ENV') !== 'production') {
     app.enableCors({ origin: true, credentials: true });
+  } else {
+    const allowedOrigins = (config.get<string>('CORS_ORIGINS') ?? '')
+      .split(',')
+      .map((o) => o.trim())
+      .filter(Boolean);
+    if (allowedOrigins.length > 0) {
+      app.enableCors({ origin: allowedOrigins, credentials: true });
+    }
   }
 
   const port = config.get<number>('PORT') ?? 3000;
