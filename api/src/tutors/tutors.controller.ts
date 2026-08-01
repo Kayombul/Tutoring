@@ -12,7 +12,8 @@ export class TutorsController {
 
   // GET /api/tutors?courseId=&minRate=&maxRate=&universityId=&meetupLocationId=&mode=&experienceLevel=&q=&availableOnly=&page=&pageSize=
   @Get()
-  search(@Query() dto: SearchTutorsDto) {
+  search(@Query() dto: SearchTutorsDto, @CurrentUser() user: AuthUser) {
+    void this.tutors.recordCourseSearch(user.userId, dto.courseId);
     return this.tutors.search(dto);
   }
 

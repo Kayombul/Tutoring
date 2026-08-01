@@ -257,6 +257,31 @@ export class TutorsService {
   }
 
   /**
+   * Records that this user searched tutors for a given course — feeds
+   * DashboardService's "Recommended tutors" relevance. Best-effort (never breaks the
+   * search response): upserts one row per (student, course), bumping `searched_at`, so
+   * repeat searches for the same course don't grow the table unboundedly. Deliberately
+   * called from the controller, not from inside search() itself — dashboard.service.ts
+   * also calls search() to build recommendations, and recording those internal calls
+   * would create a feedback loop where recommendations perpetuate themselves regardless
+   * of the student's actual search activity.
+   */
+  async recordCourseSearch(userId: string, courseId?: string): Promise<void> {
+    if (!courseId) return;
+    try {
+      const uid = toBigId(userId);
+      const cid = toBigId(courseId, 'courseId');
+      await this.prisma.course_search_history.upsert({
+        where: { student_id_course_id: { student_id: uid, course_id: cid } },
+        create: { student_id: uid, course_id: cid },
+        update: { searched_at: new Date() },
+      });
+    } catch (err) {
+      this.logger.warn(`course-search-history record failed: ${(err as Error).message}`);
+    }
+  }
+
+  /**
    * Five evenly-spaced, growth-friendly tiers by all-time completed-session count (not
    * range-scoped like the tutor analytics dashboard's own stat) — see
    * documentation/specs/2026-07-20-experience-level-search-filter-design.md. Keep these

@@ -53,6 +53,7 @@ model app_user {
   booking_session_booking_session_tutor_idToapp_user                  booking_session[]           @relation("booking_session_tutor_idToapp_user")
   course                                                              course[]
   course_endorsement                                                  course_endorsement[]
+  course_search_history                                               course_search_history[]
   device_token                                                        device_token[]
   engagement_stats                                                    engagement_stats?
   group_message                                                       group_message[]
@@ -134,20 +135,21 @@ model booking_session {
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
 model course {
-  id                   BigInt                 @id @default(autoincrement())
-  program_id           BigInt
-  code                 String
-  title                String
-  status               catalog_status         @default(approved)
-  submitted_by_user_id BigInt?
-  rejected_at          DateTime?              @db.Timestamptz(6)
-  booking_session      booking_session[]
-  program              program                @relation(fields: [program_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-  app_user             app_user?              @relation(fields: [submitted_by_user_id], references: [id], onUpdate: NoAction)
-  course_endorsement   course_endorsement[]
-  group_session        group_session[]
-  tutor_specialization tutor_specialization[]
-  tutoring_request     tutoring_request[]
+  id                    BigInt                  @id @default(autoincrement())
+  program_id            BigInt
+  code                  String
+  title                 String
+  status                catalog_status          @default(approved)
+  submitted_by_user_id  BigInt?
+  rejected_at           DateTime?               @db.Timestamptz(6)
+  booking_session       booking_session[]
+  program               program                 @relation(fields: [program_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user              app_user?               @relation(fields: [submitted_by_user_id], references: [id], onUpdate: NoAction)
+  course_endorsement    course_endorsement[]
+  course_search_history course_search_history[]
+  group_session         group_session[]
+  tutor_specialization  tutor_specialization[]
+  tutoring_request      tutoring_request[]
 
   @@unique([program_id, code])
   @@index([program_id], map: "idx_course_program")
@@ -653,6 +655,17 @@ model notification {
 
   @@index([user_id, created_at(sort: Desc)], map: "idx_notification_user_created")
   @@index([user_id], map: "idx_notification_user_unread", where: raw("(read_at IS NULL)"))
+}
+
+model course_search_history {
+  student_id  BigInt
+  course_id   BigInt
+  searched_at DateTime @default(now()) @db.Timestamptz(6)
+  course      course   @relation(fields: [course_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+  app_user    app_user @relation(fields: [student_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([student_id, course_id])
+  @@index([student_id, searched_at(sort: Desc)], map: "idx_coursesearchhistory_student_searched")
 }
 
 enum admin_action_type {

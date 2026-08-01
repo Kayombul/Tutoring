@@ -41,9 +41,7 @@ export class DashboardService {
 
     const universityId = sp?.university_id?.toString();
     const [recommendedTutors, upcomingGroupSessions, trendingCourses, testimonials] = await Promise.all([
-      universityId
-        ? this.tutors.search(this.buildTutorsSearchDto(universityId)).then((r) => r.items)
-        : Promise.resolve([]),
+      universityId ? this.recommendedTutors(uid, universityId) : Promise.resolve([]),
       universityId
         ? this.groupSessions
             .search(this.buildGroupSessionsSearchDto(universityId))
@@ -62,13 +60,81 @@ export class DashboardService {
     };
   }
 
+  /**
+   * Recommended tutors, ranked by the student's own recent course searches
+   * (`course_search_history`, most-recently-searched course first) rather than a blanket
+   * university-wide list — recorded by TutorsController.search(), see that method. Each
+   * returned tutor carries the `course` that earned its recommendation, so the Flutter
+   * card has somewhere real to deep-link to.
+   *
+   * Cold start (no search history yet): falls back to the previous blanket
+   * university-wide search, but still attaches each tutor's own first teaching
+   * specialization as `course` — every recommended tutor always has a course to link to,
+   * fixing what would otherwise be a dead tap target on that card.
+   */
+  private async recommendedTutors(studentId: bigint, universityId: string) {
+    const PAGE_SIZE = 5;
+    const recentCourses = await this.prisma.course_search_history.findMany({
+      where: { student_id: studentId },
+      orderBy: { searched_at: 'desc' },
+      take: 3,
+      include: { course: true },
+    });
+
+    if (recentCourses.length === 0) {
+      const { items } = await this.tutors.search(this.buildTutorsSearchDto(universityId));
+      const courseByTutor = await this.primaryCourseByTutor(items.map((t) => toBigId(t.id)));
+      return items.map((t) => ({ ...t, course: courseByTutor.get(t.id) ?? null }));
+    }
+
+    const seen = new Set<string>();
+    const result: unknown[] = [];
+    for (const rc of recentCourses) {
+      if (result.length >= PAGE_SIZE) break;
+      const remaining = PAGE_SIZE - result.length;
+      const { items } = await this.tutors.search(
+        this.buildTutorsSearchDto(universityId, rc.course_id.toString(), remaining),
+      );
+      const course = { id: rc.course.id.toString(), code: rc.course.code, title: rc.course.title };
+      for (const t of items) {
+        if (seen.has(t.id)) continue;
+        seen.add(t.id);
+        result.push({ ...t, course });
+        if (result.length >= PAGE_SIZE) break;
+      }
+    }
+    return result;
+  }
+
+  /** For each tutor id, their first teaching specialization (lowest course_id) — used only
+   *  as the cold-start fallback's "why this tutor" course, since search history is empty. */
+  private async primaryCourseByTutor(
+    tutorIds: bigint[],
+  ): Promise<Map<string, { id: string; code: string; title: string }>> {
+    const map = new Map<string, { id: string; code: string; title: string }>();
+    if (tutorIds.length === 0) return map;
+    const rows = await this.prisma.tutor_specialization.findMany({
+      where: { tutor_id: { in: tutorIds } },
+      orderBy: [{ tutor_id: 'asc' }, { course_id: 'asc' }],
+      include: { course: true },
+    });
+    for (const r of rows) {
+      const key = r.tutor_id.toString();
+      if (!map.has(key)) {
+        map.set(key, { id: r.course.id.toString(), code: r.course.code, title: r.course.title });
+      }
+    }
+    return map;
+  }
+
   /** Constructs a real `SearchTutorsDto` instance (rather than a bare object-literal cast)
    *  so the compiler still checks the shape passed into `TutorsService.search()`. */
-  private buildTutorsSearchDto(universityId: string): SearchTutorsDto {
+  private buildTutorsSearchDto(universityId: string, courseId?: string, pageSize = 5): SearchTutorsDto {
     const dto = new SearchTutorsDto();
     dto.universityId = universityId;
+    if (courseId) dto.courseId = courseId;
     dto.page = 1;
-    dto.pageSize = 5;
+    dto.pageSize = pageSize;
     return dto;
   }
 
