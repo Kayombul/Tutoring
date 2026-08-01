@@ -1,20 +1,32 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Post,
+  Put,
+  Res,
+  UploadedFile,
   UseGuards,
+  UseInterceptors,
 } from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
 import { RefreshDto } from './dto/refresh.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
 import { CompleteGoogleAuthDto } from './dto/complete-google-auth.dto';
+import { UpdateAccountDto } from './dto/update-account.dto';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthResult, AuthUser, PublicUser } from './types';
+
+// Small margin over the business cap (AVATAR_MAX_BYTES in AuthService) so an oversize
+// upload is rejected by the service's explicit check (a clean 400), not by multer.
+const AVATAR_MULTER_CEILING_BYTES = 4194304 + 1048576;
 
 @Controller('auth')
 export class AuthController {
@@ -62,5 +74,49 @@ export class AuthController {
   @Get('me')
   me(@CurrentUser() user: AuthUser): Promise<PublicUser> {
     return this.auth.getPublicUser(user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Put('me')
+  updateMe(@CurrentUser() user: AuthUser, @Body() dto: UpdateAccountDto): Promise<PublicUser> {
+    return this.auth.updateAccount(user.userId, dto);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Post('me/avatar')
+  @HttpCode(200)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: AVATAR_MULTER_CEILING_BYTES } }))
+  uploadAvatar(
+    @CurrentUser() user: AuthUser,
+    @UploadedFile() file: Express.Multer.File,
+  ): Promise<PublicUser> {
+    return this.auth.uploadAvatar(user.userId, file);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Get('me/avatar')
+  async avatar(@CurrentUser() user: AuthUser, @Res() res: Response): Promise<void> {
+    const obj = await this.auth.getAvatar(user.userId);
+    res.set({
+      'Content-Type': obj.contentType,
+      'Content-Length': String(obj.body.length),
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(obj.body);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('me/avatar')
+  @HttpCode(200)
+  deleteAvatar(@CurrentUser() user: AuthUser): Promise<PublicUser> {
+    return this.auth.deleteAvatar(user.userId);
+  }
+
+  @UseGuards(JwtAuthGuard)
+  @Delete('me')
+  @HttpCode(204)
+  async deleteMe(@CurrentUser() user: AuthUser): Promise<void> {
+    await this.auth.deleteAccount(user.userId);
   }
 }

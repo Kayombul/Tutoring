@@ -75,6 +75,7 @@ class _SessionCard extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final view = SessionView(session, myId);
+    final api = context.read<PeerApi>();
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -89,7 +90,12 @@ class _SessionCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            InitialsAvatar(view.counterpartyName, radius: 22),
+            InitialsAvatar(
+              view.counterpartyName,
+              radius: 22,
+              avatarLoader: () => api.fetchUserAvatarBytes(view.counterpartyId),
+              avatarKey: view.counterpartyId,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

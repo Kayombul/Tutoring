@@ -223,7 +223,12 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
           padding: const EdgeInsets.all(14),
           child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
             Row(children: [
-              InitialsAvatar(s.student.name, radius: 20),
+              InitialsAvatar(
+                s.student.name,
+                radius: 20,
+                avatarLoader: () => _api.fetchUserAvatarBytes(s.student.id),
+                avatarKey: s.student.id,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -283,7 +288,12 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
           child: Padding(
             padding: const EdgeInsets.all(14),
             child: Row(children: [
-              InitialsAvatar(s.student.name, radius: 20),
+              InitialsAvatar(
+                s.student.name,
+                radius: 20,
+                avatarLoader: () => _api.fetchUserAvatarBytes(s.student.id),
+                avatarKey: s.student.id,
+              ),
               const SizedBox(width: 12),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

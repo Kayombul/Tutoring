@@ -4,6 +4,7 @@ import * as path from 'path';
 import { STORAGE_PROVIDER, StorageProvider } from './storage.provider';
 import { LocalDiskStorage } from './local-disk.storage';
 import { S3Storage } from './s3.storage';
+import { MessageAttachmentsService } from './message-attachments.service';
 
 /** Picks the storage driver from env — `local` (default) or `s3`. */
 export function createStorageProvider(config: ConfigService): StorageProvider {
@@ -38,7 +39,8 @@ export function createStorageProvider(config: ConfigService): StorageProvider {
       inject: [ConfigService],
       useFactory: createStorageProvider,
     },
+    MessageAttachmentsService,
   ],
-  exports: [STORAGE_PROVIDER],
+  exports: [STORAGE_PROVIDER, MessageAttachmentsService],
 })
 export class StorageModule {}

@@ -109,7 +109,12 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   Widget _header(SessionView view) {
     final s = view.s;
     return Row(children: [
-      InitialsAvatar(view.counterpartyName, radius: 26),
+      InitialsAvatar(
+        view.counterpartyName,
+        radius: 26,
+        avatarLoader: () => _api.fetchUserAvatarBytes(view.counterpartyId),
+        avatarKey: view.counterpartyId,
+      ),
       const SizedBox(width: 14),
       Expanded(
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

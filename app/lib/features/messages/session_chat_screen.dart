@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -29,6 +30,7 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
   bool _loading = true;
   String? _error;
   bool _sending = false;
+  PlatformFile? _pendingFile;
 
   @override
   void initState() {
@@ -73,14 +75,40 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
     } catch (_) {/* transient */}
   }
 
+  Future<void> _pickAttachment() async {
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: kAttachmentExtensions,
+      withData: true,
+    );
+    final f = r?.files.single;
+    if (f != null && mounted) setState(() => _pendingFile = f);
+  }
+
   Future<void> _send() async {
     final text = _input.text.trim();
-    if (text.isEmpty || _sending) return;
+    if ((text.isEmpty && _pendingFile == null) || _sending) return;
     setState(() => _sending = true);
     try {
-      final msg = await _api.sendMessage(widget.sessionId, text);
+      UploadedAttachment? attachment;
+      final file = _pendingFile;
+      if (file != null) {
+        final ext = (file.extension ?? '').toLowerCase();
+        attachment = await _api.uploadMessageAttachment(
+          widget.sessionId,
+          bytes: file.bytes!,
+          filename: file.name,
+          contentType: kAttachmentMimeByExt[ext] ?? 'application/octet-stream',
+        );
+      }
+      final msg = await _api.sendMessage(widget.sessionId, text, attachment: attachment);
       _input.clear();
-      if (mounted) setState(() => _messages.add(msg));
+      if (mounted) {
+        setState(() {
+          _messages.add(msg);
+          _pendingFile = null;
+        });
+      }
       _scrollToBottom();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -140,7 +168,16 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
           border: mine ? null : Border.all(color: AppColors.line),
         ),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-          Text(m.body, style: TextStyle(color: mine ? Colors.white : AppColors.ink, height: 1.3)),
+          if (m.attachment != null) ...[
+            AttachmentBubble(
+              attachment: m.attachment!,
+              fetchBytes: () => _api.fetchMessageAttachmentBytes(widget.sessionId, m.id),
+              mine: mine,
+            ),
+            if (m.body.isNotEmpty) const SizedBox(height: 6),
+          ],
+          if (m.body.isNotEmpty)
+            Text(m.body, style: TextStyle(color: mine ? Colors.white : AppColors.ink, height: 1.3)),
           const SizedBox(height: 3),
           Text(DateFormat.jm().format(m.createdAt),
               style: TextStyle(fontSize: 10.5, color: mine ? Colors.white70 : AppColors.inkSoft)),
@@ -153,22 +190,40 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
     return SafeArea(
       child: Padding(
         padding: const EdgeInsets.fromLTRB(12, 6, 12, 8),
-        child: Row(children: [
-          EmojiPickerButton(controller: _input),
-          Expanded(
-            child: TextField(
-              controller: _input,
-              textInputAction: TextInputAction.send,
-              onSubmitted: (_) => _send(),
-              decoration: const InputDecoration(hintText: 'Message', isDense: true),
+        child: Column(mainAxisSize: MainAxisSize.min, children: [
+          if (_pendingFile != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Chip(
+                  avatar: const Icon(Icons.attach_file_rounded, size: 16),
+                  label: Text(_pendingFile!.name, overflow: TextOverflow.ellipsis),
+                  onDeleted: () => setState(() => _pendingFile = null),
+                ),
+              ),
             ),
-          ),
-          const SizedBox(width: 8),
-          IconButton.filled(
-            onPressed: _sending ? null : _send,
-            icon: const Icon(Icons.send_rounded),
-            style: IconButton.styleFrom(backgroundColor: AppColors.teal),
-          ),
+          Row(children: [
+            IconButton(
+              onPressed: _sending ? null : _pickAttachment,
+              icon: const Icon(Icons.attach_file_rounded),
+            ),
+            EmojiPickerButton(controller: _input),
+            Expanded(
+              child: TextField(
+                controller: _input,
+                textInputAction: TextInputAction.send,
+                onSubmitted: (_) => _send(),
+                decoration: const InputDecoration(hintText: 'Message', isDense: true),
+              ),
+            ),
+            const SizedBox(width: 8),
+            IconButton.filled(
+              onPressed: _sending ? null : _send,
+              icon: const Icon(Icons.send_rounded),
+              style: IconButton.styleFrom(backgroundColor: AppColors.teal),
+            ),
+          ]),
         ]),
       ),
     );

@@ -217,24 +217,61 @@ class GroupSessionDetail {
       );
 }
 
+/// Result of uploading a file to one of the three attachment upload endpoints, echoed
+/// straight back into that surface's send-message call as attachmentKey/Name/Mime/Size.
+class UploadedAttachment {
+  UploadedAttachment({required this.key, required this.name, required this.mime, required this.size});
+  final String key;
+  final String name;
+  final String mime;
+  final int size;
+  factory UploadedAttachment.fromJson(Map<String, dynamic> j) => UploadedAttachment(
+        key: j['key'] as String,
+        name: j['name'] as String,
+        mime: j['mime'] as String,
+        size: j['size'] as int,
+      );
+}
+
+/// One optional file attached to a chat message — a question/solution document etc.
+/// (see documentation for the input-experience-redesign-adjacent messaging work). The
+/// bytes live behind that message's own `.../messages/:id/attachment` endpoint; this is
+/// just the display metadata the send/list endpoints echo back.
+class MessageAttachment {
+  MessageAttachment({required this.name, required this.mime, required this.size});
+  final String name;
+  final String mime;
+  final int size;
+  factory MessageAttachment.fromJson(Map<String, dynamic> j) => MessageAttachment(
+        name: j['name'] as String,
+        mime: j['mime'] as String,
+        size: j['size'] as int,
+      );
+}
+
 class GroupMessage {
   GroupMessage({
     required this.id,
     required this.senderId,
     required this.senderName,
     required this.body,
+    required this.attachment,
     required this.createdAt,
   });
   final String id;
   final String senderId;
   final String senderName;
   final String body;
+  final MessageAttachment? attachment;
   final DateTime createdAt;
   factory GroupMessage.fromJson(Map<String, dynamic> j) => GroupMessage(
         id: j['id'] as String,
         senderId: j['senderId'] as String,
         senderName: j['senderName'] as String,
         body: j['body'] as String,
+        attachment: j['attachment'] == null
+            ? null
+            : MessageAttachment.fromJson(j['attachment'] as Map<String, dynamic>),
         createdAt: DateTime.parse(j['createdAt'] as String),
       );
 }
@@ -453,18 +490,23 @@ class Message {
     required this.senderId,
     required this.senderName,
     required this.body,
+    required this.attachment,
     required this.createdAt,
   });
   final String id;
   final String senderId;
   final String senderName;
   final String body;
+  final MessageAttachment? attachment;
   final DateTime createdAt;
   factory Message.fromJson(Map<String, dynamic> j) => Message(
         id: j['id'] as String,
         senderId: j['senderId'] as String,
         senderName: j['senderName'] as String,
         body: j['body'] as String,
+        attachment: j['attachment'] == null
+            ? null
+            : MessageAttachment.fromJson(j['attachment'] as Map<String, dynamic>),
         createdAt: DateTime.parse(j['createdAt'] as String),
       );
 }
@@ -649,6 +691,7 @@ class RequestMessage {
     required this.senderId,
     required this.senderName,
     required this.body,
+    required this.attachment,
     required this.createdAt,
   });
 
@@ -657,6 +700,7 @@ class RequestMessage {
   final String senderId;
   final String senderName;
   final String body;
+  final MessageAttachment? attachment;
   final String createdAt;
 
   factory RequestMessage.fromJson(Map<String, dynamic> j) => RequestMessage(
@@ -665,6 +709,9 @@ class RequestMessage {
         senderId: j['senderId'] as String,
         senderName: j['senderName'] as String,
         body: j['body'] as String,
+        attachment: j['attachment'] == null
+            ? null
+            : MessageAttachment.fromJson(j['attachment'] as Map<String, dynamic>),
         createdAt: j['createdAt'] as String,
       );
 }

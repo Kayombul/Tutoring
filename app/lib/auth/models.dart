@@ -7,6 +7,7 @@ class AppUser {
     required this.isStudent,
     required this.isTutor,
     required this.isBanned,
+    this.avatarUrl,
   });
 
   final String id;
@@ -16,6 +17,7 @@ class AppUser {
   final bool isStudent;
   final bool isTutor;
   final bool isBanned;
+  final String? avatarUrl;
 
   factory AppUser.fromJson(Map<String, dynamic> json) => AppUser(
         id: json['id'] as String,
@@ -25,6 +27,7 @@ class AppUser {
         isStudent: json['isStudent'] as bool? ?? false,
         isTutor: json['isTutor'] as bool? ?? false,
         isBanned: json['isBanned'] as bool? ?? false,
+        avatarUrl: json['avatarUrl'] as String?,
       );
 
   AppUser copyWith({bool? isTutor}) => AppUser(
@@ -35,6 +38,7 @@ class AppUser {
         isStudent: isStudent,
         isTutor: isTutor ?? this.isTutor,
         isBanned: isBanned,
+        avatarUrl: avatarUrl,
       );
 }
 

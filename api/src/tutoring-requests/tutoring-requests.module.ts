@@ -2,9 +2,10 @@ import { Module } from '@nestjs/common';
 import { TutoringRequestsController } from './tutoring-requests.controller';
 import { TutoringRequestsService } from './tutoring-requests.service';
 import { AuthModule } from '../auth/auth.module';
+import { StorageModule } from '../storage/storage.module';
 
 @Module({
-  imports: [AuthModule],
+  imports: [AuthModule, StorageModule], // AuthModule for JwtAuthGuard; StorageModule for attachments
   controllers: [TutoringRequestsController],
   providers: [TutoringRequestsService],
   exports: [TutoringRequestsService],

@@ -12,6 +12,8 @@ import { CreateTutoringRequestDto } from './dto/create-tutoring-request.dto';
 import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
 import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 import { SendRequestMessageDto } from './dto/send-request-message.dto';
+import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
+import type { StoredObject } from '../storage/storage.provider';
 
 const requestInclude = {
   course: true,
@@ -23,7 +25,10 @@ const requestInclude = {
 
 @Injectable()
 export class TutoringRequestsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attachments: MessageAttachmentsService,
+  ) {}
 
   /** Create a budget request. Any authenticated student; no course-teaching restriction
    *  (unlike tutor-side group-session creation) — a student may need help in any course. */
@@ -309,11 +314,56 @@ export class TutoringRequestsService {
     const iid = toBigId(interestId, 'interestId');
     await this.assertRequestMessageParticipant(uid, iid);
 
+    const body = dto.body?.trim() ?? '';
+    if (!body && !dto.attachmentKey) {
+      throw new BadRequestException('Message must have text or an attachment');
+    }
+
     const message = await this.prisma.request_message.create({
-      data: { request_interest_id: iid, sender_id: uid, body: dto.body },
+      data: {
+        request_interest_id: iid,
+        sender_id: uid,
+        body,
+        attachment_key: dto.attachmentKey ?? null,
+        attachment_name: dto.attachmentName ?? null,
+        attachment_mime: dto.attachmentMime ?? null,
+        attachment_size: dto.attachmentSize ? Number(dto.attachmentSize) : null,
+      },
       include: { app_user: { select: { id: true, name: true } } },
     });
     return this.mapRequestMessage(message);
+  }
+
+  /** Validate + store a file for this thread. Same two-sided gate as send. */
+  async uploadRequestAttachment(
+    userId: string,
+    interestId: string,
+    file?: Express.Multer.File,
+  ): Promise<StoredAttachment> {
+    const uid = toBigId(userId);
+    const iid = toBigId(interestId, 'interestId');
+    await this.assertRequestMessageParticipant(uid, iid);
+    return this.attachments.store(interestId, file);
+  }
+
+  /** Stream one request message's attachment bytes. Same two-sided gate as send. */
+  async getRequestAttachment(
+    userId: string,
+    interestId: string,
+    messageId: string,
+  ): Promise<StoredObject> {
+    const uid = toBigId(userId);
+    const iid = toBigId(interestId, 'interestId');
+    await this.assertRequestMessageParticipant(uid, iid);
+
+    const message = await this.prisma.request_message.findUnique({
+      where: { id: toBigId(messageId, 'messageId') },
+      select: { request_interest_id: true, attachment_key: true },
+    });
+    if (!message || message.request_interest_id !== iid || !message.attachment_key) {
+      throw new NotFoundException('Attachment not found');
+    }
+    return this.attachments.getObject(message.attachment_key);
   }
 
   /** List one interest's thread, chronological (ascending). Same two-sided gate as send. */
@@ -347,6 +397,10 @@ export class TutoringRequestsService {
     request_interest_id: bigint;
     sender_id: bigint;
     body: string;
+    attachment_key: string | null;
+    attachment_name: string | null;
+    attachment_mime: string | null;
+    attachment_size: number | null;
     created_at: Date;
     app_user: { id: bigint; name: string };
   }) {
@@ -356,6 +410,9 @@ export class TutoringRequestsService {
       senderId: m.sender_id.toString(),
       senderName: m.app_user.name,
       body: m.body,
+      attachment: m.attachment_key
+        ? { name: m.attachment_name!, mime: m.attachment_mime!, size: m.attachment_size! }
+        : null,
       createdAt: m.created_at.toISOString(),
     };
   }

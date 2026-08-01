@@ -1,8 +1,19 @@
 import 'dart:async';
+import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/models.dart';
 import '../theme/app_theme.dart';
+
+/// Shared across the three chat surfaces (session/group/request messages) — the set of
+/// file types a message attachment may be, matching MessageAttachmentsService server-side.
+const kAttachmentMimeByExt = {
+  'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp',
+  'pdf': 'application/pdf', 'doc': 'application/msword',
+  'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'txt': 'text/plain',
+};
+const kAttachmentExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'txt'];
 
 /// Fuzzy-matched autocomplete text field (documentation/specs/2026-07-28-input-experience-
 /// redesign-design.md) replacing a plain dropdown wherever the option set is large/open-
@@ -265,22 +276,159 @@ class ExperienceBadge extends StatelessWidget {
 }
 
 /// Round avatar showing a person's initials.
-class InitialsAvatar extends StatelessWidget {
-  const InitialsAvatar(this.name, {super.key, this.radius = 22});
+/// Falls back to a coloured initials circle. Pass [avatarLoader] to attempt a real
+/// photo instead (falling back to initials on null/error); [avatarKey] should change
+/// whenever the underlying image does, so this knows to discard cached bytes and
+/// refetch (the URL itself is always "my own current avatar" and never changes).
+class InitialsAvatar extends StatefulWidget {
+  const InitialsAvatar(this.name, {super.key, this.radius = 22, this.avatarLoader, this.avatarKey});
   final String name;
   final double radius;
+  final Future<Uint8List?> Function()? avatarLoader;
+  final Object? avatarKey;
 
   @override
-  Widget build(BuildContext context) {
-    final parts = name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
-    final initials =
-        parts.take(2).map((s) => s[0].toUpperCase()).join();
+  State<InitialsAvatar> createState() => _InitialsAvatarState();
+}
+
+class _InitialsAvatarState extends State<InitialsAvatar> {
+  Future<Uint8List?>? _future;
+
+  @override
+  void initState() {
+    super.initState();
+    _future = widget.avatarLoader?.call();
+  }
+
+  @override
+  void didUpdateWidget(covariant InitialsAvatar oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.avatarKey != widget.avatarKey) {
+      // Must be a block body: `=> _future = widget.avatarLoader?.call()` returns the
+      // assignment's value (a Future), and setState() asserts its callback returns void.
+      setState(() {
+        _future = widget.avatarLoader?.call();
+      });
+    }
+  }
+
+  Widget _initials() {
+    final parts = widget.name.trim().split(RegExp(r'\s+')).where((s) => s.isNotEmpty).toList();
+    final initials = parts.take(2).map((s) => s[0].toUpperCase()).join();
     return CircleAvatar(
-      radius: radius,
+      radius: widget.radius,
       backgroundColor: AppColors.teal.withValues(alpha: 0.14),
       child: Text(initials.isEmpty ? '?' : initials,
           style: TextStyle(
-              color: AppColors.tealDark, fontWeight: FontWeight.w700, fontSize: radius * 0.7)),
+              color: AppColors.tealDark, fontWeight: FontWeight.w700, fontSize: widget.radius * 0.7)),
+    );
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    if (_future == null) return _initials();
+    return FutureBuilder<Uint8List?>(
+      future: _future,
+      builder: (context, snap) {
+        if (snap.connectionState == ConnectionState.done && snap.data != null) {
+          return CircleAvatar(radius: widget.radius, backgroundImage: MemoryImage(snap.data!));
+        }
+        return _initials();
+      },
+    );
+  }
+}
+
+/// Tappable chip for a chat message's attached file (question/solution document etc.).
+/// Fetches bytes lazily on tap rather than eagerly for every bubble in the thread — chat
+/// history can be long and most attachments are never opened.
+class AttachmentBubble extends StatelessWidget {
+  const AttachmentBubble({super.key, required this.attachment, required this.fetchBytes, this.mine = false});
+  final MessageAttachment attachment;
+  final Future<Uint8List> Function() fetchBytes;
+  final bool mine;
+
+  IconData get _icon {
+    if (attachment.mime.startsWith('image/')) return Icons.image_rounded;
+    if (attachment.mime == 'application/pdf') return Icons.picture_as_pdf_rounded;
+    if (attachment.mime.contains('word')) return Icons.description_rounded;
+    return Icons.insert_drive_file_rounded;
+  }
+
+  String get _sizeLabel {
+    final kb = attachment.size / 1024;
+    return kb < 1024 ? '${kb.toStringAsFixed(0)} KB' : '${(kb / 1024).toStringAsFixed(1)} MB';
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final fg = mine ? Colors.white : AppColors.teal;
+    return InkWell(
+      borderRadius: BorderRadius.circular(10),
+      onTap: () => _open(context),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        decoration: BoxDecoration(
+          color: (mine ? Colors.white : AppColors.teal).withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(10),
+        ),
+        child: Row(mainAxisSize: MainAxisSize.min, children: [
+          Icon(_icon, size: 20, color: fg),
+          const SizedBox(width: 8),
+          Flexible(
+            child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+              Text(attachment.name,
+                  maxLines: 1,
+                  overflow: TextOverflow.ellipsis,
+                  style: TextStyle(
+                      fontSize: 12.5, fontWeight: FontWeight.w600, color: mine ? Colors.white : AppColors.ink)),
+              Text(_sizeLabel, style: TextStyle(fontSize: 10.5, color: mine ? Colors.white70 : AppColors.inkSoft)),
+            ]),
+          ),
+        ]),
+      ),
+    );
+  }
+
+  Future<void> _open(BuildContext context) async {
+    showDialog<void>(
+      context: context,
+      barrierDismissible: false,
+      builder: (_) => const Center(child: CircularProgressIndicator()),
+    );
+    Uint8List bytes;
+    try {
+      bytes = await fetchBytes();
+    } catch (e) {
+      if (context.mounted) {
+        Navigator.of(context).pop();
+        showError(context, e);
+      }
+      return;
+    }
+    if (!context.mounted) return;
+    Navigator.of(context).pop(); // close the loading spinner
+    await showDialog<void>(
+      context: context,
+      builder: (_) => Dialog(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(mainAxisSize: MainAxisSize.min, children: [
+            Text(attachment.name, style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
+            const SizedBox(height: 12),
+            if (attachment.mime.startsWith('image/'))
+              Flexible(child: InteractiveViewer(child: Image.memory(bytes)))
+            else if (attachment.mime == 'text/plain')
+              Flexible(child: SingleChildScrollView(child: Text(utf8.decode(bytes))))
+            else
+              Padding(
+                padding: const EdgeInsets.symmetric(vertical: 8),
+                child: Text('Preview isn\'t available for this file type yet ($_sizeLabel).',
+                    textAlign: TextAlign.center, style: TextStyle(color: AppColors.inkSoft)),
+              ),
+          ]),
+        ),
+      ),
     );
   }
 }

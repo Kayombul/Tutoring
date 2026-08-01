@@ -1,4 +1,19 @@
-import { Body, Controller, Get, HttpCode, Param, Patch, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Patch,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { TutoringRequestsService } from './tutoring-requests.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -7,6 +22,10 @@ import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
 import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 import { SendRequestMessageDto } from './dto/send-request-message.dto';
 import type { AuthUser } from '../auth/types';
+
+// Small margin over the business cap (MAX_BYTES in MessageAttachmentsService) so an
+// oversize upload is rejected by the service's explicit check (a clean 400), not by multer.
+const ATTACHMENT_MULTER_CEILING_BYTES = 15728640 + 1048576;
 
 @UseGuards(JwtAuthGuard)
 @Controller('tutoring-requests')
@@ -53,6 +72,34 @@ export class TutoringRequestsController {
     @Body() dto: SendRequestMessageDto,
   ) {
     return this.requests.sendRequestMessage(user.userId, interestId, dto);
+  }
+
+  @Post('interests/:interestId/messages/attachment')
+  @HttpCode(201)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: ATTACHMENT_MULTER_CEILING_BYTES } }))
+  uploadAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('interestId') interestId: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.requests.uploadRequestAttachment(user.userId, interestId, file);
+  }
+
+  @Get('interests/:interestId/messages/:messageId/attachment')
+  async attachment(
+    @CurrentUser() user: AuthUser,
+    @Param('interestId') interestId: string,
+    @Param('messageId') messageId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const obj = await this.requests.getRequestAttachment(user.userId, interestId, messageId);
+    res.set({
+      'Content-Type': obj.contentType,
+      'Content-Length': String(obj.body.length),
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(obj.body);
   }
 
   @Get('interests/:interestId/messages')

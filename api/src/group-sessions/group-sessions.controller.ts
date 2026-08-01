@@ -1,4 +1,18 @@
-import { Body, Controller, Get, HttpCode, Param, Post, Query, UseGuards } from '@nestjs/common';
+import {
+  Body,
+  Controller,
+  Get,
+  HttpCode,
+  Param,
+  Post,
+  Query,
+  Res,
+  UploadedFile,
+  UseGuards,
+  UseInterceptors,
+} from '@nestjs/common';
+import { FileInterceptor } from '@nestjs/platform-express';
+import type { Response } from 'express';
 import { GroupSessionsService } from './group-sessions.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
@@ -8,6 +22,10 @@ import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 import type { AuthUser } from '../auth/types';
+
+// Small margin over the business cap (MAX_BYTES in MessageAttachmentsService) so an
+// oversize upload is rejected by the service's explicit check (a clean 400), not by multer.
+const ATTACHMENT_MULTER_CEILING_BYTES = 15728640 + 1048576;
 
 // GET /api/group-sessions?courseId=&universityId=&page=&pageSize=
 @UseGuards(JwtAuthGuard)
@@ -40,6 +58,34 @@ export class GroupSessionsController {
     @Body() dto: SendGroupMessageDto,
   ) {
     return this.groupSessions.sendGroupMessage(user.userId, id, dto);
+  }
+
+  @Post(':id/messages/attachment')
+  @HttpCode(201)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: ATTACHMENT_MULTER_CEILING_BYTES } }))
+  uploadAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.groupSessions.uploadGroupAttachment(user.userId, id, file);
+  }
+
+  @Get(':id/messages/:messageId/attachment')
+  async attachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('messageId') messageId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const obj = await this.groupSessions.getGroupAttachment(user.userId, id, messageId);
+    res.set({
+      'Content-Type': obj.contentType,
+      'Content-Length': String(obj.body.length),
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(obj.body);
   }
 
   @Get(':id/messages')

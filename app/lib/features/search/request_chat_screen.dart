@@ -1,4 +1,5 @@
 import 'dart:async';
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
@@ -24,6 +25,7 @@ class _RequestChatScreenState extends State<RequestChatScreen> {
   bool _loading = true;
   bool _sending = false;
   final _controller = TextEditingController();
+  PlatformFile? _pendingFile;
   Timer? _poll;
 
   @override
@@ -49,13 +51,35 @@ class _RequestChatScreenState extends State<RequestChatScreen> {
     }
   }
 
+  Future<void> _pickAttachment() async {
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: kAttachmentExtensions,
+      withData: true,
+    );
+    final f = r?.files.single;
+    if (f != null && mounted) setState(() => _pendingFile = f);
+  }
+
   Future<void> _send() async {
     final body = _controller.text.trim();
-    if (body.isEmpty) return;
+    if (body.isEmpty && _pendingFile == null) return;
     setState(() => _sending = true);
     try {
-      await _api.sendRequestMessage(widget.interestId, body);
+      UploadedAttachment? attachment;
+      final file = _pendingFile;
+      if (file != null) {
+        final ext = (file.extension ?? '').toLowerCase();
+        attachment = await _api.uploadRequestMessageAttachment(
+          widget.interestId,
+          bytes: file.bytes!,
+          filename: file.name,
+          contentType: kAttachmentMimeByExt[ext] ?? 'application/octet-stream',
+        );
+      }
+      await _api.sendRequestMessage(widget.interestId, body, attachment: attachment);
       _controller.clear();
+      if (mounted) setState(() => _pendingFile = null);
       await _load();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -90,7 +114,16 @@ class _RequestChatScreenState extends State<RequestChatScreen> {
                                 color: isMe ? Theme.of(context).colorScheme.primaryContainer : Theme.of(context).colorScheme.surfaceContainerHighest,
                                 borderRadius: BorderRadius.circular(12),
                               ),
-                              child: Text(m.body),
+                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, mainAxisSize: MainAxisSize.min, children: [
+                                if (m.attachment != null) ...[
+                                  AttachmentBubble(
+                                    attachment: m.attachment!,
+                                    fetchBytes: () => _api.fetchRequestMessageAttachmentBytes(widget.interestId, m.id),
+                                  ),
+                                  if (m.body.isNotEmpty) const SizedBox(height: 6),
+                                ],
+                                if (m.body.isNotEmpty) Text(m.body),
+                              ]),
                             ),
                           );
                         },
@@ -99,13 +132,28 @@ class _RequestChatScreenState extends State<RequestChatScreen> {
           SafeArea(
             child: Padding(
               padding: const EdgeInsets.all(8),
-              child: Row(
-                children: [
-                  EmojiPickerButton(controller: _controller),
-                  Expanded(child: TextField(controller: _controller, decoration: const InputDecoration(hintText: 'Message'))),
-                  IconButton(onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
-                ],
-              ),
+              child: Column(mainAxisSize: MainAxisSize.min, children: [
+                if (_pendingFile != null)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Align(
+                      alignment: Alignment.centerLeft,
+                      child: Chip(
+                        avatar: const Icon(Icons.attach_file_rounded, size: 16),
+                        label: Text(_pendingFile!.name, overflow: TextOverflow.ellipsis),
+                        onDeleted: () => setState(() => _pendingFile = null),
+                      ),
+                    ),
+                  ),
+                Row(
+                  children: [
+                    IconButton(onPressed: _sending ? null : _pickAttachment, icon: const Icon(Icons.attach_file_rounded)),
+                    EmojiPickerButton(controller: _controller),
+                    Expanded(child: TextField(controller: _controller, decoration: const InputDecoration(hintText: 'Message'))),
+                    IconButton(onPressed: _sending ? null : _send, icon: const Icon(Icons.send_rounded)),
+                  ],
+                ),
+              ]),
             ),
           ),
         ],

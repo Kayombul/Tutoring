@@ -1,4 +1,5 @@
 import 'dart:convert';
+import 'dart:typed_data';
 import 'package:http/http.dart' as http;
 import 'package:http_parser/http_parser.dart';
 import 'package:shared_preferences/shared_preferences.dart';
@@ -61,6 +62,21 @@ class ApiClient {
   Future<dynamic> post(String path, [Object? body]) => _send('POST', path, body);
   Future<dynamic> put(String path, [Object? body]) => _send('PUT', path, body);
   Future<dynamic> patch(String path, [Object? body]) => _send('PATCH', path, body);
+  Future<dynamic> delete(String path) => _send('DELETE', path);
+
+  /// Fetch a binary response body (e.g. an avatar image), with the same auth +
+  /// one-shot-refresh-retry contract as [_send].
+  Future<Uint8List> getBytes(String path, [bool retry = true]) async {
+    final res = await _raw('GET', path, null, withAuth: true);
+    if (res.statusCode == 401 && retry && _refresh != null) {
+      if (await _tryRefresh()) return getBytes(path, false);
+      await clearTokens();
+      onUnauthorized?.call();
+      throw ApiException(401, 'Your session has expired. Please sign in again.');
+    }
+    if (res.statusCode >= 400) throw _errorFrom(res);
+    return res.bodyBytes;
+  }
 
   /// Multipart upload with one transparent refresh retry. Returns the decoded JSON body.
   Future<dynamic> postMultipart(
@@ -137,6 +153,8 @@ class ApiClient {
         return http.put(uri, headers: headers, body: encoded);
       case 'PATCH':
         return http.patch(uri, headers: headers, body: encoded);
+      case 'DELETE':
+        return http.delete(uri, headers: headers, body: encoded);
       default:
         return http.get(uri, headers: headers);
     }

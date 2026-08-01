@@ -60,7 +60,7 @@ export class BookingsService {
     if (!tutor || !tutor.is_tutor || !tutor.tutor_profile) {
       throw new BadRequestException('Tutor not found');
     }
-    if (tutor.is_banned) {
+    if (tutor.is_banned || tutor.deleted_at) {
       throw new BadRequestException('Tutor is not available');
     }
 

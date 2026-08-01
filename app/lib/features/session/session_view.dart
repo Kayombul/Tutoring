@@ -18,6 +18,7 @@ class SessionView {
   bool get iAmStudent => s.student.id == myId;
   bool get iAmTutor => s.tutor.id == myId;
   String get counterpartyName => iAmStudent ? s.tutor.name : s.student.name;
+  String get counterpartyId => iAmStudent ? s.tutor.id : s.student.id;
 
   bool get myStarted => iAmStudent ? s.studentTimerStart != null : s.tutorTimerStart != null;
   bool get otherStarted => iAmStudent ? s.tutorTimerStart != null : s.studentTimerStart != null;

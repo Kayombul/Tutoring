@@ -13,6 +13,8 @@ import { CreateGroupSessionDto } from './dto/create-group-session.dto';
 import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
+import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
+import type { StoredObject } from '../storage/storage.provider';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
 interface GroupSessionRow {
@@ -56,7 +58,10 @@ export function computeGroupSessionStatus(
 
 @Injectable()
 export class GroupSessionsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attachments: MessageAttachmentsService,
+  ) {}
 
   /** A participant's own group sessions (any computed status), for the Sessions tab / tutor
    *  home screen. Reuses the same SearchGroupSessionsDto-shaped raw-SQL row mapping.
@@ -127,6 +132,7 @@ export class GroupSessionsService {
     const conditions: Prisma.Sql[] = [
       Prisma.sql`gs.scheduled_start_at > now()`,
       Prisma.sql`u.is_banned = false`,
+      Prisma.sql`u.deleted_at IS NULL`,
       Prisma.sql`tp.verification_state = 'approved'`,
       Prisma.sql`tp.subscription_state IN ('trial','active','grace')`,
     ];
@@ -289,17 +295,63 @@ export class GroupSessionsService {
     return this.getGroupSessionDetail(groupSessionId, userId);
   }
 
-  /** Post a message to a group session's thread. Tutor or an enrolled participant only. */
+  /** Post a message to a group session's thread. Tutor or an enrolled participant only.
+   *  Body may be empty only if an attachment is attached (echoing an upload() result). */
   async sendGroupMessage(userId: string, groupSessionId: string, dto: SendGroupMessageDto) {
     const uid = toBigId(userId);
     const gsId = toBigId(groupSessionId, 'groupSessionId');
     await this.assertGroupMessageParticipant(uid, gsId);
 
+    const body = dto.body?.trim() ?? '';
+    if (!body && !dto.attachmentKey) {
+      throw new BadRequestException('Message must have text or an attachment');
+    }
+
     const message = await this.prisma.group_message.create({
-      data: { group_session_id: gsId, sender_id: uid, body: dto.body },
+      data: {
+        group_session_id: gsId,
+        sender_id: uid,
+        body,
+        attachment_key: dto.attachmentKey ?? null,
+        attachment_name: dto.attachmentName ?? null,
+        attachment_mime: dto.attachmentMime ?? null,
+        attachment_size: dto.attachmentSize ? Number(dto.attachmentSize) : null,
+      },
       include: { app_user: { select: { id: true, name: true } } },
     });
     return this.mapGroupMessage(message);
+  }
+
+  /** Validate + store a file for this thread; tutor or an enrolled participant only. */
+  async uploadGroupAttachment(
+    userId: string,
+    groupSessionId: string,
+    file?: Express.Multer.File,
+  ): Promise<StoredAttachment> {
+    const uid = toBigId(userId);
+    const gsId = toBigId(groupSessionId, 'groupSessionId');
+    await this.assertGroupMessageParticipant(uid, gsId);
+    return this.attachments.store(groupSessionId, file);
+  }
+
+  /** Stream one group message's attachment bytes. Tutor or an enrolled participant only. */
+  async getGroupAttachment(
+    userId: string,
+    groupSessionId: string,
+    messageId: string,
+  ): Promise<StoredObject> {
+    const uid = toBigId(userId);
+    const gsId = toBigId(groupSessionId, 'groupSessionId');
+    await this.assertGroupMessageParticipant(uid, gsId);
+
+    const message = await this.prisma.group_message.findUnique({
+      where: { id: toBigId(messageId, 'messageId') },
+      select: { group_session_id: true, attachment_key: true },
+    });
+    if (!message || message.group_session_id !== gsId || !message.attachment_key) {
+      throw new NotFoundException('Attachment not found');
+    }
+    return this.attachments.getObject(message.attachment_key);
   }
 
   /** List a group session's thread, chronological (ascending). Tutor or an enrolled
@@ -339,6 +391,10 @@ export class GroupSessionsService {
     group_session_id: bigint;
     sender_id: bigint;
     body: string;
+    attachment_key: string | null;
+    attachment_name: string | null;
+    attachment_mime: string | null;
+    attachment_size: number | null;
     created_at: Date;
     app_user: { id: bigint; name: string };
   }) {
@@ -348,6 +404,9 @@ export class GroupSessionsService {
       senderId: m.sender_id.toString(),
       senderName: m.app_user.name,
       body: m.body,
+      attachment: m.attachment_key
+        ? { name: m.attachment_name!, mime: m.attachment_mime!, size: m.attachment_size! }
+        : null,
       createdAt: m.created_at.toISOString(),
     };
   }

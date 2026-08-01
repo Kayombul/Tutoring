@@ -46,7 +46,12 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
       padding: const EdgeInsets.all(16),
       children: [
         Row(children: [
-          InitialsAvatar(t.name, radius: 32),
+          InitialsAvatar(
+            t.name,
+            radius: 32,
+            avatarLoader: () => _api.fetchUserAvatarBytes(t.id),
+            avatarKey: t.id,
+          ),
           const SizedBox(width: 16),
           Expanded(
             child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

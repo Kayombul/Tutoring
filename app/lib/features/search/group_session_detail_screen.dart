@@ -1,3 +1,4 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -24,6 +25,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   bool _messagesRequested = false;
   final _messageController = TextEditingController();
   bool _sendingMessage = false;
+  PlatformFile? _pendingFile;
 
   @override
   void dispose() {
@@ -44,13 +46,35 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
     }
   }
 
+  Future<void> _pickAttachment() async {
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: kAttachmentExtensions,
+      withData: true,
+    );
+    final f = r?.files.single;
+    if (f != null && mounted) setState(() => _pendingFile = f);
+  }
+
   Future<void> _sendMessage() async {
     final body = _messageController.text.trim();
-    if (body.isEmpty) return;
+    if (body.isEmpty && _pendingFile == null) return;
     setState(() => _sendingMessage = true);
     try {
-      await _api.sendGroupMessage(widget.groupSessionId, body);
+      UploadedAttachment? attachment;
+      final file = _pendingFile;
+      if (file != null) {
+        final ext = (file.extension ?? '').toLowerCase();
+        attachment = await _api.uploadGroupMessageAttachment(
+          widget.groupSessionId,
+          bytes: file.bytes!,
+          filename: file.name,
+          contentType: kAttachmentMimeByExt[ext] ?? 'application/octet-stream',
+        );
+      }
+      await _api.sendGroupMessage(widget.groupSessionId, body, attachment: attachment);
       _messageController.clear();
+      if (mounted) setState(() => _pendingFile = null);
       await _loadMessages();
     } catch (e) {
       if (mounted) showError(context, e);
@@ -142,7 +166,12 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
             Padding(
               padding: const EdgeInsets.only(bottom: 8),
               child: Row(children: [
-                InitialsAvatar(p.name, radius: 16),
+                InitialsAvatar(
+                  p.name,
+                  radius: 16,
+                  avatarLoader: () => _api.fetchUserAvatarBytes(p.id),
+                  avatarKey: p.id,
+                ),
                 const SizedBox(width: 10),
                 Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
               ]),
@@ -172,10 +201,34 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
                 padding: const EdgeInsets.only(bottom: 10),
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                   Text(m.senderName, style: const TextStyle(fontWeight: FontWeight.w700, fontSize: 13)),
-                  Text(m.body, style: const TextStyle(height: 1.35)),
+                  if (m.attachment != null) ...[
+                    const SizedBox(height: 4),
+                    AttachmentBubble(
+                      attachment: m.attachment!,
+                      fetchBytes: () => _api.fetchGroupMessageAttachmentBytes(widget.groupSessionId, m.id),
+                    ),
+                    if (m.body.isNotEmpty) const SizedBox(height: 4),
+                  ],
+                  if (m.body.isNotEmpty) Text(m.body, style: const TextStyle(height: 1.35)),
                 ]),
               ),
+          if (_pendingFile != null)
+            Padding(
+              padding: const EdgeInsets.only(bottom: 6),
+              child: Align(
+                alignment: Alignment.centerLeft,
+                child: Chip(
+                  avatar: const Icon(Icons.attach_file_rounded, size: 16),
+                  label: Text(_pendingFile!.name, overflow: TextOverflow.ellipsis),
+                  onDeleted: () => setState(() => _pendingFile = null),
+                ),
+              ),
+            ),
           Row(children: [
+            IconButton(
+              onPressed: _sendingMessage ? null : _pickAttachment,
+              icon: const Icon(Icons.attach_file_rounded),
+            ),
             EmojiPickerButton(controller: _messageController),
             Expanded(
               child: TextField(

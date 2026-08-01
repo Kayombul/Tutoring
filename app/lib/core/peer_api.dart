@@ -1,3 +1,4 @@
+import 'dart:typed_data';
 import 'api_client.dart';
 import 'models.dart';
 import '../features/tutor/tutor_analytics.dart';
@@ -9,6 +10,28 @@ class PeerApi {
 
   List<T> _list<T>(dynamic res, T Function(Map<String, dynamic>) f) =>
       (res as List).map((e) => f(e as Map<String, dynamic>)).toList();
+
+  /// Shared shape for echoing an uploadXAttachment() result back into a send-message call.
+  Map<String, dynamic>? _attachmentFields(UploadedAttachment? a) => a == null
+      ? null
+      : {
+          'attachmentKey': a.key,
+          'attachmentName': a.name,
+          'attachmentMime': a.mime,
+          'attachmentSize': '${a.size}',
+        };
+
+  /// Another account's avatar photo, or null if they don't have one. Any signed-in user
+  /// may view any other user's avatar (see api/src/users/users.controller.ts) — unlike
+  /// name/phone/email, photos are treated as public within the app.
+  Future<Uint8List?> fetchUserAvatarBytes(String userId) async {
+    try {
+      return await _api.getBytes('/users/$userId/avatar');
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
 
   // --- academics ---
   Future<List<Ref>> universities() async => _list(await _api.get('/universities'), Ref.fromJson);
@@ -121,9 +144,29 @@ class PeerApi {
     return _list(res['items'], GroupMessage.fromJson);
   }
 
-  Future<GroupMessage> sendGroupMessage(String groupSessionId, String body) async =>
-      GroupMessage.fromJson(
-          await _api.post('/group-sessions/$groupSessionId/messages', {'body': body}) as Map<String, dynamic>);
+  Future<GroupMessage> sendGroupMessage(String groupSessionId, String body,
+          {UploadedAttachment? attachment}) async =>
+      GroupMessage.fromJson(await _api.post('/group-sessions/$groupSessionId/messages', {
+        'body': body,
+        ...?_attachmentFields(attachment),
+      }) as Map<String, dynamic>);
+
+  Future<UploadedAttachment> uploadGroupMessageAttachment(
+    String groupSessionId, {
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+  }) async =>
+      UploadedAttachment.fromJson(await _api.postMultipart(
+        '/group-sessions/$groupSessionId/messages/attachment',
+        fileField: 'file',
+        filename: filename,
+        bytes: bytes,
+        contentType: contentType,
+      ) as Map<String, dynamic>);
+
+  Future<Uint8List> fetchGroupMessageAttachmentBytes(String groupSessionId, String messageId) =>
+      _api.getBytes('/group-sessions/$groupSessionId/messages/$messageId/attachment');
 
   Future<void> createGroupReview(String groupSessionId, int rating, String? comment) => _api.post(
         '/group-sessions/$groupSessionId/reviews',
@@ -189,8 +232,28 @@ class PeerApi {
     return _list(res['items'], Message.fromJson);
   }
 
-  Future<Message> sendMessage(String sessionId, String body) async =>
-      Message.fromJson(await _api.post('/bookings/$sessionId/messages', {'body': body}) as Map<String, dynamic>);
+  Future<Message> sendMessage(String sessionId, String body, {UploadedAttachment? attachment}) async =>
+      Message.fromJson(await _api.post('/bookings/$sessionId/messages', {
+        'body': body,
+        ...?_attachmentFields(attachment),
+      }) as Map<String, dynamic>);
+
+  Future<UploadedAttachment> uploadMessageAttachment(
+    String sessionId, {
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+  }) async =>
+      UploadedAttachment.fromJson(await _api.postMultipart(
+        '/bookings/$sessionId/messages/attachment',
+        fileField: 'file',
+        filename: filename,
+        bytes: bytes,
+        contentType: contentType,
+      ) as Map<String, dynamic>);
+
+  Future<Uint8List> fetchMessageAttachmentBytes(String sessionId, String messageId) =>
+      _api.getBytes('/bookings/$sessionId/messages/$messageId/attachment');
 
   // --- tutor: registration + profile + verification ---
   Future<void> registerTutor({
@@ -321,10 +384,31 @@ class PeerApi {
         .toList();
   }
 
-  Future<RequestMessage> sendRequestMessage(String interestId, String body) async {
-    final r = await _api.post('/tutoring-requests/interests/$interestId/messages', {'body': body});
+  Future<RequestMessage> sendRequestMessage(String interestId, String body,
+      {UploadedAttachment? attachment}) async {
+    final r = await _api.post('/tutoring-requests/interests/$interestId/messages', {
+      'body': body,
+      ...?_attachmentFields(attachment),
+    });
     return RequestMessage.fromJson(r as Map<String, dynamic>);
   }
+
+  Future<UploadedAttachment> uploadRequestMessageAttachment(
+    String interestId, {
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+  }) async =>
+      UploadedAttachment.fromJson(await _api.postMultipart(
+        '/tutoring-requests/interests/$interestId/messages/attachment',
+        fileField: 'file',
+        filename: filename,
+        bytes: bytes,
+        contentType: contentType,
+      ) as Map<String, dynamic>);
+
+  Future<Uint8List> fetchRequestMessageAttachmentBytes(String interestId, String messageId) => _api
+      .getBytes('/tutoring-requests/interests/$interestId/messages/$messageId/attachment');
 
   Future<StudentDashboard> studentDashboard() async {
     final r = await _api.get('/me/dashboard');

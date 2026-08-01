@@ -348,6 +348,7 @@ class _TutorCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final api = context.read<PeerApi>();
     return Card(
       child: InkWell(
         borderRadius: BorderRadius.circular(16),
@@ -355,7 +356,12 @@ class _TutorCard extends StatelessWidget {
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            InitialsAvatar(tutor.name, radius: 24),
+            InitialsAvatar(
+              tutor.name,
+              radius: 24,
+              avatarLoader: () => api.fetchUserAvatarBytes(tutor.id),
+              avatarKey: tutor.id,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

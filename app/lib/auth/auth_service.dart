@@ -31,12 +31,61 @@ class AuthService extends ChangeNotifier {
   AppUser? _user;
   bool _initializing = true;
   AppRole _activeRole = AppRole.student;
+  // Bumped on every avatar upload/removal. The avatar image URL never changes
+  // (it's always "my own current avatar"), so this is what tells the widget
+  // displaying it to discard its cached bytes and refetch.
+  int _avatarVersion = 0;
 
   AppUser? get user => _user;
   bool get initializing => _initializing;
   bool get isAuthenticated => _user != null;
   AppRole get activeRole => _activeRole;
   bool get canSwitchRole => _user?.isTutor == true && _user?.isStudent == true;
+  int get avatarVersion => _avatarVersion;
+
+  /// Fetch the current user's avatar bytes, or null if none is set.
+  Future<Uint8List?> fetchAvatarBytes() async {
+    if (_user?.avatarUrl == null) return null;
+    try {
+      return await _api.getBytes(_user!.avatarUrl!);
+    } on ApiException catch (e) {
+      if (e.statusCode == 404) return null;
+      rethrow;
+    }
+  }
+
+  Future<void> updateAccount({String? name, String? phone}) async {
+    final body = <String, dynamic>{};
+    if (name != null) body['name'] = name;
+    if (phone != null) body['phone'] = phone;
+    final res = await _api.put('/auth/me', body) as Map<String, dynamic>;
+    _user = AppUser.fromJson(res);
+    notifyListeners();
+  }
+
+  Future<void> uploadAvatar({
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+  }) async {
+    final res = await _api.postMultipart(
+      '/auth/me/avatar',
+      fileField: 'file',
+      filename: filename,
+      bytes: bytes,
+      contentType: contentType,
+    ) as Map<String, dynamic>;
+    _user = AppUser.fromJson(res);
+    _avatarVersion++;
+    notifyListeners();
+  }
+
+  Future<void> removeAvatar() async {
+    final res = await _api.delete('/auth/me/avatar') as Map<String, dynamic>;
+    _user = AppUser.fromJson(res);
+    _avatarVersion++;
+    notifyListeners();
+  }
 
   /// Restore a session on launch, if any.
   Future<void> bootstrap() async {
@@ -103,6 +152,17 @@ class AuthService extends ChangeNotifier {
       } catch (_) {/* best effort */}
     }
     await _api.clearTokens();
+  }
+
+  /// Soft-deletes the account server-side (anonymized, login blocked, history kept intact
+  /// for the other party — see AuthService.deleteAccount on the API) and clears the local
+  /// session. Throws ApiException(409) if there's an active/pending session to resolve first.
+  Future<void> deleteAccount() async {
+    await _api.delete('/auth/me');
+    _user = null;
+    _activeRole = AppRole.student;
+    await _api.clearTokens();
+    notifyListeners();
   }
 
   void setActiveRole(AppRole role) {

@@ -5,6 +5,7 @@ import '../../auth/models.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
+import 'edit_profile_screen.dart';
 import '../tutor/become_tutor_screen.dart';
 import '../tutor/subscription_screen.dart';
 import '../tutor/testimonial_screen.dart';
@@ -28,7 +29,12 @@ class ProfileScreen extends StatelessWidget {
           child: Padding(
             padding: const EdgeInsets.all(18),
             child: Row(children: [
-              InitialsAvatar(user.name, radius: 28),
+              InitialsAvatar(
+                user.name,
+                radius: 28,
+                avatarLoader: auth.fetchAvatarBytes,
+                avatarKey: auth.avatarVersion,
+              ),
               const SizedBox(width: 14),
               Expanded(
                 child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -37,6 +43,12 @@ class ProfileScreen extends StatelessWidget {
                   Text(user.email, style: TextStyle(color: AppColors.inkSoft)),
                   Text(user.phone, style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                 ]),
+              ),
+              IconButton(
+                icon: const Icon(Icons.edit_outlined),
+                tooltip: 'Edit profile',
+                onPressed: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const EditProfileScreen())),
               ),
             ]),
           ),
@@ -141,8 +153,44 @@ class ProfileScreen extends StatelessWidget {
           icon: const Icon(Icons.logout_rounded),
           label: const Text('Sign out'),
         ),
+        const SizedBox(height: 10),
+        OutlinedButton.icon(
+          style: OutlinedButton.styleFrom(foregroundColor: AppColors.danger),
+          onPressed: () => _confirmDeleteAccount(context),
+          icon: const Icon(Icons.delete_forever_rounded),
+          label: const Text('Delete account'),
+        ),
       ],
     );
+  }
+
+  Future<void> _confirmDeleteAccount(BuildContext context) async {
+    final confirmed = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => AlertDialog(
+        title: const Text('Delete your account?'),
+        content: const Text(
+          'Your profile, name, and photo will be removed and you\'ll be signed out for good. '
+          'Past bookings, reviews, and messages stay so the other party\'s history isn\'t affected. '
+          'This can\'t be undone from within the app.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Cancel')),
+          FilledButton(
+            style: FilledButton.styleFrom(backgroundColor: AppColors.danger),
+            onPressed: () => Navigator.of(dialogContext).pop(true),
+            child: const Text('Delete'),
+          ),
+        ],
+      ),
+    );
+    if (confirmed != true || !context.mounted) return;
+
+    try {
+      await context.read<AuthService>().deleteAccount();
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
   }
 
   Widget _roleTile(BuildContext context, AuthService auth, AppRole role, String title,

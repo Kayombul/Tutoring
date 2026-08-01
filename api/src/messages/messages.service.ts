@@ -1,9 +1,11 @@
-import { ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
+import { BadRequestException, ForbiddenException, Injectable, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
 import { SendMessageDto } from './dto/send-message.dto';
 import { ListMessagesDto } from './dto/list-messages.dto';
 import { Prisma } from '../generated/prisma/client';
+import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
+import type { StoredObject } from '../storage/storage.provider';
 
 const messageInclude = {
   app_user: { select: { id: true, name: true } },
@@ -13,19 +15,65 @@ type MessageWithSender = Prisma.messageGetPayload<{ include: typeof messageInclu
 
 @Injectable()
 export class MessagesService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly attachments: MessageAttachmentsService,
+  ) {}
 
-  /** Post a message to a session thread (FR-5.1). Participants only. */
+  /** Post a message to a session thread (FR-5.1). Participants only. Body may be empty
+   *  only if an attachment is attached (echoing an upload() result). */
   async sendMessage(userId: string, sessionId: string, dto: SendMessageDto) {
     const uid = toBigId(userId);
     const sid = toBigId(sessionId, 'sessionId');
     await this.assertParticipant(uid, sid);
 
+    const body = dto.body?.trim() ?? '';
+    if (!body && !dto.attachmentKey) {
+      throw new BadRequestException('Message must have text or an attachment');
+    }
+
     const message = await this.prisma.message.create({
-      data: { session_id: sid, sender_id: uid, body: dto.body },
+      data: {
+        session_id: sid,
+        sender_id: uid,
+        body,
+        attachment_key: dto.attachmentKey ?? null,
+        attachment_name: dto.attachmentName ?? null,
+        attachment_mime: dto.attachmentMime ?? null,
+        attachment_size: dto.attachmentSize ? Number(dto.attachmentSize) : null,
+      },
       include: messageInclude,
     });
     return this.mapMessage(message);
+  }
+
+  /** Validate + store a file for this thread; participants only. Returns a key/name/mime/
+   *  size the caller echoes back into sendMessage()'s attachment* fields. */
+  async uploadAttachment(
+    userId: string,
+    sessionId: string,
+    file?: Express.Multer.File,
+  ): Promise<StoredAttachment> {
+    const uid = toBigId(userId);
+    const sid = toBigId(sessionId, 'sessionId');
+    await this.assertParticipant(uid, sid);
+    return this.attachments.store(sessionId, file);
+  }
+
+  /** Stream one message's attachment bytes. Participants only. */
+  async getAttachment(userId: string, sessionId: string, messageId: string): Promise<StoredObject> {
+    const uid = toBigId(userId);
+    const sid = toBigId(sessionId, 'sessionId');
+    await this.assertParticipant(uid, sid);
+
+    const message = await this.prisma.message.findUnique({
+      where: { id: toBigId(messageId, 'messageId') },
+      select: { session_id: true, attachment_key: true },
+    });
+    if (!message || message.session_id !== sid || !message.attachment_key) {
+      throw new NotFoundException('Attachment not found');
+    }
+    return this.attachments.getObject(message.attachment_key);
   }
 
   /**
@@ -83,6 +131,13 @@ export class MessagesService {
       senderId: m.sender_id.toString(),
       senderName: m.app_user.name,
       body: m.body,
+      attachment: m.attachment_key
+        ? {
+            name: m.attachment_name!,
+            mime: m.attachment_mime!,
+            size: m.attachment_size!,
+          }
+        : null,
       createdAt: m.created_at.toISOString(),
     };
   }

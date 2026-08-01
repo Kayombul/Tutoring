@@ -1,0 +1,3 @@
+BEGIN;
+ALTER TABLE app_user ADD COLUMN avatar_key TEXT;
+COMMIT;

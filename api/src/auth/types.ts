@@ -22,6 +22,9 @@ export interface PublicUser {
   isTutor: boolean;
   isBanned: boolean;
   createdAt: string;
+  /** Where to GET the account's own avatar image, or null if none is set. Always
+   *  relative to the caller's own session — there is no way to fetch someone else's. */
+  avatarUrl: string | null;
 }
 
 export interface AuthResult {

@@ -33,6 +33,7 @@ class _DirectConversation {
 class _RequestConversation {
   _RequestConversation({
     required this.interestId,
+    required this.counterpartyId,
     required this.counterpartyName,
     required this.courseLabel,
     required this.budgetZmw,
@@ -40,6 +41,7 @@ class _RequestConversation {
     required this.createdAt,
   });
   final String interestId;
+  final String counterpartyId;
   final String counterpartyName;
   final String courseLabel;
   final double budgetZmw;
@@ -106,6 +108,7 @@ class _MessagesScreenState extends State<MessagesScreen> with SingleTickerProvid
           ? _api.myRequestInterests().then((paged) => paged.items
               .map((r) => _RequestConversation(
                     interestId: r.interestId,
+                    counterpartyId: r.student.id,
                     counterpartyName: r.student.name,
                     courseLabel: r.request.course.label,
                     budgetZmw: r.request.budgetZmw,
@@ -120,6 +123,7 @@ class _MessagesScreenState extends State<MessagesScreen> with SingleTickerProvid
                 for (final it in r.interestedTutors) {
                   rows.add(_RequestConversation(
                     interestId: it.interestId,
+                    counterpartyId: it.tutor.id,
                     counterpartyName: it.tutor.name,
                     courseLabel: r.course.label,
                     budgetZmw: r.budgetZmw,
@@ -198,7 +202,12 @@ class _MessagesScreenState extends State<MessagesScreen> with SingleTickerProvid
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            InitialsAvatar(c.counterparty.name, radius: 22),
+            InitialsAvatar(
+              c.counterparty.name,
+              radius: 22,
+              avatarLoader: () => _api.fetchUserAvatarBytes(c.counterparty.id),
+              avatarKey: c.counterparty.id,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
@@ -318,7 +327,12 @@ class _MessagesScreenState extends State<MessagesScreen> with SingleTickerProvid
         child: Padding(
           padding: const EdgeInsets.all(14),
           child: Row(children: [
-            InitialsAvatar(r.counterpartyName, radius: 22),
+            InitialsAvatar(
+              r.counterpartyName,
+              radius: 22,
+              avatarLoader: () => _api.fetchUserAvatarBytes(r.counterpartyId),
+              avatarKey: r.counterpartyId,
+            ),
             const SizedBox(width: 14),
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [

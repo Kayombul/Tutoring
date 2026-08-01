@@ -44,6 +44,7 @@ export class TutorsService {
     const conditions: Prisma.Sql[] = [
       Prisma.sql`u.is_tutor = true`,
       Prisma.sql`u.is_banned = false`,
+      Prisma.sql`u.deleted_at IS NULL`,
       Prisma.sql`tp.verification_state = 'approved'`,
       Prisma.sql`tp.subscription_state IN ('trial','active','grace')`,
     ];
@@ -186,7 +187,7 @@ export class TutorsService {
         tutor_specialization: { include: { course: true }, orderBy: { course_id: 'asc' } },
       },
     });
-    if (!tp || !tp.app_user.is_tutor || tp.app_user.is_banned) {
+    if (!tp || !tp.app_user.is_tutor || tp.app_user.is_banned || tp.app_user.deleted_at) {
       throw new NotFoundException('Tutor not found');
     }
 

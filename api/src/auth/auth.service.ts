@@ -1,25 +1,36 @@
 import {
+  BadRequestException,
   ConflictException,
   Inject,
   Injectable,
+  NotFoundException,
   ServiceUnavailableException,
   UnauthorizedException,
 } from '@nestjs/common';
 import { JwtService } from '@nestjs/jwt';
 import { ConfigService } from '@nestjs/config';
 import * as argon2 from 'argon2';
-import { createHash, randomBytes } from 'node:crypto';
+import { createHash, randomBytes, randomUUID } from 'node:crypto';
 import { PrismaService } from '../prisma/prisma.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
+import { UpdateAccountDto } from './dto/update-account.dto';
 import { AuthResult, GoogleAuthPendingResult, JwtAccessPayload, PublicUser } from './types';
 import type { app_user } from '../generated/prisma/client';
-import { identity_provider } from '../generated/prisma/client';
+import { identity_provider, session_status } from '../generated/prisma/client';
 import { GOOGLE_VERIFIER } from './google/google-verifier';
 import type { GoogleVerifier } from './google/google-verifier';
+import { STORAGE_PROVIDER, StorageObjectNotFoundError } from '../storage/storage.provider';
+import type { StorageProvider, StoredObject } from '../storage/storage.provider';
 
 const ACCESS_TTL = '15m';
 const REFRESH_TTL_DAYS = 30;
+const AVATAR_MAX_BYTES = 4194304; // 4 MiB
+const AVATAR_MIME_TO_EXT: Record<string, string> = {
+  'image/jpeg': 'jpg',
+  'image/png': 'png',
+  'image/webp': 'webp',
+};
 
 interface GooglePendingPayload {
   sub: string;
@@ -35,6 +46,7 @@ export class AuthService {
     private readonly jwt: JwtService,
     private readonly config: ConfigService,
     @Inject(GOOGLE_VERIFIER) private readonly googleVerifier: GoogleVerifier,
+    @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
   ) {}
 
   async signup(dto: SignupDto): Promise<AuthResult> {
@@ -78,6 +90,12 @@ export class AuthService {
     if (user.is_banned) {
       throw new UnauthorizedException('Account is banned');
     }
+    // password_hash is already cleared on deletion (same "no password" shape as a
+    // Google-only account), so this is almost always unreachable in practice — kept as
+    // an explicit belt-and-braces check since password_hash isn't the deletion signal.
+    if (user.deleted_at) {
+      throw new UnauthorizedException('Account has been deleted');
+    }
     return this.issueAuthResult(user);
   }
 
@@ -94,6 +112,9 @@ export class AuthService {
       if (existingIdentity.app_user.is_banned) {
         throw new UnauthorizedException('Account is banned');
       }
+      if (existingIdentity.app_user.deleted_at) {
+        throw new UnauthorizedException('Account has been deleted');
+      }
       return this.issueAuthResult(existingIdentity.app_user);
     }
 
@@ -109,6 +130,9 @@ export class AuthService {
       }
       if (existingUser.is_banned) {
         throw new UnauthorizedException('Account is banned');
+      }
+      if (existingUser.deleted_at) {
+        throw new UnauthorizedException('Account has been deleted');
       }
       await this.prisma.user_identity.create({
         data: {
@@ -158,6 +182,9 @@ export class AuthService {
       if (existingIdentity.app_user.is_banned) {
         throw new UnauthorizedException('Account is banned');
       }
+      if (existingIdentity.app_user.deleted_at) {
+        throw new UnauthorizedException('Account has been deleted');
+      }
       return this.issueAuthResult(existingIdentity.app_user);
     }
     const existingUser = await this.prisma.app_user.findUnique({ where: { email: payload.email } });
@@ -167,6 +194,9 @@ export class AuthService {
       }
       if (existingUser.is_banned) {
         throw new UnauthorizedException('Account is banned');
+      }
+      if (existingUser.deleted_at) {
+        throw new UnauthorizedException('Account has been deleted');
       }
       await this.prisma.user_identity.create({
         data: {
@@ -203,6 +233,11 @@ export class AuthService {
     if (record.app_user.is_banned) {
       throw new UnauthorizedException('Account is banned');
     }
+    // Belt-and-braces: deleteAccount() already revokes every outstanding refresh token,
+    // so this should be unreachable in practice.
+    if (record.app_user.deleted_at) {
+      throw new UnauthorizedException('Account has been deleted');
+    }
 
     // Rotate: revoke the presented token and issue a fresh pair.
     await this.prisma.user_refresh_token.update({
@@ -228,6 +263,122 @@ export class AuthService {
       throw new UnauthorizedException('User not found');
     }
     return this.toPublicUser(user);
+  }
+
+  async updateAccount(userId: string, dto: UpdateAccountDto): Promise<PublicUser> {
+    const user = await this.prisma.app_user.update({
+      where: { id: BigInt(userId) },
+      data: {
+        ...(dto.name !== undefined ? { name: dto.name } : {}),
+        ...(dto.phone !== undefined ? { phone: dto.phone } : {}),
+      },
+    });
+    return this.toPublicUser(user);
+  }
+
+  async uploadAvatar(userId: string, file?: Express.Multer.File): Promise<PublicUser> {
+    if (!file) throw new BadRequestException('No file uploaded');
+    const ext = AVATAR_MIME_TO_EXT[file.mimetype];
+    if (!ext) {
+      throw new BadRequestException(`Unsupported image type: ${file.mimetype}`);
+    }
+    if (file.size > AVATAR_MAX_BYTES) {
+      throw new BadRequestException('Image is too large');
+    }
+
+    const uid = BigInt(userId);
+    const existing = await this.prisma.app_user.findUnique({
+      where: { id: uid },
+      select: { avatar_key: true },
+    });
+    const key = `avatar/${userId}/${randomUUID()}.${ext}`;
+    await this.storage.put(key, file.buffer, file.mimetype);
+
+    const user = await this.prisma.app_user.update({
+      where: { id: uid },
+      data: { avatar_key: key },
+    });
+
+    // Best-effort cleanup of the old image now that the new one is live.
+    if (existing?.avatar_key) {
+      await this.storage.delete(existing.avatar_key);
+    }
+    return this.toPublicUser(user);
+  }
+
+  async getAvatar(userId: string): Promise<StoredObject> {
+    const user = await this.prisma.app_user.findUnique({
+      where: { id: BigInt(userId) },
+      select: { avatar_key: true },
+    });
+    if (!user?.avatar_key) throw new NotFoundException('No avatar set');
+    try {
+      return await this.storage.getObject(user.avatar_key);
+    } catch (e) {
+      if (e instanceof StorageObjectNotFoundError) throw new NotFoundException('No avatar set');
+      throw e;
+    }
+  }
+
+  async deleteAvatar(userId: string): Promise<PublicUser> {
+    const uid = BigInt(userId);
+    const existing = await this.prisma.app_user.findUnique({
+      where: { id: uid },
+      select: { avatar_key: true },
+    });
+    const user = await this.prisma.app_user.update({
+      where: { id: uid },
+      data: { avatar_key: null },
+    });
+    if (existing?.avatar_key) {
+      await this.storage.delete(existing.avatar_key);
+    }
+    return this.toPublicUser(user);
+  }
+
+  /**
+   * Soft-delete (FR: self-service account deletion). Never cascades to bookings, reviews,
+   * or messages — those stay intact for the other party's history and the marketplace's
+   * integrity. Anonymizes the account and blocks login instead of erasing rows.
+   */
+  async deleteAccount(userId: string): Promise<void> {
+    const uid = BigInt(userId);
+    const user = await this.prisma.app_user.findUnique({ where: { id: uid } });
+    if (!user) throw new UnauthorizedException('User not found');
+
+    const activeSession = await this.prisma.booking_session.findFirst({
+      where: {
+        OR: [{ student_id: uid }, { tutor_id: uid }],
+        status: { in: [session_status.requested, session_status.confirmed, session_status.in_progress] },
+      },
+      select: { id: true },
+    });
+    if (activeSession) {
+      throw new ConflictException(
+        'You have an active or pending session — resolve it before deleting your account',
+      );
+    }
+
+    await this.prisma.$transaction([
+      this.prisma.app_user.update({
+        where: { id: uid },
+        data: {
+          name: 'Deleted user',
+          email: `deleted-${uid}@deleted.peertute.invalid`,
+          phone: '0000000000',
+          password_hash: null,
+          avatar_key: null,
+          deleted_at: new Date(),
+        },
+      }),
+      this.prisma.user_refresh_token.updateMany({
+        where: { user_id: uid, revoked_at: null },
+        data: { revoked_at: new Date() },
+      }),
+    ]);
+    if (user.avatar_key) {
+      await this.storage.delete(user.avatar_key);
+    }
   }
 
   // --- helpers ---
@@ -279,6 +430,7 @@ export class AuthService {
       isTutor: user.is_tutor,
       isBanned: user.is_banned,
       createdAt: user.created_at.toISOString(),
+      avatarUrl: user.avatar_key ? '/auth/me/avatar' : null,
     };
   }
 }
