@@ -1,8 +1,11 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
 import '../../auth/models.dart';
+import '../../core/peer_api.dart';
 import '../messages/messages_screen.dart';
+import '../notifications/notifications_screen.dart';
 import '../profile/profile_screen.dart';
 import '../search/create_request_screen.dart';
 import '../search/search_screen.dart';
@@ -18,13 +21,54 @@ class AppShell extends StatefulWidget {
   State<AppShell> createState() => _AppShellState();
 }
 
-class _AppShellState extends State<AppShell> {
+class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   int _index = 0;
 
   /// Bumped after posting a budget request from the Find-tab FAB, to force
   /// SearchScreen (and its dashboard) to remount and refetch — it has no other way to
   /// know a request was created from outside its own widget subtree.
   int _findTabRefreshKey = 0;
+
+  late final PeerApi _api = context.read<PeerApi>();
+  int _unreadCount = 0;
+  Timer? _unreadPoll;
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addObserver(this);
+    _refreshUnreadCount();
+    // No existing screen polls at this level — added specifically because push notifications
+    // alone can't update an in-foreground badge, and push isn't live until Firebase is
+    // configured anyway (see documentation/specs/2026-08-01-notifications-design.md).
+    _unreadPoll = Timer.periodic(const Duration(seconds: 30), (_) => _refreshUnreadCount());
+  }
+
+  @override
+  void dispose() {
+    _unreadPoll?.cancel();
+    WidgetsBinding.instance.removeObserver(this);
+    super.dispose();
+  }
+
+  @override
+  void didChangeAppLifecycleState(AppLifecycleState state) {
+    if (state == AppLifecycleState.resumed) _refreshUnreadCount();
+  }
+
+  Future<void> _refreshUnreadCount() async {
+    try {
+      final count = await _api.unreadNotificationCount();
+      if (mounted) setState(() => _unreadCount = count);
+    } catch (_) {
+      // Best-effort — a failed poll just leaves the last-known badge count showing.
+    }
+  }
+
+  Future<void> _openNotifications() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const NotificationsScreen()));
+    _refreshUnreadCount();
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -47,6 +91,7 @@ class _AppShellState extends State<AppShell> {
       appBar: AppBar(
         title: Text(tab.label == 'Profile' ? 'Profile' : 'PeerTute'),
         actions: [
+          _NotificationBell(count: _unreadCount, onPressed: _openNotifications),
           if (auth.canSwitchRole)
             Padding(
               padding: const EdgeInsets.only(right: 12),
@@ -89,6 +134,47 @@ class _Tab {
   final String label;
   final IconData icon;
   final Widget body;
+}
+
+class _NotificationBell extends StatelessWidget {
+  const _NotificationBell({required this.count, required this.onPressed});
+  final int count;
+  final VoidCallback onPressed;
+
+  @override
+  Widget build(BuildContext context) {
+    return Stack(
+      clipBehavior: Clip.none,
+      alignment: Alignment.center,
+      children: [
+        IconButton(
+          icon: const Icon(Icons.notifications_none_rounded),
+          tooltip: 'Notifications',
+          onPressed: onPressed,
+        ),
+        if (count > 0)
+          Positioned(
+            top: 6,
+            right: 6,
+            child: IgnorePointer(
+              child: Container(
+                padding: const EdgeInsets.symmetric(horizontal: 5, vertical: 1),
+                constraints: const BoxConstraints(minWidth: 16),
+                decoration: BoxDecoration(
+                  color: Theme.of(context).colorScheme.error,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  count > 99 ? '99+' : '$count',
+                  textAlign: TextAlign.center,
+                  style: const TextStyle(color: Colors.white, fontSize: 10, fontWeight: FontWeight.w700),
+                ),
+              ),
+            ),
+          ),
+      ],
+    );
+  }
 }
 
 class _RoleSwitch extends StatelessWidget {
