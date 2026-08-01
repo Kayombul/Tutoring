@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionsService } from './subscriptions.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { payment_purpose, subscription_status } from '../generated/prisma/client';
 
 /**
@@ -21,6 +22,7 @@ export class SubscriptionMaintenanceService {
     private readonly prisma: PrismaService,
     private readonly config: ConfigService,
     private readonly subscriptions: SubscriptionsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   @Cron(CronExpression.EVERY_DAY_AT_1AM)
@@ -62,6 +64,13 @@ export class SubscriptionMaintenanceService {
 
       const graceUntil = this.addDays(due, this.graceDays());
       await this.setStatus(sub.tutor_id, subscription_status.grace, { grace_until: graceUntil });
+      await this.notifications.notify(
+        sub.tutor_id.toString(),
+        'subscription_grace',
+        'Subscription renewal due',
+        'Your subscription is now in its grace period — renew to stay listed.',
+        undefined,
+      );
 
       if (this.subscriptions.hasPaymentMethod(sub) && this.subscriptions.isPriceConfigured()) {
         const purpose =
@@ -90,6 +99,13 @@ export class SubscriptionMaintenanceService {
     });
     for (const s of lapsed) {
       await this.setStatus(s.tutor_id, subscription_status.expired, { grace_until: null });
+      await this.notifications.notify(
+        s.tutor_id.toString(),
+        'subscription_lapsed',
+        'Subscription lapsed',
+        'Your subscription has lapsed and you are no longer listed in search.',
+        undefined,
+      );
     }
     return lapsed.length;
   }

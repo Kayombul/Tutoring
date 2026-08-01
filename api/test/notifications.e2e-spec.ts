@@ -326,3 +326,241 @@ describe('Notifications — messages + group sessions (e2e)', () => {
     expect(count).toBe(1);
   });
 });
+
+describe('Notifications — requests, reviews, subscriptions, verification (e2e)', () => {
+  const rtag = `notifreq_${Date.now()}`;
+  let db: Client;
+
+  const post = (path: string, tok: string, body?: object) =>
+    request(BASE).post(path).set('Authorization', `Bearer ${tok}`).send(body ?? {});
+  const patch = (path: string, tok: string, body?: object) =>
+    request(BASE).patch(path).set('Authorization', `Bearer ${tok}`).send(body ?? {});
+  const get = (path: string, tok: string) =>
+    request(BASE).get(path).set('Authorization', `Bearer ${tok}`);
+
+  const signup = async (name: string) => {
+    const r = await request(BASE)
+      .post('/api/auth/signup')
+      .send({ email: `${rtag}_${name}@peertute.test`, password, name, phone: '+260970005300' })
+      .expect(201);
+    return { token: r.body.accessToken as string, id: r.body.user.id as string };
+  };
+
+  beforeAll(async () => {
+    db = new Client({ connectionString: DB_URL });
+    await db.connect();
+  });
+
+  afterAll(async () => {
+    await db.query(`DELETE FROM app_user WHERE email LIKE $1`, [`${rtag}_%`]);
+    await db.end();
+  });
+
+  it('notifies only the requesting student on a new tutor interest, and never leaks it to a different tutor', async () => {
+    const student = await signup('Student');
+    const bearer = { Authorization: `Bearer ${student.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    const universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    const courseId = courses.body[0].id;
+    await request(BASE)
+      .put('/api/me/student-profile')
+      .set(bearer)
+      .send({ programId: programs.body[0].id })
+      .expect(200);
+
+    const tutorA = await signup('TutorA');
+    const regA = await post('/api/me/tutor-registration', tutorA.token, {
+      universityId,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [regA.body.userId]);
+
+    const tutorB = await signup('TutorB');
+    const regB = await post('/api/me/tutor-registration', tutorB.token, {
+      universityId,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [regB.body.userId]);
+
+    const created = await post('/api/tutoring-requests', student.token, {
+      courseId,
+      description: 'Notif interest test',
+      budgetZmw: 70,
+    }).expect(201);
+    const requestId = created.body.id as string;
+
+    await post(`/api/tutoring-requests/${requestId}/interest`, tutorA.token).expect(201);
+    await post(`/api/tutoring-requests/${requestId}/interest`, tutorB.token).expect(201);
+
+    const studentNotifs = await get('/api/me/notifications', student.token).expect(200);
+    const interestNotifs = studentNotifs.body.items.filter(
+      (n: { type: string }) => n.type === 'request_interest',
+    );
+    expect(interestNotifs.length).toBe(2);
+    expect(interestNotifs.some((n: { body: string }) => n.body.includes('TutorA'))).toBe(true);
+    expect(interestNotifs.some((n: { body: string }) => n.body.includes('TutorB'))).toBe(true);
+
+    // Neither tutor's own notifications ever mention the OTHER tutor's interest.
+    const tutorANotifs = await get('/api/me/notifications', tutorA.token).expect(200);
+    expect(tutorANotifs.body.items.some((n: { type: string }) => n.type === 'request_interest')).toBe(false);
+    const tutorBNotifs = await get('/api/me/notifications', tutorB.token).expect(200);
+    expect(tutorBNotifs.body.items.some((n: { type: string }) => n.type === 'request_interest')).toBe(false);
+  });
+
+  it('notifies the other party on a request-thread message', async () => {
+    const student = await signup('MsgStudent');
+    const bearer = { Authorization: `Bearer ${student.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    const universityId = unis.body[0].id;
+    const schools = await request(BASE).get(`/api/universities/${universityId}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    const courseId = courses.body[0].id;
+    await request(BASE)
+      .put('/api/me/student-profile')
+      .set(bearer)
+      .send({ programId: programs.body[0].id })
+      .expect(200);
+
+    const tutor = await signup('MsgTutor');
+    const reg = await post('/api/me/tutor-registration', tutor.token, {
+      universityId,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
+
+    const created = await post('/api/tutoring-requests', student.token, {
+      courseId,
+      description: 'Notif message test',
+      budgetZmw: 70,
+    }).expect(201);
+    const interest = await post(`/api/tutoring-requests/${created.body.id}/interest`, tutor.token).expect(201);
+    const interestId = interest.body.interestId as string;
+
+    await post(`/api/tutoring-requests/interests/${interestId}/messages`, tutor.token, {
+      body: 'Happy to help',
+    }).expect(201);
+
+    const studentNotifs = await get('/api/me/notifications', student.token).expect(200);
+    expect(
+      studentNotifs.body.items.some(
+        (n: { type: string; data: { interestId?: string } | null }) =>
+          n.type === 'request_message_received' && n.data?.interestId === interestId,
+      ),
+    ).toBe(true);
+  });
+
+  it('notifies the reviewed party on a new review', async () => {
+    const student = await signup('RevStudent');
+    const tutor = await signup('RevTutor');
+    const bearer = { Authorization: `Bearer ${student.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    const schools = await request(BASE).get(`/api/universities/${unis.body[0].id}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    const courseId = courses.body[0].id;
+    await post('/api/me/tutor-registration', tutor.token, {
+      universityId: unis.body[0].id,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [tutor.id]);
+
+    const bookingId = (await post('/api/bookings', student.token, { tutorId: tutor.id, courseId }).expect(201)).body
+      .id as string;
+    await post(`/api/bookings/${bookingId}/accept`, tutor.token).expect(200);
+    await post(`/api/bookings/${bookingId}/timer/start`, student.token).expect(200);
+    await post(`/api/bookings/${bookingId}/timer/start`, tutor.token).expect(200);
+    await post(`/api/bookings/${bookingId}/timer/stop`, student.token).expect(200);
+    await post(`/api/bookings/${bookingId}/timer/stop`, tutor.token).expect(200);
+    await post(`/api/bookings/${bookingId}/payment-ack`, student.token).expect(200);
+    await post(`/api/bookings/${bookingId}/payment-ack`, tutor.token).expect(200);
+
+    await post(`/api/bookings/${bookingId}/reviews`, student.token, { rating: 5, comment: 'Great tutor' }).expect(
+      201,
+    );
+
+    const tutorNotifs = await get('/api/me/notifications', tutor.token).expect(200);
+    expect(
+      tutorNotifs.body.items.some(
+        (n: { type: string; data: { sessionId?: string } | null }) =>
+          n.type === 'review_received' && n.data?.sessionId === bookingId,
+      ),
+    ).toBe(true);
+  });
+
+  it('notifies the tutor when their subscription enters grace or lapses', async () => {
+    const tutor = await signup('SubTutor');
+    const bearer = { Authorization: `Bearer ${tutor.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    const schools = await request(BASE).get(`/api/universities/${unis.body[0].id}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    await post('/api/me/tutor-registration', tutor.token, {
+      universityId: unis.body[0].id,
+      defaultRate: 100,
+      courseIds: [courses.body[0].id],
+    }).expect(201);
+    // Subscription rows are lazily created on first GET (getOrCreate) — force it into
+    // existence before backdating the trial, or processRenewals() finds no row to sweep.
+    await get('/api/me/subscription', tutor.token).expect(200);
+    // Backdate the trial so processRenewals() treats it as due.
+    await db.query(`UPDATE tutor_profile SET trial_start_date = now() - interval '31 days', trial_end_date = now() - interval '1 day' WHERE user_id=$1`, [
+      tutor.id,
+    ]);
+
+    await post('/api/maintenance/subscription-sweep', tutor.token).expect(200);
+    let notifs = await get('/api/me/notifications', tutor.token).expect(200);
+    expect(notifs.body.items.some((n: { type: string }) => n.type === 'subscription_grace')).toBe(true);
+
+    // Push the grace window into the past so the next sweep lapses it.
+    await db.query(`UPDATE subscription SET grace_until = now() - interval '1 day' WHERE tutor_id=$1`, [tutor.id]);
+    await post('/api/maintenance/subscription-sweep', tutor.token).expect(200);
+    notifs = await get('/api/me/notifications', tutor.token).expect(200);
+    expect(notifs.body.items.some((n: { type: string }) => n.type === 'subscription_lapsed')).toBe(true);
+  });
+
+  it('notifies the tutor when verification is approved or rejected', async () => {
+    const ADMIN_EMAIL = process.env.STAFF_BOOTSTRAP_EMAIL ?? 'admin@peertute.local';
+    const ADMIN_PASSWORD = process.env.STAFF_BOOTSTRAP_PASSWORD ?? 'ChangeMe123!';
+    const adminTok = (
+      await request(BASE).post('/api/admin/auth/login').send({ email: ADMIN_EMAIL, password: ADMIN_PASSWORD }).expect(200)
+    ).body.accessToken as string;
+
+    const tutorApprove = await signup('VerifyApprove');
+    const tutorReject = await signup('VerifyReject');
+    const bearer = { Authorization: `Bearer ${tutorApprove.token}` };
+    const unis = await request(BASE).get('/api/universities').set(bearer).expect(200);
+    const schools = await request(BASE).get(`/api/universities/${unis.body[0].id}/schools`).set(bearer).expect(200);
+    const programs = await request(BASE).get(`/api/schools/${schools.body[0].id}/programs`).set(bearer).expect(200);
+    const courses = await request(BASE).get(`/api/programs/${programs.body[0].id}/courses`).set(bearer).expect(200);
+    const courseId = courses.body[0].id;
+
+    await post('/api/me/tutor-registration', tutorApprove.token, {
+      universityId: unis.body[0].id,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+    await post('/api/me/tutor-registration', tutorReject.token, {
+      universityId: unis.body[0].id,
+      defaultRate: 100,
+      courseIds: [courseId],
+    }).expect(201);
+
+    await post(`/api/admin/verifications/${tutorApprove.id}/approve`, adminTok).expect(200);
+    await post(`/api/admin/verifications/${tutorReject.id}/reject`, adminTok, { reason: 'Blurry document' }).expect(
+      200,
+    );
+
+    const approveNotifs = await get('/api/me/notifications', tutorApprove.token).expect(200);
+    expect(approveNotifs.body.items.some((n: { type: string }) => n.type === 'verification_approved')).toBe(true);
+    const rejectNotifs = await get('/api/me/notifications', tutorReject.token).expect(200);
+    expect(rejectNotifs.body.items.some((n: { type: string }) => n.type === 'verification_rejected')).toBe(true);
+  });
+});

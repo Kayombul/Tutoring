@@ -14,6 +14,7 @@ import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 import { SendRequestMessageDto } from './dto/send-request-message.dto';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { StoredObject } from '../storage/storage.provider';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const requestInclude = {
   course: true,
@@ -28,6 +29,7 @@ export class TutoringRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Create a budget request. Any authenticated student; no course-teaching restriction
@@ -293,6 +295,16 @@ export class TutoringRequestsService {
       const created = await this.prisma.request_interest.create({
         data: { request_id: rid, tutor_id: tid },
       });
+      const tutor = await this.prisma.app_user.findUnique({ where: { id: tid }, select: { name: true } });
+      // Notify only the requesting student — never name or count other interested tutors
+      // here (see documentation/specs/2026-08-01-notifications-design.md's privacy note).
+      await this.notifications.notify(
+        request.student_id.toString(),
+        'request_interest',
+        'A tutor is interested',
+        `${tutor!.name} is interested in your request.`,
+        { requestId: rid.toString(), interestId: created.id.toString() },
+      );
       return { interestId: created.id.toString(), requestId: rid.toString() };
     } catch (err) {
       if (err instanceof Prisma.PrismaClientKnownRequestError && err.code === 'P2002') {
@@ -331,6 +343,21 @@ export class TutoringRequestsService {
       },
       include: { app_user: { select: { id: true, name: true } } },
     });
+
+    const interest = await this.prisma.request_interest.findUnique({
+      where: { id: iid },
+      select: { tutor_id: true, tutoring_request: { select: { student_id: true } } },
+    });
+    const recipientId =
+      interest!.tutor_id === uid ? interest!.tutoring_request.student_id : interest!.tutor_id;
+    await this.notifications.notify(
+      recipientId.toString(),
+      'request_message_received',
+      'New message',
+      body || 'Sent an attachment',
+      { interestId },
+    );
+
     return this.mapRequestMessage(message);
   }
 

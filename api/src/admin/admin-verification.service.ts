@@ -5,6 +5,7 @@ import { toBigId } from '../common/ids';
 import { admin_action_type, doc_status, verification_status } from '../generated/prisma/client';
 import { STORAGE_PROVIDER, StorageObjectNotFoundError } from '../storage/storage.provider';
 import type { StorageProvider, StoredObject } from '../storage/storage.provider';
+import { NotificationsService } from '../notifications/notifications.service';
 
 @Injectable()
 export class AdminVerificationService {
@@ -12,6 +13,7 @@ export class AdminVerificationService {
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Tutors awaiting verification review (FR-9.4), with their submitted documents. */
@@ -63,6 +65,13 @@ export class AdminVerificationService {
       }),
       this.audit.log(admin_action_type.verification_approved, { staffId, targetUser: tid }),
     ]);
+    await this.notifications.notify(
+      tid.toString(),
+      'verification_approved',
+      'Verification approved',
+      'Your tutor verification was approved — you are now listed in search.',
+      undefined,
+    );
     return { tutorId, verificationState: verification_status.approved };
   }
 
@@ -83,6 +92,13 @@ export class AdminVerificationService {
         detail: { reason: reason ?? null },
       }),
     ]);
+    await this.notifications.notify(
+      tid.toString(),
+      'verification_rejected',
+      'Verification rejected',
+      reason ? `Your tutor verification was rejected: ${reason}` : 'Your tutor verification was rejected.',
+      undefined,
+    );
     return { tutorId, verificationState: verification_status.rejected };
   }
 

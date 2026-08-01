@@ -9,6 +9,7 @@ import { EngagementService } from '../engagement/engagement.service';
 import { toBigId } from '../common/ids';
 import { CreateReviewDto } from './dto/create-review.dto';
 import { ListReviewsDto } from './dto/list-reviews.dto';
+import { NotificationsService } from '../notifications/notifications.service';
 import { Prisma, session_status } from '../generated/prisma/client';
 
 const reviewInclude = {
@@ -23,6 +24,7 @@ export class ReviewsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly engagement: EngagementService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /**
@@ -79,6 +81,13 @@ export class ReviewsService {
     });
 
     const [review] = await this.prisma.$transaction([reviewCreate, ...xpOps]);
+    await this.notifications.notify(
+      targetId.toString(),
+      'review_received',
+      'New review',
+      'You received a new review.',
+      { sessionId: sid.toString() },
+    );
     return this.mapReview(review as ReviewWithParties);
   }
 

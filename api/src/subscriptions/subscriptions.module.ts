@@ -7,9 +7,10 @@ import { SubscriptionMaintenanceController } from './subscription-maintenance.co
 import { MOMO_GATEWAY } from './momo/momo.gateway';
 import { MockMomoGateway } from './momo/mock-momo.gateway';
 import { AuthModule } from '../auth/auth.module';
+import { NotificationsModule } from '../notifications/notifications.module';
 
 @Module({
-  imports: [AuthModule], // for JwtAuthGuard
+  imports: [AuthModule, NotificationsModule], // AuthModule for JwtAuthGuard
   controllers: [
     SubscriptionsController,
     MomoWebhookController,
