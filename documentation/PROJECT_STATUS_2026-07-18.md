@@ -63,10 +63,9 @@ than trusting this list, it changes.
 - **Postgres**: portable EDB binaries at `.dev/pgsql/`, data `.dev/pgdata/`, port 5433,
   db/role `peertute`/`peertute`. `powershell -File db/scripts/pg-dev.ps1 {start|status}`.
   Migrate: `cd db; npm run migrate`.
-- **API**: `cd api; npm run build; node dist/main.js` (port 3000). For paid-subscription
-  flows inject `$env:SUBSCRIPTION_PRICE_ZMW='150'` before launch (do NOT commit a real
-  price — it's an open business decision, see below). Dev CORS on when
-  `NODE_ENV!=='production'`.
+- **API**: `cd api; npm run build; node dist/main.js` (port 3000). `SUBSCRIPTION_PRICE_ZMW`
+  is now confirmed at `69` and set directly in the (gitignored) local `.env` — see below, no
+  longer something to inject per-run. Dev CORS on when `NODE_ENV!=='production'`.
 - **Admin**: `cd admin; npm run dev` (port 5174, proxies `/api`→3000). Bootstrap staff:
   `admin@peertute.local` / `ChangeMe123!`.
 - **Flutter**: SDK 3.44.6/Dart 3.12.2 at `C:\Users\Administrator\flutter` — **not on PATH**,
@@ -600,15 +599,49 @@ design doc); notification preferences/muting (deferred); deep-linking for
 `verification_approved`/`verification_rejected` (no single obvious destination screen
 existed — left as mark-read-only rather than guessing one).
 
+### Feature 15 — Dashboard card redesign + course-anchored recommended tutors (2026-08-01)
+Two related changes to the student dashboard's Find tab, from a project-owner design
+reference (`recommeded tutors and my request design inspiration.png`, repo root — an existing
+convention, see `Drop down concept.jpeg` from Feature 11).
+
+- **"My requests" and "Recommended tutors" restyled as horizontally-scrollable card
+  carousels** (`app/lib/features/search/search_screen.dart`, new `_CarouselCardFrame` shared
+  by both): a circular avatar/icon straddles the card's top edge with a small status badge
+  stamped on its corner, matching the reference's layout language but with PeerTute's own
+  teal/honey palette. The main tutor search-results list (`_TutorCard`) is untouched.
+- **Recommended tutors now follow the student's own course search history**, not a blanket
+  university-wide list. New `course_search_history` table (migration `0021`, one row per
+  student+course, upserted so repeat searches just bump `searched_at` — no unbounded growth);
+  recorded from `TutorsController.search()` (never from inside `TutorsService.search()`
+  itself, since `DashboardService` also calls that method internally to build
+  recommendations — recording those internal calls would create a self-reinforcing feedback
+  loop). `DashboardService.recommendedTutors()` ranks by the student's 3 most-recently
+  searched courses; cold start (no history yet) falls back to the previous blanket search,
+  but still anchors each tutor to their own first teaching specialization.
+  - **This also fixes a real, previously-known bug**: "Recommended tutors" had a dead tap
+    target (`onTap: () {}`, flagged in this doc's own backlog) because a recommended tutor
+    was never associated with any specific course, and `TutorDetailScreen` requires one.
+    Every recommended tutor now always carries a `course`, so the card is genuinely tappable
+    — verified on-device (previously a no-op tap, now opens the tutor's real profile).
+- **Subscription price confirmed at K69/month** (see "Open business decisions" above) — set
+  directly in `.env`, no code change needed; also unblocked 4 previously-failing
+  `subscriptions.e2e-spec.ts` tests that required a configured price.
+
+Verified on-device (`peertute_qa` emulator): both carousels render at the correct height
+(caught and fixed a `mainAxisSize` bug that stretched cards to fill the carousel), course
+subtitle shows on recommended-tutor cards, and tapping one now opens a real tutor profile
+instead of doing nothing. `nest build` clean, `flutter analyze` clean, **163/163 e2e
+passing**. Light mode not separately re-verified for the carousel redesign — same
+theme-token-only (`AppColors.*`) approach as the rest of the app.
+
 ## Open business decisions (do not guess — ask)
 
-1. **Subscription price** (`SUBSCRIPTION_PRICE_ZMW`, still blank) — **deliberately deferred**
-   (2026-07-21): the project owner has decided the app will be free for the first few months,
-   so this stays unset intentionally, not from indecision. A new strategy doc from the project
-   owner (`PeerTute – Business Features & Product strategy considerations.txt`, repo root)
-   proposes K69/month Starter + K149/month Pro with a 3-month free trial as the eventual plan,
-   but revisit this once the free period is actually ending — don't wire in a price without
-   asking again first.
+1. ~~Subscription price~~ **CONFIRMED (2026-08-01): K69/month flat.** `SUBSCRIPTION_PRICE_ZMW=69`
+   is now set in the local `.env` (gitignored — a real deployment needs its own value set the
+   same way). This also unblocked `subscriptions.e2e-spec.ts`'s 4 previously-failing tests,
+   which required a configured price. The K149 Pro tier from the strategy doc's original
+   two-tier proposal was not confirmed, only the K69 figure — don't assume a second tier is
+   live without asking.
 2. **If the 3-month trial is confirmed later**: the code currently hardcodes a **30-day** trial
    (`api/src/bookings/bookings.service.ts:133`, `end.setDate(end.getDate() + 30)`) — this is
    a real code change, not a config toggle.
