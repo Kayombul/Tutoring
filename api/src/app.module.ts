@@ -20,6 +20,7 @@ import { AdminModule } from './admin/admin.module';
 import { AnalyticsModule } from './analytics/analytics.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { UsersModule } from './users/users.module';
+import { NotificationsModule } from './notifications/notifications.module';
 
 @Module({
   imports: [
@@ -43,6 +44,7 @@ import { UsersModule } from './users/users.module';
     MessagesModule,
     GroupSessionsModule,
     TutoringRequestsModule,
+    NotificationsModule,
     SubscriptionsModule,
     AdminModule,
     DashboardModule,
