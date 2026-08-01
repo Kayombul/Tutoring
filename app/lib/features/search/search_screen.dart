@@ -418,6 +418,46 @@ class _TutorCard extends StatelessWidget {
   }
 }
 
+/// Featured-carousel version of a tutor card, for the dashboard's "Recommended tutors"
+/// row only — the main search-results list keeps using `_TutorCard` unchanged.
+class _RecommendedTutorCard extends StatelessWidget {
+  const _RecommendedTutorCard({required this.tutor, required this.onTap});
+  final TutorSummary tutor;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final api = context.read<PeerApi>();
+    return _CarouselCardFrame(
+      avatar: InitialsAvatar(
+        tutor.name,
+        radius: 26,
+        avatarLoader: () => api.fetchUserAvatarBytes(tutor.id),
+        avatarKey: tutor.id,
+      ),
+      badgeIcon: Icons.school_rounded,
+      title: Text(tutor.name,
+          maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+      subtitle: tutor.university?.name ?? 'PeerTute tutor',
+      footer: Row(children: [
+        _CarouselStat(
+          icon: Icons.star_rounded,
+          text: tutor.reviewCount == 0 ? 'New' : tutor.averageRating.toStringAsFixed(1),
+          color: AppColors.honey,
+        ),
+        const Spacer(),
+        if (tutor.defaultRate != null)
+          _CarouselStat(
+            icon: Icons.payments_rounded,
+            text: 'K${tutor.defaultRate!.toStringAsFixed(0)}',
+            color: AppColors.tealDark,
+          ),
+      ]),
+      onTap: onTap,
+    );
+  }
+}
+
 class _GroupSessionCard extends StatelessWidget {
   const _GroupSessionCard({required this.session, required this.onTap});
   final GroupSessionSummary session;
@@ -484,7 +524,17 @@ class _StudentDashboard extends StatelessWidget {
               ],
               if (d.recommendedTutors.isNotEmpty) ...[
                 _SectionHeader('Recommended tutors'),
-                for (final t in d.recommendedTutors) _TutorCard(tutor: t, onTap: () {}),
+                SizedBox(
+                  height: 155,
+                  child: ListView.separated(
+                    scrollDirection: Axis.horizontal,
+                    clipBehavior: Clip.none,
+                    itemCount: d.recommendedTutors.length,
+                    itemBuilder: (_, i) =>
+                        _RecommendedTutorCard(tutor: d.recommendedTutors[i], onTap: () {}),
+                    separatorBuilder: (_, _) => const SizedBox(width: 12),
+                  ),
+                ),
                 const SizedBox(height: 20),
               ],
               if (d.trendingCourses.isNotEmpty) ...[
@@ -519,6 +569,108 @@ class _StudentDashboard extends StatelessWidget {
         );
       },
     );
+  }
+}
+
+/// Shared frame for a horizontally-scrollable "featured" card: a circular avatar/icon
+/// straddles the card's top edge (half above, half overlapping the content), with a
+/// small badge stamped on its corner — the layout language from the design reference
+/// for the dashboard's "My requests" and "Recommended tutors" carousels. Kept separate
+/// from `_TutorCard` (the main search-results list), which is unaffected by this.
+class _CarouselCardFrame extends StatelessWidget {
+  const _CarouselCardFrame({
+    required this.avatar,
+    required this.badgeIcon,
+    required this.title,
+    required this.subtitle,
+    required this.footer,
+    required this.onTap,
+  });
+
+  final Widget avatar;
+  final IconData badgeIcon;
+  final Widget title;
+  final String subtitle;
+  final Widget footer;
+  final VoidCallback onTap;
+
+  static const double _avatarRadius = 26;
+  static const double _cardWidth = 220;
+
+  @override
+  Widget build(BuildContext context) {
+    return SizedBox(
+      width: _cardWidth,
+      child: Stack(
+        clipBehavior: Clip.none,
+        children: [
+          Card(
+            margin: const EdgeInsets.only(top: _avatarRadius),
+            child: InkWell(
+              borderRadius: BorderRadius.circular(16),
+              onTap: onTap,
+              child: Padding(
+                padding: const EdgeInsets.fromLTRB(14, _avatarRadius + 10, 14, 14),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    title,
+                    const SizedBox(height: 3),
+                    Text(subtitle,
+                        maxLines: 1,
+                        overflow: TextOverflow.ellipsis,
+                        style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
+                    const SizedBox(height: 10),
+                    footer,
+                  ],
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            top: 0,
+            left: 14,
+            child: Stack(
+              clipBehavior: Clip.none,
+              children: [
+                avatar,
+                Positioned(
+                  right: -2,
+                  bottom: -2,
+                  child: Container(
+                    padding: const EdgeInsets.all(3),
+                    decoration: BoxDecoration(
+                      color: AppColors.card,
+                      shape: BoxShape.circle,
+                      border: Border.all(color: AppColors.surface, width: 2),
+                    ),
+                    child: Icon(badgeIcon, size: 12, color: AppColors.teal),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ],
+      ),
+    );
+  }
+}
+
+/// A stat pair for a `_CarouselCardFrame` footer, e.g. a star rating or a price.
+class _CarouselStat extends StatelessWidget {
+  const _CarouselStat({required this.icon, required this.text, required this.color});
+  final IconData icon;
+  final String text;
+  final Color color;
+
+  @override
+  Widget build(BuildContext context) {
+    return Row(mainAxisSize: MainAxisSize.min, children: [
+      Icon(icon, size: 15, color: color),
+      const SizedBox(width: 3),
+      Text(text, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: color)),
+    ]);
   }
 }
 
@@ -575,47 +727,67 @@ class _MyRequestsCardState extends State<_MyRequestsCard> {
                   title: 'No requests yet',
                   message: 'Post a request to let tutors know what you need help with.');
             }
-            return Column(
-              children: [
-                for (final r in items)
-                  Card(
-                    child: InkWell(
-                      borderRadius: BorderRadius.circular(16),
-                      onTap: () async {
-                        await Navigator.of(context).push(MaterialPageRoute(builder: (_) => RequestDetailScreen(request: r)));
-                        _load();
-                      },
-                      child: Padding(
-                        padding: const EdgeInsets.all(14),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(children: [
-                              Expanded(child: Text('${r.course.code} · ${r.course.title}', style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
-                              StatusPill(r.isOpen ? 'open' : 'closed'),
-                            ]),
-                            const SizedBox(height: 4),
-                            Text(r.description, maxLines: 2, overflow: TextOverflow.ellipsis,
-                                style: TextStyle(color: AppColors.inkSoft, fontSize: 13, height: 1.35)),
-                            const SizedBox(height: 6),
-                            Row(children: [
-                              Text('K${r.budgetZmw.toStringAsFixed(0)}',
-                                  style: TextStyle(fontWeight: FontWeight.w700, color: AppColors.tealDark)),
-                              const Spacer(),
-                              Icon(Icons.people_alt_rounded, size: 15, color: AppColors.inkSoft),
-                              const SizedBox(width: 4),
-                              Text('${r.interestedTutors.length} interested', style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
-                            ]),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-              ],
+            return SizedBox(
+              height: 155,
+              child: ListView.separated(
+                scrollDirection: Axis.horizontal,
+                clipBehavior: Clip.none,
+                itemCount: items.length,
+                itemBuilder: (_, i) => _MyRequestCard(
+                  request: items[i],
+                  onTap: () async {
+                    await Navigator.of(context)
+                        .push(MaterialPageRoute(builder: (_) => RequestDetailScreen(request: items[i])));
+                    _load();
+                  },
+                ),
+                separatorBuilder: (_, _) => const SizedBox(width: 12),
+              ),
             );
           },
         ),
       ],
+    );
+  }
+}
+
+/// Featured-carousel card for the dashboard's "My requests" row.
+class _MyRequestCard extends StatelessWidget {
+  const _MyRequestCard({required this.request, required this.onTap});
+  final TutoringRequest request;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    return _CarouselCardFrame(
+      avatar: CircleAvatar(
+        radius: 26,
+        backgroundColor: AppColors.teal.withValues(alpha: 0.15),
+        child: Icon(Icons.menu_book_rounded, color: AppColors.teal, size: 24),
+      ),
+      badgeIcon: request.isOpen ? Icons.schedule_rounded : Icons.check_circle_rounded,
+      title: Row(children: [
+        Expanded(
+          child: Text(request.course.code,
+              maxLines: 1, overflow: TextOverflow.ellipsis, style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
+        StatusPill(request.isOpen ? 'open' : 'closed'),
+      ]),
+      subtitle: request.description,
+      footer: Row(children: [
+        _CarouselStat(
+          icon: Icons.payments_rounded,
+          text: 'K${request.budgetZmw.toStringAsFixed(0)}',
+          color: AppColors.tealDark,
+        ),
+        const Spacer(),
+        _CarouselStat(
+          icon: Icons.people_alt_rounded,
+          text: '${request.interestedTutors.length}',
+          color: AppColors.inkSoft,
+        ),
+      ]),
+      onTap: onTap,
     );
   }
 }
