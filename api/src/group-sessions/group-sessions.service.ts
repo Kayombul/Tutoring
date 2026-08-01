@@ -15,6 +15,7 @@ import { SendGroupMessageDto } from './dto/send-group-message.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { StoredObject } from '../storage/storage.provider';
+import { NotificationsService } from '../notifications/notifications.service';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
 interface GroupSessionRow {
@@ -61,6 +62,7 @@ export class GroupSessionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** A participant's own group sessions (any computed status), for the Sessions tab / tutor
@@ -292,6 +294,18 @@ export class GroupSessionsService {
       }
     });
 
+    const gs = await this.prisma.group_session.findUnique({
+      where: { id: gsId },
+      select: { tutor_id: true, title: true },
+    });
+    await this.notifications.notify(
+      gs!.tutor_id.toString(),
+      'group_session_joined',
+      'New participant',
+      `A student joined "${gs!.title}".`,
+      { groupSessionId },
+    );
+
     return this.getGroupSessionDetail(groupSessionId, userId);
   }
 
@@ -319,6 +333,28 @@ export class GroupSessionsService {
       },
       include: { app_user: { select: { id: true, name: true } } },
     });
+
+    const gs = await this.prisma.group_session.findUnique({
+      where: { id: gsId },
+      select: {
+        tutor_id: true,
+        title: true,
+        group_session_participant: { select: { student_id: true } },
+      },
+    });
+    const recipients = new Set<string>();
+    if (gs!.tutor_id !== uid) recipients.add(gs!.tutor_id.toString());
+    for (const p of gs!.group_session_participant) {
+      if (p.student_id !== uid) recipients.add(p.student_id.toString());
+    }
+    await this.notifications.notifyMany(
+      [...recipients],
+      'group_message_received',
+      `New message in ${gs!.title}`,
+      body || 'Sent an attachment',
+      { groupSessionId },
+    );
+
     return this.mapGroupMessage(message);
   }
 

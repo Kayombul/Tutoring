@@ -6,6 +6,7 @@ import { ListMessagesDto } from './dto/list-messages.dto';
 import { Prisma } from '../generated/prisma/client';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { StoredObject } from '../storage/storage.provider';
+import { NotificationsService } from '../notifications/notifications.service';
 
 const messageInclude = {
   app_user: { select: { id: true, name: true } },
@@ -18,6 +19,7 @@ export class MessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly notifications: NotificationsService,
   ) {}
 
   /** Post a message to a session thread (FR-5.1). Participants only. Body may be empty
@@ -25,7 +27,16 @@ export class MessagesService {
   async sendMessage(userId: string, sessionId: string, dto: SendMessageDto) {
     const uid = toBigId(userId);
     const sid = toBigId(sessionId, 'sessionId');
-    await this.assertParticipant(uid, sid);
+    const session = await this.prisma.booking_session.findUnique({
+      where: { id: sid },
+      select: { student_id: true, tutor_id: true },
+    });
+    if (!session) {
+      throw new NotFoundException('Session not found');
+    }
+    if (session.student_id !== uid && session.tutor_id !== uid) {
+      throw new ForbiddenException('You are not a participant in this session');
+    }
 
     const body = dto.body?.trim() ?? '';
     if (!body && !dto.attachmentKey) {
@@ -44,6 +55,15 @@ export class MessagesService {
       },
       include: messageInclude,
     });
+
+    const recipientId = session.student_id === uid ? session.tutor_id : session.student_id;
+    await this.notifications.notify(
+      recipientId.toString(),
+      'message_received',
+      'New message',
+      body || 'Sent an attachment',
+      { sessionId },
+    );
     return this.mapMessage(message);
   }
 
