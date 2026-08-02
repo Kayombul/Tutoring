@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  Debug-only: permit plain-HTTP so the app can talk to a dev API over the LAN
+  (via an API_BASE_URL dart-define pointing at http://192.168.1.x:3000/api) or to
+  the emulator host at 10.0.2.2. Android blocks cleartext by default from API 28
+  up, and this app targets 36.
+
+  This lives in src/debug/ only, so release builds keep the secure default and
+  must use HTTPS. Do not copy it into src/main/.
+-->
+<network-security-config>
+    <base-config cleartextTrafficPermitted="true" />
+</network-security-config>
