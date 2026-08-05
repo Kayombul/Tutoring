@@ -798,6 +798,62 @@ project owner's own addendum recognized these as one build, not two — see that
   cleanly (just sets the now-nullable `password_hash`), no migration needed whenever it's
   prioritized.
 
+## Future Features / Future Enhancements
+
+Recorded here as future business direction only. **Nothing below is part of V1** and none of it
+changes any existing implementation — it is a roadmap note, not a work item.
+
+### Future Monetization Tiers
+
+#### Student+ (K10/month)
+
+The core learning experience remains free. Students can continue to search for tutors, book
+one-on-one sessions, browse and join group sessions, and communicate through basic text chat
+without a subscription.
+
+Student+ is a convenience-focused subscription that unlocks richer communication and
+collaboration features rather than restricting access to tutoring itself. Planned benefits
+include:
+
+- Upload attachments (PDFs, Word documents, images, screenshots, lecture notes, assignments,
+  past papers, etc.) in tutor chats.
+- Attach files when creating tutoring requests so tutors can better understand the problem
+  before responding.
+- Higher attachment limits and larger file sizes.
+- Future premium communication tools (voice notes, richer media, and similar productivity
+  features).
+
+The goal is to improve the quality and efficiency of tutor-student communication without
+placing core educational access behind a paywall.
+
+#### Tutor Pro (K99/month)
+
+Tutor Standard (K69/month) remains the primary subscription for tutors and continues to include
+everything required to earn through the platform, including tutor profiles, one-on-one
+tutoring, group sessions, tutoring requests, messaging, ratings, and analytics.
+
+Tutor Pro is intended as a professional productivity tier for tutors who want additional tools
+to help them evaluate and manage tutoring opportunities more efficiently.
+
+Planned benefits include:
+
+- Preview all attachments uploaded with tutoring requests before expressing interest.
+- Advanced request filtering (budget, year of study, deadline, program, etc.).
+- Enhanced analytics and performance insights.
+- Priority discovery features where appropriate and fair.
+- Future AI-assisted productivity tools.
+- Tutor Pro badge.
+
+The objective is to help tutors make better decisions before committing to a tutoring request
+while keeping all essential earning features available in the Standard tier.
+
+#### Design Philosophy
+
+The platform should remain valuable for free users while premium subscriptions provide
+convenience, productivity, and professional tools rather than restricting access to learning.
+The monetization model should encourage upgrades through additional value instead of limiting
+the platform's core educational experience.
+
 ## Working conventions established this session (for whoever continues)
 
 - **Brainstorm → spec (`documentation/specs/`) → plan (`documentation/plans/`) → subagent-
