@@ -121,11 +121,20 @@ class _SearchScreenState extends State<SearchScreen> {
     if (_loadingPicker) return const LoadingView();
     if (_pickerError != null) return ErrorView(_pickerError!, onRetry: _load);
 
-    return Column(
-      children: [
-        _pickerCard(),
-        Expanded(child: _showGroupSessions ? _groupSessionsResultsArea() : _resultsArea()),
-      ],
+    // The picker card is a non-flex child, so a Column hands it unbounded height and it
+    // overflows rather than shrinking. With the keyboard up and the filters expanded it
+    // is taller than the whole remaining viewport, so bound it explicitly and let it
+    // scroll inside that bound instead of clipping content the user can't reach.
+    return LayoutBuilder(
+      builder: (context, constraints) => Column(
+        children: [
+          ConstrainedBox(
+            constraints: BoxConstraints(maxHeight: constraints.maxHeight),
+            child: SingleChildScrollView(child: _pickerCard()),
+          ),
+          Expanded(child: _showGroupSessions ? _groupSessionsResultsArea() : _resultsArea()),
+        ],
+      ),
     );
   }
 
@@ -531,16 +540,9 @@ class _StudentDashboard extends StatelessWidget {
               ],
               if (d.recommendedTutors.isNotEmpty) ...[
                 _SectionHeader('Recommended tutors'),
-                SizedBox(
-                  height: 155,
-                  child: ListView.separated(
-                    scrollDirection: Axis.horizontal,
-                    clipBehavior: Clip.none,
-                    itemCount: d.recommendedTutors.length,
-                    itemBuilder: (_, i) =>
-                        _RecommendedTutorCard(tutor: d.recommendedTutors[i]),
-                    separatorBuilder: (_, _) => const SizedBox(width: 12),
-                  ),
+                _CardCarousel(
+                  itemCount: d.recommendedTutors.length,
+                  itemBuilder: (_, i) => _RecommendedTutorCard(tutor: d.recommendedTutors[i]),
                 ),
                 const SizedBox(height: 20),
               ],
@@ -664,6 +666,38 @@ class _CarouselCardFrame extends StatelessWidget {
   }
 }
 
+/// Horizontal carousel of equal-height cards for the student dashboard.
+///
+/// Sizes itself to the tallest card instead of taking a hardcoded height: the cards are
+/// text-driven, so a fixed height overflows by a few pixels the moment the device's font
+/// scale or font metrics differ from the ones the design was drawn against — which is
+/// what happened on real hardware. IntrinsicHeight costs an extra layout pass, which is
+/// fine for the handful of items a dashboard carousel ever holds.
+class _CardCarousel extends StatelessWidget {
+  const _CardCarousel({required this.itemCount, required this.itemBuilder});
+  final int itemCount;
+  final Widget Function(BuildContext context, int index) itemBuilder;
+
+  @override
+  Widget build(BuildContext context) {
+    return SingleChildScrollView(
+      scrollDirection: Axis.horizontal,
+      clipBehavior: Clip.none,
+      child: IntrinsicHeight(
+        child: Row(
+          crossAxisAlignment: CrossAxisAlignment.stretch,
+          children: [
+            for (var i = 0; i < itemCount; i++) ...[
+              if (i > 0) const SizedBox(width: 12),
+              itemBuilder(context, i),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+}
+
 /// A stat pair for a `_CarouselCardFrame` footer, e.g. a star rating or a price.
 class _CarouselStat extends StatelessWidget {
   const _CarouselStat({required this.icon, required this.text, required this.color});
@@ -734,21 +768,15 @@ class _MyRequestsCardState extends State<_MyRequestsCard> {
                   title: 'No requests yet',
                   message: 'Post a request to let tutors know what you need help with.');
             }
-            return SizedBox(
-              height: 155,
-              child: ListView.separated(
-                scrollDirection: Axis.horizontal,
-                clipBehavior: Clip.none,
-                itemCount: items.length,
-                itemBuilder: (_, i) => _MyRequestCard(
-                  request: items[i],
-                  onTap: () async {
-                    await Navigator.of(context)
-                        .push(MaterialPageRoute(builder: (_) => RequestDetailScreen(request: items[i])));
-                    _load();
-                  },
-                ),
-                separatorBuilder: (_, _) => const SizedBox(width: 12),
+            return _CardCarousel(
+              itemCount: items.length,
+              itemBuilder: (_, i) => _MyRequestCard(
+                request: items[i],
+                onTap: () async {
+                  await Navigator.of(context)
+                      .push(MaterialPageRoute(builder: (_) => RequestDetailScreen(request: items[i])));
+                  _load();
+                },
               ),
             );
           },

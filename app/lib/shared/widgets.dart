@@ -109,6 +109,11 @@ class _AutocompleteFieldState extends State<AutocompleteField> {
       final item = await resolve(trimmed);
       _lastResolvedText = item.label;
       widget.onResolved(item);
+    } catch (e) {
+      // Usually reached from the focus listener, where an uncaught error disappears
+      // into the async gap: nothing is committed and nothing is shown, so the caller's
+      // form just stays un-submittable for no visible reason. Surface it instead.
+      if (mounted) showError(context, e);
     } finally {
       if (mounted) setState(() => _resolving = false);
     }

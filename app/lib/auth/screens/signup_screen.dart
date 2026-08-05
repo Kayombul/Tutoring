@@ -62,8 +62,8 @@ class _SignupScreenState extends State<SignupScreen> {
                   children: [
                     Text('Create your account', style: Theme.of(context).textTheme.headlineSmall),
                     const SizedBox(height: 6),
-                    Text('Your phone number is also used for mobile-money if you tutor.',
-                        style: TextStyle(color: AppColors.inkSoft)),
+                    Text('Create your account to learn from your peers!',
+                        style: TextStyle(color: AppColors.inkSoft)), 
                     const SizedBox(height: 24),
                     TextFormField(
                       controller: _name,

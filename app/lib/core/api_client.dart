@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:convert';
 import 'dart:typed_data';
 import 'package:http/http.dart' as http;
@@ -8,8 +9,17 @@ import 'config.dart';
 /// Thrown for any non-2xx API response. [message] is safe to show to users.
 class ApiException implements Exception {
   ApiException(this.statusCode, this.message);
+
+  /// The HTTP status, or [networkFailure] when the request never completed at all.
   final int statusCode;
   final String message;
+
+  /// Sentinel [statusCode] for a request that timed out or never reached the server,
+  /// so there is no real HTTP status to report. Distinguishable from any 4xx/5xx.
+  static const int networkFailure = 0;
+
+  bool get isNetworkFailure => statusCode == networkFailure;
+
   @override
   String toString() => message;
 }
@@ -27,6 +37,15 @@ class ApiClient {
   static const _kAccess = 'pt_access';
   static const _kRefresh = 'pt_refresh';
 
+  /// How long a single request may take before it's abandoned. Without a timeout a
+  /// connection that never establishes — wrong API host, blocked port, dead Wi-Fi —
+  /// leaves the caller awaiting forever, so the UI sits on a spinner with no error.
+  static const _requestTimeout = Duration(seconds: 15);
+
+  /// Uploads carry up to 15 MiB (see MessageAttachmentsService), which needs a far
+  /// more generous budget than a JSON round trip on a slow campus connection.
+  static const _uploadTimeout = Duration(seconds: 90);
+
   String? _access;
   String? _refresh;
   Future<bool>? _refreshing;
@@ -42,7 +61,13 @@ class ApiClient {
   /// the refresh token is invalid — callers should treat this as best-effort and not
   /// block on it; the existing 401-triggered refresh-and-retry in [_send] remains the
   /// fallback safety net for any subsequent authenticated call.
-  Future<bool> refreshSession() => _tryRefresh();
+  Future<bool> refreshSession() async {
+    try {
+      return await _tryRefresh();
+    } on ApiException {
+      return false; // best-effort by contract — never throws at the caller.
+    }
+  }
 
   Future<void> setTokens(String access, String refresh) async {
     _access = access;
@@ -120,8 +145,10 @@ class ApiClient {
       filename: filename,
       contentType: MediaType.parse(contentType),
     ));
-    final streamed = await req.send();
-    return http.Response.fromStream(streamed);
+    return _bounded(_uploadTimeout, () async {
+      final streamed = await req.send();
+      return http.Response.fromStream(streamed);
+    });
   }
 
   Future<dynamic> _send(String method, String path, [Object? body, bool retry = true]) async {
@@ -146,17 +173,36 @@ class ApiClient {
     if (withAuth && _access != null) headers['Authorization'] = 'Bearer $_access';
     final encoded = body != null ? jsonEncode(body) : null;
 
-    switch (method) {
-      case 'POST':
-        return http.post(uri, headers: headers, body: encoded);
-      case 'PUT':
-        return http.put(uri, headers: headers, body: encoded);
-      case 'PATCH':
-        return http.patch(uri, headers: headers, body: encoded);
-      case 'DELETE':
-        return http.delete(uri, headers: headers, body: encoded);
-      default:
-        return http.get(uri, headers: headers);
+    return _bounded(_requestTimeout, () {
+      switch (method) {
+        case 'POST':
+          return http.post(uri, headers: headers, body: encoded);
+        case 'PUT':
+          return http.put(uri, headers: headers, body: encoded);
+        case 'PATCH':
+          return http.patch(uri, headers: headers, body: encoded);
+        case 'DELETE':
+          return http.delete(uri, headers: headers, body: encoded);
+        default:
+          return http.get(uri, headers: headers);
+      }
+    });
+  }
+
+  /// Runs [send] under [timeout] and turns transport-level failures into an
+  /// [ApiException] the UI can show, so callers only ever handle one error type.
+  /// package:http wraps socket errors in ClientException on every platform, so this
+  /// stays web-safe (no dart:io import).
+  Future<http.Response> _bounded(
+      Duration timeout, Future<http.Response> Function() send) async {
+    try {
+      return await send().timeout(timeout);
+    } on TimeoutException {
+      throw ApiException(ApiException.networkFailure,
+          'The server took too long to respond. Check your connection and try again.');
+    } on http.ClientException {
+      throw ApiException(ApiException.networkFailure,
+          "Couldn't reach the server. Check your connection and try again.");
     }
   }
 
@@ -174,6 +220,12 @@ class ApiClient {
       final json = jsonDecode(res.body) as Map<String, dynamic>;
       await setTokens(json['accessToken'] as String, json['refreshToken'] as String);
       return true;
+    } on ApiException catch (e) {
+      // A refresh that never reached the server says nothing about whether the token
+      // is still valid. Returning false here would sign the user out over a dropped
+      // connection, so let the network error surface and keep the session intact.
+      if (e.isNetworkFailure) rethrow;
+      return false;
     } catch (_) {
       return false;
     }
