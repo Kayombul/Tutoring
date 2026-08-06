@@ -767,6 +767,15 @@ project owner's own addendum recognized these as one build, not two — see that
 
 ## Other pending items (pre-existing, not from the new strategy doc)
 
+- **`documentation/URGENT_BUGS.md` — P0 queue, raised from owner testing 2026-08-06. Work these
+  before any new feature work.** 13 items: screen overflow, no unverified-tutor warning, no
+  password recovery, no signup input guards or email/phone verification, tutor can't edit
+  courses, screenshot/recording decision, broken attachment view+download, two-sided session
+  timer handshake + stop/pause/auto-end flow, full-detail reporting to admin, strike notices,
+  one-time T&C gates, and a violated-guidelines PDF on ban. Three of them (password reset,
+  signup verification, ban PDF) are blocked on the same missing piece: a transactional email
+  provider, which the pilot deployment doesn't have configured.
+
 - `session_completed_paid` XP hook at session close (only review-XP hooks ship today).
 - `session_share` UI (FR-2.11/3.10).
 - FR-7.2 60-day no-booking search deprioritization.

@@ -1,0 +1,214 @@
+# PeerTute — URGENT BUG FIXES (P0 queue)
+
+**Status: OPEN — work these before any new feature work.**
+
+Raised by the project owner from hands-on testing on **2026-08-06**. Everything in this file is
+treated as urgent and blocking for the closed pilot unless explicitly re-prioritized by the
+owner. Items are numbered as reported; do not renumber (they're referenced by number in
+conversation). Mark an item `**FIXED**` with the commit/feature reference when it lands rather
+than deleting it.
+
+Some items below are defects, others are missing safeguards the owner considers equally
+blocking. Both stay in this file until closed.
+
+Notes marked _Grounding_ are what a quick pass over the codebase confirmed on 2026-08-06 — they
+are starting points, not a completed investigation. Notes marked _Needs owner decision_ must be
+asked, not guessed.
+
+---
+
+## 1. Screen overflow problem
+
+Layout overflows on screen. Needs a pass over the affected screens at the real pilot device
+sizes.
+
+_Needs owner decision:_ which screen(s) and which device/size — a specific repro will save a
+whole audit. Note commit `75d133b` ("screen rendering and resizing improvements") already
+touched this area, so this may be a remaining case rather than the whole class.
+
+---
+
+## 2. No alert/warning for an unverified tutor
+
+An unverified tutor gets no warning when they try to post sessions or search for students. They
+should be told clearly that verification is required/pending instead of hitting a silent or
+confusing failure.
+
+_Grounding:_ no `verificationStatus` / `isVerified` usage found anywhere under `app/lib` — the
+Flutter client appears not to surface verification state at all, so this is likely "never
+built" rather than "broken".
+
+---
+
+## 3. Password recovery
+
+Users will forget passwords easily and there is no way to recover an account.
+
+_Grounding:_ no forgot-password / reset-password / reset-token code exists anywhere in the repo
+(API, app, or admin). This is a from-scratch build: reset request, delivery channel, expiring
+token, reset screen.
+
+_Needs owner decision:_ delivery channel (email vs SMS vs both) — this is the first feature that
+requires a real transactional-email or SMS provider, which the pilot deployment does not have
+configured yet.
+
+---
+
+## 4. No input validation or authenticity checks on account creation
+
+Users can type anything during signup. There is no guard on what goes into the fields, and no
+way for an admin to verify that an email address or phone number is genuine.
+
+Two separate pieces of work:
+
+- **Input guards** — validation/format rules on the signup fields.
+- **Authenticity verification** — email and/or phone confirmation (verification link or OTP), so
+  admins can trust the contact details on an account.
+
+_Related:_ shares the delivery-channel decision with item 3 — worth designing the two together.
+
+---
+
+## 5. Tutor can't edit course information
+
+A tutor has no way to edit their course information after it's set. Courses/course codes are set
+at tutor signup (per `PeerTute missing features.md` item 5) and are then effectively frozen.
+
+---
+
+## 6. Remove screenshotting and video recording
+
+_Grounding:_ no screenshot or screen-recording code exists in the app — the only matches in the
+repo are documentation. So this is not removing shipped code.
+
+_Needs owner decision — two readings, and they lead to completely different work:_
+
+- **(a) Block them:** prevent users from screenshotting or screen-recording inside the app
+  (Android `FLAG_SECURE`), as a privacy protection for chats and sessions.
+- **(b) Drop them from the roadmap:** remove "video/screen-share/whiteboard" and "session
+  recording" from the future-features backlog (they're listed in the strategy doc §14 and
+  referenced in `PROJECT_STATUS_2026-07-18.md`).
+
+Ask before building either.
+
+---
+
+## 7. Attachment viewing and downloading is broken
+
+- PNG and JPEG attachments can only be **viewed**, not downloaded.
+- PDF, DOCX and PPT attachments can be **neither viewed nor downloaded**.
+
+Both the viewer and the download path need fixing, for images and documents alike.
+
+_Related:_ attachments are also the centerpiece of the proposed Student+ tier in
+`PROJECT_STATUS_2026-07-18.md` — that tier is meaningless until this works.
+
+---
+
+## 8. Session timer must not start without both parties agreeing
+
+Starting the timer must be a two-sided handshake:
+
+- Neither party's timer runs until **both** have agreed to start.
+- When one party starts without the other's knowledge, alert the unaware party that the other
+  party is awaiting their confirmation to begin.
+
+---
+
+## 9. Session timer stop, pause, alerting, and auto-end
+
+When either the tutor or the student stops the timer:
+
+- The other party's timer must be **paused** immediately.
+- A notification pops up alerting the unaware party, with a **3-second vibration** and a
+  notification sound.
+- Neither party can begin a new session without ending the previous one.
+
+If the unaware party does not confirm within **30 minutes**:
+
+- Automatically stop the timer and end the session.
+- Notify **both** parties that the session has ended.
+- Show the **rating screen** (which also carries the **report** button — see item 10) to the
+  party who stopped the timer.
+- The other party gets a notification prompting them to rate the previous tutor.
+- **Rating is not mandatory.**
+
+---
+
+## 10. Report button must deliver full detail to the admin console
+
+A report must reach the admin console carrying **who reported, why, and whom they are
+reporting**.
+
+Report UI:
+
+- **Suggested violations as tappable tabs**, positioned **directly above the input field only**.
+- A free-text input for the complaint message.
+- A **Submit** button.
+
+The report payload must include the full session context:
+
+- Who they had the session with
+- Where they met
+- How much was agreed
+- The reporter's username and email
+- The reported party's username and email
+- The reporter's complaint message
+
+**The reported party must not be made aware of the report.**
+
+_Grounding:_ a reports backend already exists (`api/src/reports/reports.service.ts`,
+`api/test/reports.e2e-spec.ts`) with a `reason` field, weighted strikes, a `strike_record`
+table, and a `BAN_THRESHOLD` auto-ban. The gaps are likely the violation-category tabs, the
+denormalized session detail on the report payload, and the admin-console presentation — confirm
+against the existing module before designing new schema.
+
+---
+
+## 11. Strike notification to the reported party
+
+When a strike is given, the reported party receives an automatic message stating that they
+violated PeerTute's guidelines and were struck, and indicating **how many strikes remain before
+a ban**.
+
+_Grounding:_ strike weighting and the ban threshold already exist in `reports.service.ts` — the
+missing piece is the outbound message to the struck user with the remaining-strikes count.
+
+---
+
+## 12. Community guidelines / terms and conditions gates
+
+Two separate one-time gates:
+
+- **Student/user guidelines** — pops up **once**, after signup.
+- **Tutor guidelines** — pops up **once**, after becoming a tutor.
+
+Rules for both:
+
+- Agreement is required to proceed. If not agreed, the user **cannot proceed**, no matter how
+  long they wait or what they try — there must be no way around the gate.
+- Agreement is triggered by a **checkbox at the bottom of the T&Cs**.
+
+The guidelines documents themselves need to be written, not just the screens.
+
+---
+
+## 13. Email a PDF of violated guidelines on ban
+
+When a user is banned, automatically email them a PDF stating which guidelines they violated.
+
+_Related:_ depends on the transactional-email capability from items 3/4, and on the guidelines
+text from item 12.
+
+---
+
+## Cross-cutting dependencies
+
+- **Items 3, 4, 13** all need a real transactional email (and possibly SMS) provider. None is
+  configured in the pilot deployment yet — this is a single piece of infrastructure that
+  unblocks three items.
+- **Items 8, 9, 10** are one coherent session-lifecycle change (start handshake → pause/stop
+  alerting → auto-end → rate/report). Building them as one design pass will be cleaner than
+  three separate ones.
+- **Items 10, 11, 12, 13** form the trust-and-safety chain: report → strike → notice → ban →
+  PDF. Item 12's guidelines text is the document the other three cite.
