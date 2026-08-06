@@ -48,9 +48,9 @@ _Grounding:_ no forgot-password / reset-password / reset-token code exists anywh
 (API, app, or admin). This is a from-scratch build: reset request, delivery channel, expiring
 token, reset screen.
 
-_Needs owner decision:_ delivery channel (email vs SMS vs both) — this is the first feature that
-requires a real transactional-email or SMS provider, which the pilot deployment does not have
-configured yet.
+_Provider decided 2026-08-06: **Resend** (see Cross-cutting dependencies for the reasoning and
+the verified-sending-domain prerequisite)._ Password reset goes over email. Whether item 4
+additionally needs SMS is still open.
 
 ---
 
@@ -231,6 +231,23 @@ text from item 12.
 - **Items 3, 4, 13** all need a real transactional email (and possibly SMS) provider. None is
   configured in the pilot deployment yet — this is a single piece of infrastructure that
   unblocks three items.
+
+  **DECIDED 2026-08-06: Resend.** 3,000 emails/month on a permanent free tier (not a trial),
+  which pilot volume — password resets, signup verifications, occasional ban PDFs — won't come
+  close to. Chosen for integration cost rather than headroom: clean Node SDK for NestJS, and it
+  supports file attachments, which item 13's guidelines PDF requires. Runners-up were Brevo
+  (300/day, also does SMS) and AWS SES (cheapest at scale, heaviest setup). SendGrid is no
+  longer an option — its permanent free tier is gone for new direct signups.
+
+  **Blocking prerequisite — a verified sending domain.** Resend (like every provider evaluated)
+  needs SPF/DKIM records on a domain PeerTute controls before it will deliver to real inboxes.
+  `onboarding@resend.dev` works for local testing only. If PeerTute has no domain yet, that is
+  the actual first task, and it is provider-independent — switching providers would not avoid
+  it. Needs the project owner's own account access, like the other deployment items.
+
+  **Still open — does item 4 need SMS?** Phone-number verification cannot be done over email. If
+  phone verification is in scope, that is a second provider integration alongside Resend (Brevo
+  would have covered both channels under one account). Settle this before wiring anything up.
 - **Items 8, 9, 10** are one coherent session-lifecycle change (start handshake → pause/stop
   alerting → auto-end → rate/report). Building them as one design pass will be cleaner than
   three separate ones.
