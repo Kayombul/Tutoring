@@ -2,9 +2,11 @@ import {
   BadRequestException,
   ConflictException,
   Injectable,
+  Logger,
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { NotificationsService } from '../notifications/notifications.service';
 import { toBigId } from '../common/ids';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ListReportsDto } from './dto/list-reports.dto';
@@ -31,7 +33,12 @@ type ReportWithTarget = Prisma.reportGetPayload<{ include: typeof reportTargetIn
 
 @Injectable()
 export class ReportsService {
-  constructor(private readonly prisma: PrismaService) {}
+  private readonly logger = new Logger(ReportsService.name);
+
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly notifications: NotificationsService,
+  ) {}
 
   /**
    * File a report (FR-2.10 / FR-3.8 / FR-6.2). Weighting (FR-6.3):
@@ -86,6 +93,13 @@ export class ReportsService {
       sharedHistory = await this.hasSharedHistory(uid, tid);
     }
 
+    // Captured inside the transaction, acted on after it commits: the strike notice must
+    // not be sent for a transaction that then rolls back, and notify() does its own writes
+    // plus a push send, neither of which belongs inside this one.
+    let issuedWeight: number | null = null;
+    let strikeTotal = 0;
+    let banned = false;
+
     const created = await this.prisma.$transaction(async (txClient) => {
       // The generated client's transaction-client type doesn't surface model delegates,
       // but the runtime client does — cast to reach them (we only call model methods).
@@ -102,11 +116,12 @@ export class ReportsService {
       });
 
       if (sharedHistory) {
+        issuedWeight = this.weightFor(dto.reportType);
         await tx.strike_record.create({
           data: {
             user_id: tid,
             report_id: report.id,
-            weight: this.weightFor(dto.reportType),
+            weight: issuedWeight,
           },
         });
 
@@ -128,7 +143,9 @@ export class ReportsService {
           _sum: { weight: true },
         });
         const total = agg._sum.weight == null ? 0 : Number(agg._sum.weight);
+        strikeTotal = total;
         if (total >= BAN_THRESHOLD) {
+          banned = true;
           await tx.app_user.update({ where: { id: tid }, data: { is_banned: true } });
         }
       }
@@ -136,7 +153,62 @@ export class ReportsService {
       return report;
     });
 
+    if (issuedWeight !== null) {
+      await this.notifyStruckUser(tid, strikeTotal, banned);
+    }
+
     return this.mapReport(created);
+  }
+
+  /**
+   * Tell the struck user they were struck, and how close that puts them to a ban
+   * (URGENT_BUGS item 11). Before this, strikes accrued and a ban landed with no warning
+   * at any point — the first thing a user learned was that they could no longer sign in.
+   *
+   * This is deliberately at odds with nothing in item 10's "the reported party must not be
+   * made aware of the report": it names no reporter, no session, no report and no reason,
+   * so it cannot be used to work out who filed it. It says only that a guideline was
+   * broken and what the consequence is, which is what makes the strike system a deterrent
+   * rather than a trapdoor.
+   *
+   * Never allowed to throw. A notification failure must not fail the report itself — the
+   * strike is already committed, and losing the report would be far worse than losing the
+   * notice.
+   */
+  private async notifyStruckUser(userId: bigint, total: number, banned: boolean): Promise<void> {
+    try {
+      if (banned) {
+        await this.notifications.notify(
+          userId.toString(),
+          'account_banned',
+          'Your account has been suspended',
+          `You reached ${BAN_THRESHOLD} strikes for breaking PeerTute's community guidelines, ` +
+            'and your account is suspended pending staff review.',
+          { strikeTotal: String(total) },
+        );
+        return;
+      }
+
+      // Weights are fractional (a no-show is 0.5), so the remaining count is too. Round it
+      // *down* to whole strikes — telling someone they have "1.5 strikes left" invites them
+      // to test what half a strike means, and understating the allowance is the safe error.
+      const remaining = Math.max(0, Math.floor(BAN_THRESHOLD - total));
+      const warning =
+        remaining === 0
+          ? 'One more will suspend your account.'
+          : `${remaining} more ${remaining === 1 ? 'strike' : 'strikes'} will suspend your account.`;
+      await this.notifications.notify(
+        userId.toString(),
+        'strike_issued',
+        'You’ve received a strike',
+        `You broke PeerTute's community guidelines and a strike was added to your account. ${warning}`,
+        { strikeTotal: String(total), strikesRemaining: String(remaining) },
+      );
+    } catch (e) {
+      this.logger.warn(
+        `Failed to notify user ${userId.toString()} of a strike: ${e instanceof Error ? e.message : String(e)}`,
+      );
+    }
   }
 
   /** Reports the current user has filed. */

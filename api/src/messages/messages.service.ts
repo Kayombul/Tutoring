@@ -5,7 +5,7 @@ import { SendMessageDto } from './dto/send-message.dto';
 import { ListMessagesDto } from './dto/list-messages.dto';
 import { Prisma } from '../generated/prisma/client';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
-import type { StoredObject } from '../storage/storage.provider';
+import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 const messageInclude = {
@@ -81,19 +81,19 @@ export class MessagesService {
   }
 
   /** Stream one message's attachment bytes. Participants only. */
-  async getAttachment(userId: string, sessionId: string, messageId: string): Promise<StoredObject> {
+  async getAttachment(userId: string, sessionId: string, messageId: string): Promise<NamedStoredObject> {
     const uid = toBigId(userId);
     const sid = toBigId(sessionId, 'sessionId');
     await this.assertParticipant(uid, sid);
 
     const message = await this.prisma.message.findUnique({
       where: { id: toBigId(messageId, 'messageId') },
-      select: { session_id: true, attachment_key: true },
+      select: { session_id: true, attachment_key: true, attachment_name: true },
     });
     if (!message || message.session_id !== sid || !message.attachment_key) {
       throw new NotFoundException('Attachment not found');
     }
-    return this.attachments.getObject(message.attachment_key);
+    return this.attachments.getNamedObject(message.attachment_key, message.attachment_name);
   }
 
   /**

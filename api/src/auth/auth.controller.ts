@@ -6,13 +6,14 @@ import {
   HttpCode,
   Post,
   Put,
+  Req,
   Res,
   UploadedFile,
   UseGuards,
   UseInterceptors,
 } from '@nestjs/common';
 import { FileInterceptor } from '@nestjs/platform-express';
-import type { Response } from 'express';
+import type { Request, Response } from 'express';
 import { AuthService } from './auth.service';
 import { SignupDto } from './dto/signup.dto';
 import { LoginDto } from './dto/login.dto';
@@ -20,6 +21,9 @@ import { RefreshDto } from './dto/refresh.dto';
 import { GoogleAuthDto } from './dto/google-auth.dto';
 import { CompleteGoogleAuthDto } from './dto/complete-google-auth.dto';
 import { UpdateAccountDto } from './dto/update-account.dto';
+import { ForgotPasswordDto } from './dto/forgot-password.dto';
+import { ResetPasswordDto } from './dto/reset-password.dto';
+import { PasswordResetService } from './password-reset.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
 import type { AuthResult, AuthUser, PublicUser } from './types';
@@ -30,12 +34,32 @@ const AVATAR_MULTER_CEILING_BYTES = 4194304 + 1048576;
 
 @Controller('auth')
 export class AuthController {
-  constructor(private readonly auth: AuthService) {}
+  constructor(
+    private readonly auth: AuthService,
+    private readonly passwordReset: PasswordResetService,
+  ) {}
 
   @Post('signup')
   @HttpCode(201)
   signup(@Body() dto: SignupDto): Promise<AuthResult> {
     return this.auth.signup(dto);
+  }
+
+  /**
+   * Start a password reset (URGENT_BUGS item 3). 202, not 200: the work is accepted, and
+   * whether an email goes out is deliberately not something the caller gets to learn about
+   * a specific address (see PasswordResetService.requestReset).
+   */
+  @Post('forgot-password')
+  @HttpCode(202)
+  forgotPassword(@Body() dto: ForgotPasswordDto, @Req() req: Request): Promise<{ delivered: boolean }> {
+    return this.passwordReset.requestReset(dto, req.ip);
+  }
+
+  @Post('reset-password')
+  @HttpCode(200)
+  resetPassword(@Body() dto: ResetPasswordDto): Promise<{ ok: true }> {
+    return this.passwordReset.resetPassword(dto);
   }
 
   @Post('login')

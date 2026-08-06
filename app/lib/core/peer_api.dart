@@ -293,6 +293,35 @@ class PeerApi {
     return MyTutorProfile.fromJson(r as Map<String, dynamic>);
   }
 
+  /// Replaces the tutor's whole set of taught courses (FR-3.2). The server swaps the set
+  /// in one transaction, so a partial list here is a *replacement*, not an addition —
+  /// callers must send every course the tutor still teaches.
+  Future<MyTutorProfile> setSpecializations(List<String> courseIds) async {
+    final r = await _api.put('/me/tutor-profile/specializations', {'courseIds': courseIds});
+    return MyTutorProfile.fromJson(r as Map<String, dynamic>);
+  }
+
+  /// Partial update of the tutor's own profile — rate, session length, bio, meetup spot.
+  /// Only the fields passed are changed.
+  Future<MyTutorProfile> updateTutorProfile({
+    double? defaultRate,
+    int? defaultHours,
+    double? onlineRate,
+    String? preferredMeetupLocationId,
+    String? bio,
+    int? yearOfStudy,
+  }) async {
+    final body = <String, dynamic>{};
+    if (defaultRate != null) body['defaultRate'] = defaultRate;
+    if (defaultHours != null) body['defaultHours'] = defaultHours;
+    if (onlineRate != null) body['onlineRate'] = onlineRate;
+    if (preferredMeetupLocationId != null) body['preferredMeetupLocationId'] = preferredMeetupLocationId;
+    if (bio != null) body['bio'] = bio;
+    if (yearOfStudy != null) body['yearOfStudy'] = yearOfStudy;
+    final r = await _api.put('/me/tutor-profile', body);
+    return MyTutorProfile.fromJson(r as Map<String, dynamic>);
+  }
+
   Future<void> submitVerification({required String resultSlipRef, required String livePhotoRef}) =>
       _api.post('/me/tutor-verification', {'resultSlipRef': resultSlipRef, 'livePhotoRef': livePhotoRef});
 

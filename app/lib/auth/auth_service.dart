@@ -127,6 +127,23 @@ class AuthService extends ChangeNotifier {
     await _applyAuthResult(res);
   }
 
+  /// Asks for a password-reset email (URGENT_BUGS item 3).
+  ///
+  /// Returns whether the *mail transport* is configured, not whether an account exists —
+  /// the server deliberately answers the same way for an unknown address so this endpoint
+  /// can't be used to discover who has a PeerTute account.
+  Future<bool> requestPasswordReset(String email) async {
+    final res = await _api.post('/auth/forgot-password', {'email': email}) as Map<String, dynamic>;
+    return res['delivered'] as bool? ?? false;
+  }
+
+  /// Sets a new password from an emailed token. Does not sign the user in: the server
+  /// revokes every existing session on reset, so signing in afresh is the honest next step
+  /// and confirms the new password actually works.
+  Future<void> resetPassword({required String token, required String password}) async {
+    await _api.post('/auth/reset-password', {'token': token, 'password': password});
+  }
+
   Future<GoogleAuthResult> googleSignIn(String idToken) async {
     final res = await _api.post('/auth/google', {'idToken': idToken}) as Map<String, dynamic>;
     if (res['needsPhone'] == true) {

@@ -4,16 +4,23 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import '../core/models.dart';
 import '../theme/app_theme.dart';
+import 'attachment_actions.dart';
 
 /// Shared across the three chat surfaces (session/group/request messages) — the set of
 /// file types a message attachment may be, matching MessageAttachmentsService server-side.
+/// Keep the two in step: an extension listed here but missing from the server map is
+/// offered in the file picker and then rejected on upload.
 const kAttachmentMimeByExt = {
   'jpg': 'image/jpeg', 'jpeg': 'image/jpeg', 'png': 'image/png', 'webp': 'image/webp',
   'pdf': 'application/pdf', 'doc': 'application/msword',
   'docx': 'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+  'ppt': 'application/vnd.ms-powerpoint',
+  'pptx': 'application/vnd.openxmlformats-officedocument.presentationml.presentation',
   'txt': 'text/plain',
 };
-const kAttachmentExtensions = ['jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'txt'];
+const kAttachmentExtensions = [
+  'jpg', 'jpeg', 'png', 'webp', 'pdf', 'doc', 'docx', 'ppt', 'pptx', 'txt',
+];
 
 /// Fuzzy-matched autocomplete text field (documentation/specs/2026-07-28-input-experience-
 /// redesign-design.md) replacing a plain dropdown wherever the option set is large/open-
@@ -353,10 +360,20 @@ class AttachmentBubble extends StatelessWidget {
   final Future<Uint8List> Function() fetchBytes;
   final bool mine;
 
+  bool get _isImage => attachment.mime.startsWith('image/');
+  bool get _isText => attachment.mime == 'text/plain';
+
+  /// Whether this app can render the file itself. Everything else is handed to the
+  /// device's own viewer rather than shown in a dead-end "no preview" dialog.
+  bool get _previewable => _isImage || _isText;
+
   IconData get _icon {
-    if (attachment.mime.startsWith('image/')) return Icons.image_rounded;
+    if (_isImage) return Icons.image_rounded;
     if (attachment.mime == 'application/pdf') return Icons.picture_as_pdf_rounded;
     if (attachment.mime.contains('word')) return Icons.description_rounded;
+    if (attachment.mime.contains('presentation') || attachment.mime.contains('powerpoint')) {
+      return Icons.slideshow_rounded;
+    }
     return Icons.insert_drive_file_rounded;
   }
 
@@ -371,8 +388,9 @@ class AttachmentBubble extends StatelessWidget {
     return InkWell(
       borderRadius: BorderRadius.circular(10),
       onTap: () => _open(context),
+      onLongPress: () => _downloadOnly(context),
       child: Container(
-        padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 8),
+        padding: const EdgeInsets.fromLTRB(10, 8, 4, 8),
         decoration: BoxDecoration(
           color: (mine ? Colors.white : AppColors.teal).withValues(alpha: 0.14),
           borderRadius: BorderRadius.circular(10),
@@ -390,51 +408,126 @@ class AttachmentBubble extends StatelessWidget {
               Text(_sizeLabel, style: TextStyle(fontSize: 10.5, color: mine ? Colors.white70 : AppColors.inkSoft)),
             ]),
           ),
+          // A visible download control, not just the long-press. Downloading was the thing
+          // users could not find a way to do, so it gets its own tap target.
+          IconButton(
+            onPressed: () => _downloadOnly(context),
+            icon: Icon(Icons.download_rounded, size: 18, color: fg),
+            tooltip: 'Save',
+            visualDensity: VisualDensity.compact,
+            padding: const EdgeInsets.symmetric(horizontal: 6),
+            constraints: const BoxConstraints(minWidth: 32, minHeight: 32),
+          ),
         ]),
       ),
     );
   }
 
-  Future<void> _open(BuildContext context) async {
+  /// Fetches the bytes once, behind a modal spinner. Returns null if it failed or the
+  /// caller's context went away; the error has already been shown in that case.
+  Future<Uint8List?> _fetch(BuildContext context) async {
     showDialog<void>(
       context: context,
       barrierDismissible: false,
       builder: (_) => const Center(child: CircularProgressIndicator()),
     );
-    Uint8List bytes;
     try {
-      bytes = await fetchBytes();
+      final bytes = await fetchBytes();
+      if (!context.mounted) return null;
+      Navigator.of(context).pop(); // close the spinner
+      return bytes;
     } catch (e) {
       if (context.mounted) {
         Navigator.of(context).pop();
         showError(context, e);
       }
+      return null;
+    }
+  }
+
+  /// Tap behaviour, split by whether this app can render the file at all.
+  ///
+  /// Images and text open in a preview with a Save action alongside. Everything else —
+  /// PDF, Word, PowerPoint — goes straight to the device's own viewer, because a
+  /// preview dialog for those could only ever say "not supported", which is exactly the
+  /// dead end this replaces.
+  Future<void> _open(BuildContext context) async {
+    final bytes = await _fetch(context);
+    if (bytes == null || !context.mounted) return;
+
+    if (_previewable) {
+      await _showPreview(context, bytes);
       return;
     }
-    if (!context.mounted) return;
-    Navigator.of(context).pop(); // close the loading spinner
+    final problem = await AttachmentActions.open(
+      bytes: bytes,
+      filename: attachment.name,
+      mime: attachment.mime,
+    );
+    if (problem != null && context.mounted) {
+      // Most often "no app installed for this type" — offer the one route that still works
+      // rather than leaving the user at a message they can't act on.
+      final save = await showDialog<bool>(
+        context: context,
+        builder: (dialogContext) => AlertDialog(
+          title: const Text('Couldn’t open the file'),
+          content: Text(problem),
+          actions: [
+            TextButton(onPressed: () => Navigator.of(dialogContext).pop(false), child: const Text('Close')),
+            FilledButton(onPressed: () => Navigator.of(dialogContext).pop(true), child: const Text('Save')),
+          ],
+        ),
+      );
+      if (save == true && context.mounted) await _save(context, bytes);
+    }
+  }
+
+  Future<void> _save(BuildContext context, Uint8List bytes) async {
+    try {
+      await AttachmentActions.save(bytes: bytes, filename: attachment.name, mime: attachment.mime);
+    } catch (e) {
+      if (context.mounted) showError(context, e);
+    }
+  }
+
+  Future<void> _showPreview(BuildContext context, Uint8List bytes) async {
     await showDialog<void>(
       context: context,
-      builder: (_) => Dialog(
+      builder: (dialogContext) => Dialog(
         child: Padding(
           padding: const EdgeInsets.all(16),
           child: Column(mainAxisSize: MainAxisSize.min, children: [
             Text(attachment.name, style: const TextStyle(fontWeight: FontWeight.w700), textAlign: TextAlign.center),
             const SizedBox(height: 12),
-            if (attachment.mime.startsWith('image/'))
+            if (_isImage)
               Flexible(child: InteractiveViewer(child: Image.memory(bytes)))
-            else if (attachment.mime == 'text/plain')
-              Flexible(child: SingleChildScrollView(child: Text(utf8.decode(bytes))))
             else
-              Padding(
-                padding: const EdgeInsets.symmetric(vertical: 8),
-                child: Text('Preview isn\'t available for this file type yet ($_sizeLabel).',
-                    textAlign: TextAlign.center, style: TextStyle(color: AppColors.inkSoft)),
+              Flexible(child: SingleChildScrollView(child: Text(utf8.decode(bytes)))),
+            const SizedBox(height: 12),
+            Row(mainAxisAlignment: MainAxisAlignment.end, children: [
+              Text(_sizeLabel, style: TextStyle(color: AppColors.inkSoft, fontSize: 12)),
+              const Spacer(),
+              TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close')),
+              const SizedBox(width: 4),
+              FilledButton.icon(
+                onPressed: () => _save(dialogContext, bytes),
+                icon: const Icon(Icons.download_rounded, size: 18),
+                label: const Text('Save'),
               ),
+            ]),
           ]),
         ),
       ),
     );
+  }
+
+  /// Download without opening — long-press, and the explicit button on the bubble. Needed
+  /// as its own path because an image previously had no route to the device at all: it
+  /// could be looked at and nothing else.
+  Future<void> _downloadOnly(BuildContext context) async {
+    final bytes = await _fetch(context);
+    if (bytes == null || !context.mounted) return;
+    await _save(context, bytes);
   }
 }
 
@@ -501,6 +594,103 @@ class SectionLabel extends StatelessWidget {
             style: TextStyle(
                 fontSize: 11.5, fontWeight: FontWeight.w700, letterSpacing: 1, color: AppColors.inkSoft)),
       );
+}
+
+/// Tutor-facing notice for a verification state that is not yet `approved`.
+///
+/// The API has always refused the two things a tutor most wants to do until they are
+/// approved — creating a group session (`group-sessions.service.ts`, "Only an approved
+/// tutor…") and seeing student requests (`tutoring-requests.service.ts` returns an empty
+/// page rather than an error) — but the client never said so. The tutor saw a raw 403 or,
+/// worse, an empty feed that looked like "no students need help". This states the reason
+/// and points at the one screen that fixes it.
+///
+/// Renders nothing when [state] is `approved`, so callers can drop it in unconditionally.
+class VerificationNotice extends StatelessWidget {
+  const VerificationNotice({super.key, required this.state, required this.onGetVerified});
+
+  final String state;
+  final VoidCallback onGetVerified;
+
+  /// `pending` is a wait, not a failure — it gets the softer treatment and no button,
+  /// because there is nothing the tutor can do but wait for staff.
+  bool get _pending => state == 'pending';
+
+  @override
+  Widget build(BuildContext context) {
+    if (state == 'approved') return const SizedBox.shrink();
+    final fg = _pending ? AppColors.warn : AppColors.danger;
+    final bg = _pending ? AppColors.warnBg : AppColors.dangerBg;
+    return Container(
+      margin: const EdgeInsets.only(bottom: 16),
+      padding: const EdgeInsets.all(14),
+      decoration: BoxDecoration(color: bg, borderRadius: BorderRadius.circular(14)),
+      child: Row(crossAxisAlignment: CrossAxisAlignment.start, children: [
+        Icon(_pending ? Icons.hourglass_top_rounded : Icons.gpp_maybe_rounded, color: fg, size: 20),
+        const SizedBox(width: 10),
+        Expanded(
+          child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
+            Text(_pending ? 'Verification under review' : 'Verification required',
+                style: TextStyle(fontWeight: FontWeight.w700, color: fg)),
+            const SizedBox(height: 4),
+            Text(
+              _pending
+                  ? 'Staff are checking your documents. Until you’re approved you can’t create '
+                      'group sessions, and student requests won’t reach you.'
+                  : 'You can’t create group sessions or receive student requests until you’re '
+                      'verified. Students only see verified tutors.',
+              style: TextStyle(color: fg, height: 1.4, fontSize: 13),
+            ),
+            if (!_pending) ...[
+              const SizedBox(height: 10),
+              FilledButton(
+                onPressed: onGetVerified,
+                style: FilledButton.styleFrom(
+                    backgroundColor: fg, minimumSize: const Size(0, 38), visualDensity: VisualDensity.compact),
+                child: Text(state == 'rejected' ? 'Re-submit documents' : 'Get verified'),
+              ),
+            ],
+          ]),
+        ),
+      ]),
+    );
+  }
+}
+
+/// Gate for a tutor action the API will reject unless verification is `approved`.
+///
+/// Returns true when the caller may proceed. Otherwise it explains the block in a dialog
+/// and returns false, so the caller never navigates into a screen whose submit is doomed.
+Future<bool> ensureVerified(
+  BuildContext context, {
+  required String state,
+  required String action,
+  required VoidCallback onGetVerified,
+}) async {
+  if (state == 'approved') return true;
+  final pending = state == 'pending';
+  await showDialog<void>(
+    context: context,
+    builder: (dialogContext) => AlertDialog(
+      title: Text(pending ? 'Verification under review' : 'Verification required'),
+      content: Text(pending
+          ? 'You can’t $action until staff finish checking your documents. '
+              'We’ll let you know as soon as you’re approved.'
+          : 'You need to be a verified tutor to $action.'),
+      actions: [
+        TextButton(onPressed: () => Navigator.of(dialogContext).pop(), child: const Text('Close')),
+        if (!pending)
+          FilledButton(
+            onPressed: () {
+              Navigator.of(dialogContext).pop();
+              onGetVerified();
+            },
+            child: const Text('Get verified'),
+          ),
+      ],
+    ),
+  );
+  return false;
 }
 
 void showError(BuildContext context, Object error) {

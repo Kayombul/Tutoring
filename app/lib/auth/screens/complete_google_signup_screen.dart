@@ -2,6 +2,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import '../../shared/validators.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../auth_service.dart';
@@ -33,7 +34,7 @@ class _CompleteGoogleSignupScreenState extends State<CompleteGoogleSignupScreen>
     try {
       await context.read<AuthService>().completeGoogleSignup(
             pendingToken: widget.pendingToken,
-            phone: _phone.text.trim(),
+            phone: _phone.text.replaceAll(RegExp(r'[\s\-().]'), ''),
           );
       if (mounted) context.go('/');
     } catch (e) {
@@ -68,9 +69,7 @@ class _CompleteGoogleSignupScreenState extends State<CompleteGoogleSignupScreen>
                       keyboardType: TextInputType.phone,
                       autofocus: true,
                       decoration: const InputDecoration(labelText: 'Phone (e.g. +2609…)'),
-                      validator: (v) => (v == null || !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(v.trim()))
-                          ? '7–15 digits, optional +'
-                          : null,
+                      validator: Validators.phone,
                       onFieldSubmitted: (_) => _submit(),
                     ),
                     const SizedBox(height: 22),

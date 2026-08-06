@@ -14,6 +14,7 @@ import {
 import { FileInterceptor } from '@nestjs/platform-express';
 import type { Response } from 'express';
 import { GroupSessionsService } from './group-sessions.service';
+import { MessageAttachmentsService } from '../storage/message-attachments.service';
 import { JwtAuthGuard } from '../auth/jwt-auth.guard';
 import { CurrentUser } from '../auth/current-user.decorator';
 import { SearchGroupSessionsDto } from './dto/search-group-sessions.dto';
@@ -83,6 +84,10 @@ export class GroupSessionsController {
     res.set({
       'Content-Type': obj.contentType,
       'Content-Length': String(obj.body.length),
+      // Names the file for the client's save/share step. Without it a download lands as
+      // an extensionless blob named after the route, which is why an image "could only be
+      // viewed" (URGENT_BUGS item 7).
+      'Content-Disposition': MessageAttachmentsService.contentDisposition(obj.filename),
       'Cache-Control': 'private, max-age=300',
       'X-Content-Type-Options': 'nosniff',
     });

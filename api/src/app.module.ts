@@ -21,6 +21,7 @@ import { AnalyticsModule } from './analytics/analytics.module';
 import { DashboardModule } from './dashboard/dashboard.module';
 import { UsersModule } from './users/users.module';
 import { NotificationsModule } from './notifications/notifications.module';
+import { MailModule } from './mail/mail.module';
 
 @Module({
   imports: [
@@ -31,6 +32,9 @@ import { NotificationsModule } from './notifications/notifications.module';
     }),
     ScheduleModule.forRoot(),
     PrismaModule,
+    // Global, and listed before AuthModule because password reset resolves MAILER at
+    // construction.
+    MailModule,
     HealthModule,
     AuthModule,
     UsersModule,

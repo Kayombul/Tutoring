@@ -11,6 +11,11 @@ const MIME_TO_EXT: Record<string, string> = {
   'application/pdf': 'pdf',
   'application/msword': 'doc',
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'docx',
+  // PowerPoint was missing entirely (URGENT_BUGS item 7). A .ppt/.pptx was rejected at
+  // upload with "Unsupported file type", which is why it read as "can be neither viewed
+  // nor downloaded" — it could never be sent in the first place.
+  'application/vnd.ms-powerpoint': 'ppt',
+  'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'pptx',
   'text/plain': 'txt',
 };
 
@@ -19,6 +24,11 @@ export interface StoredAttachment {
   name: string;
   mime: string;
   size: number;
+}
+
+/** A stored object plus the filename to hand back to the client on download. */
+export interface NamedStoredObject extends StoredObject {
+  filename: string;
 }
 
 /** Shared upload plumbing for the one-optional-attachment-per-message feature across all
@@ -51,5 +61,29 @@ export class MessageAttachmentsService {
       if (e instanceof StorageObjectNotFoundError) throw new NotFoundException('Attachment not found');
       throw e;
     }
+  }
+
+  /** As getObject, but carrying the original upload filename for Content-Disposition. */
+  async getNamedObject(key: string, name: string | null): Promise<NamedStoredObject> {
+    const obj = await this.getObject(key);
+    // Storage keys are server-generated UUIDs, so falling back to the key would hand the
+    // user a file called "9f3c…-e21a.pdf". Better a generic name with the right extension.
+    return { ...obj, filename: name?.trim() || `attachment.${key.split('.').pop() ?? 'bin'}` };
+  }
+
+  /**
+   * A Content-Disposition value that survives a non-ASCII filename.
+   *
+   * Two forms are emitted because they cover different clients: a quoted ASCII-only
+   * `filename` that every HTTP client understands, and the RFC 5987 `filename*` that
+   * carries the real UTF-8 name for clients that read it. Quotes, backslashes and control
+   * characters are stripped from the ASCII form — an unescaped quote in a filename would
+   * otherwise terminate the header value early and let the rest of the name be read as
+   * header syntax.
+   */
+  static contentDisposition(filename: string, disposition: 'inline' | 'attachment' = 'attachment'): string {
+    // eslint-disable-next-line no-control-regex
+    const ascii = filename.replace(/[^\x20-\x7E]/g, '_').replace(/["\\]/g, '_');
+    return `${disposition}; filename="${ascii}"; filename*=UTF-8''${encodeURIComponent(filename)}`;
   }
 }

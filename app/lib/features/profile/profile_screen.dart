@@ -7,6 +7,7 @@ import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
 import 'edit_profile_screen.dart';
 import '../tutor/become_tutor_screen.dart';
+import '../tutor/edit_teaching_screen.dart';
 import '../tutor/subscription_screen.dart';
 import '../tutor/testimonial_screen.dart';
 import '../tutor/tutor_analytics_screen.dart';
@@ -78,6 +79,15 @@ class ProfileScreen extends StatelessWidget {
           const SectionLabel('Tutoring'),
           Card(
             child: Column(children: [
+              ListTile(
+                leading: Icon(Icons.menu_book_rounded, color: AppColors.teal),
+                title: const Text('Courses & rates'),
+                subtitle: const Text('What you teach, pricing & bio'),
+                trailing: const Icon(Icons.chevron_right_rounded),
+                onTap: () => Navigator.of(context).push(
+                    MaterialPageRoute(builder: (_) => const EditTeachingScreen())),
+              ),
+              const Divider(height: 1),
               ListTile(
                 leading: Icon(Icons.verified_rounded, color: AppColors.teal),
                 title: const Text('Verification'),

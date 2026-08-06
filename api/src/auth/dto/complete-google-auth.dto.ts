@@ -1,4 +1,5 @@
-import { IsString, Matches, MinLength } from 'class-validator';
+import { IsString, MinLength } from 'class-validator';
+import { PhoneNumber } from '../../common/account-fields';
 
 export class CompleteGoogleAuthDto {
   @IsString()
@@ -6,9 +7,6 @@ export class CompleteGoogleAuthDto {
   pendingToken!: string;
 
   // Same rule as SignupDto.phone: 7–15 digits, optional leading '+'.
-  @IsString()
-  @Matches(/^\+?[0-9]{7,15}$/, {
-    message: 'phone must be 7–15 digits, optionally prefixed with +',
-  })
+  @PhoneNumber()
   phone!: string;
 }

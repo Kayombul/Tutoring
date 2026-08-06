@@ -1,24 +1,17 @@
-import { IsEmail, IsString, Matches, MaxLength, MinLength } from 'class-validator';
+import { AccountPassword, NormalizedEmail, PersonName, PhoneNumber } from '../../common/account-fields';
 
 export class SignupDto {
-  @IsEmail()
+  @NormalizedEmail()
   email!: string;
 
-  @IsString()
-  @MinLength(8)
-  @MaxLength(128)
+  @AccountPassword()
   password!: string;
 
-  @IsString()
-  @MinLength(1)
-  @MaxLength(120)
+  @PersonName()
   name!: string;
 
   // Doubles as the default mobile-money number for subscription prompts (FR-1.1).
   // Lenient: 7–15 digits, optional leading '+'. Stricter per-provider checks come later.
-  @IsString()
-  @Matches(/^\+?[0-9]{7,15}$/, {
-    message: 'phone must be 7–15 digits, optionally prefixed with +',
-  })
+  @PhoneNumber()
   phone!: string;
 }

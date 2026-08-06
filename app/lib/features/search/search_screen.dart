@@ -28,6 +28,12 @@ class _SearchScreenState extends State<SearchScreen> {
   String _mode = 'any';
   String _experienceLevel = 'any';
   bool _filtersExpanded = false;
+
+  /// Share of the viewport the course/filter card may occupy before it starts scrolling
+  /// inside itself. Collapsed it is far shorter than this and the cap never binds; it only
+  /// takes effect with the filter panel open on a short viewport — a small phone, or any
+  /// phone with the keyboard up, which is exactly the case that overflowed.
+  double get _pickerMaxHeightFraction => _filtersExpanded ? 0.7 : 1.0;
   final int _courseFieldGen = 0;
 
   bool get _hasActiveFilters =>
@@ -125,16 +131,29 @@ class _SearchScreenState extends State<SearchScreen> {
     // overflows rather than shrinking. With the keyboard up and the filters expanded it
     // is taller than the whole remaining viewport, so bound it explicitly and let it
     // scroll inside that bound instead of clipping content the user can't reach.
+    //
+    // The bound is a *fraction* of the viewport, not all of it. Bounding it at the full
+    // height stops the overflow but replaces it with a quieter failure: the picker takes
+    // everything, Expanded below resolves to zero, and the user gets a search screen
+    // showing no results and no explanation. Reserving a share for the results keeps the
+    // thing being searched for on screen, which is the point of the screen.
     return LayoutBuilder(
-      builder: (context, constraints) => Column(
-        children: [
-          ConstrainedBox(
-            constraints: BoxConstraints(maxHeight: constraints.maxHeight),
-            child: SingleChildScrollView(child: _pickerCard()),
-          ),
-          Expanded(child: _showGroupSessions ? _groupSessionsResultsArea() : _resultsArea()),
-        ],
-      ),
+      builder: (context, constraints) {
+        final pickerMaxHeight = constraints.maxHeight * _pickerMaxHeightFraction;
+        return Column(
+          children: [
+            ConstrainedBox(
+              constraints: BoxConstraints(maxHeight: pickerMaxHeight),
+              // Keeps the focused field scrolled into view as the keyboard opens.
+              child: SingleChildScrollView(
+                padding: EdgeInsets.only(bottom: MediaQuery.viewInsetsOf(context).bottom > 0 ? 8 : 0),
+                child: _pickerCard(),
+              ),
+            ),
+            Expanded(child: _showGroupSessions ? _groupSessionsResultsArea() : _resultsArea()),
+          ],
+        );
+      },
     );
   }
 
@@ -307,7 +326,9 @@ class _SearchScreenState extends State<SearchScreen> {
     return RefreshIndicator(
       onRefresh: _search,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        // Extra room at the bottom for the "post a request" FAB the shell floats over this
+        // tab — without it the last card sits permanently underneath and can't be tapped.
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         itemCount: items.length,
         itemBuilder: (_, i) => _TutorCard(
           tutor: items[i],
@@ -333,7 +354,9 @@ class _SearchScreenState extends State<SearchScreen> {
     return RefreshIndicator(
       onRefresh: _loadGroupSessions,
       child: ListView.separated(
-        padding: const EdgeInsets.all(16),
+        // Extra room at the bottom for the "post a request" FAB the shell floats over this
+        // tab — without it the last card sits permanently underneath and can't be tapped.
+        padding: const EdgeInsets.fromLTRB(16, 16, 16, 88),
         itemCount: items.length,
         itemBuilder: (_, i) => _GroupSessionCard(
           session: items[i],

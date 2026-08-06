@@ -15,7 +15,7 @@ import { SendGroupMessageDto } from './dto/send-group-message.dto';
 import { ListGroupMessagesDto } from './dto/list-group-messages.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
-import type { StoredObject } from '../storage/storage.provider';
+import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 /** One row from the browse SQL. Types are pinned by explicit ::casts in the query. */
@@ -376,19 +376,19 @@ export class GroupSessionsService {
     userId: string,
     groupSessionId: string,
     messageId: string,
-  ): Promise<StoredObject> {
+  ): Promise<NamedStoredObject> {
     const uid = toBigId(userId);
     const gsId = toBigId(groupSessionId, 'groupSessionId');
     await this.assertGroupMessageParticipant(uid, gsId);
 
     const message = await this.prisma.group_message.findUnique({
       where: { id: toBigId(messageId, 'messageId') },
-      select: { group_session_id: true, attachment_key: true },
+      select: { group_session_id: true, attachment_key: true, attachment_name: true },
     });
     if (!message || message.group_session_id !== gsId || !message.attachment_key) {
       throw new NotFoundException('Attachment not found');
     }
-    return this.attachments.getObject(message.attachment_key);
+    return this.attachments.getNamedObject(message.attachment_key, message.attachment_name);
   }
 
   /** List a group session's thread, chronological (ascending). Tutor or an enrolled

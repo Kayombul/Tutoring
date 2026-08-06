@@ -13,7 +13,7 @@ import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
 import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 import { SendRequestMessageDto } from './dto/send-request-message.dto';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
-import type { StoredObject } from '../storage/storage.provider';
+import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 const requestInclude = {
@@ -378,19 +378,19 @@ export class TutoringRequestsService {
     userId: string,
     interestId: string,
     messageId: string,
-  ): Promise<StoredObject> {
+  ): Promise<NamedStoredObject> {
     const uid = toBigId(userId);
     const iid = toBigId(interestId, 'interestId');
     await this.assertRequestMessageParticipant(uid, iid);
 
     const message = await this.prisma.request_message.findUnique({
       where: { id: toBigId(messageId, 'messageId') },
-      select: { request_interest_id: true, attachment_key: true },
+      select: { request_interest_id: true, attachment_key: true, attachment_name: true },
     });
     if (!message || message.request_interest_id !== iid || !message.attachment_key) {
       throw new NotFoundException('Attachment not found');
     }
-    return this.attachments.getObject(message.attachment_key);
+    return this.attachments.getNamedObject(message.attachment_key, message.attachment_name);
   }
 
   /** List one interest's thread, chronological (ascending). Same two-sided gate as send. */

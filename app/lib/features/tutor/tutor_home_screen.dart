@@ -9,6 +9,7 @@ import '../search/group_session_detail_screen.dart';
 import '../search/request_chat_screen.dart';
 import '../session/session_detail_screen.dart';
 import 'create_group_session_screen.dart';
+import 'verification_screen.dart';
 
 /// Tutor Home: incoming booking requests to accept/decline, and active sessions.
 class TutorHomeScreen extends StatefulWidget {
@@ -22,15 +23,43 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
   late Future<Paged<Session>> _future = _api.sessions(role: 'tutor');
   late Future<Paged<GroupSessionSummary>> _groupSessionsFuture = _api.myGroupSessions(role: 'tutor');
   late Future<Paged<TutoringRequest>> _matchingRequestsFuture = _api.matchingRequests();
-  late final Future<MyTutorProfile> _profileFuture = _api.myTutorProfile();
+  late Future<MyTutorProfile> _profileFuture = _api.myTutorProfile();
   bool _busy = false;
+
+  /// Mirrored out of the profile so the banner, the create-group-session gate and the
+  /// matching-requests empty state can all read it without three nested FutureBuilders.
+  /// Null while loading — every consumer treats that as "say nothing yet".
+  String? _verificationState;
+
+  @override
+  void initState() {
+    super.initState();
+    _loadVerificationState();
+  }
+
+  Future<void> _loadVerificationState() async {
+    try {
+      final profile = await _profileFuture;
+      if (mounted) setState(() => _verificationState = profile.verificationState);
+    } catch (_) {
+      // Advisory only. A profile fetch failure must not take down Tutor Home, which is
+      // still useful for existing bookings even if we can't say anything about verification.
+    }
+  }
 
   void _reload() {
     setState(() {
       _future = _api.sessions(role: 'tutor');
       _groupSessionsFuture = _api.myGroupSessions(role: 'tutor');
       _matchingRequestsFuture = _api.matchingRequests();
+      _profileFuture = _api.myTutorProfile();
     });
+    _loadVerificationState();
+  }
+
+  Future<void> _openVerification() async {
+    await Navigator.of(context).push(MaterialPageRoute(builder: (_) => const VerificationScreen()));
+    _reload();
   }
 
   Future<void> _act(Future<void> Function() action, String ok) async {
@@ -47,8 +76,23 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
   }
 
   Future<void> _createGroupSession() async {
-    final profile = await _profileFuture;
+    final MyTutorProfile profile;
+    try {
+      profile = await _profileFuture;
+    } catch (e) {
+      if (mounted) showError(context, e);
+      return;
+    }
     if (!mounted) return;
+    // The API rejects this outright for an unapproved tutor. Stop here rather than let the
+    // tutor fill in a whole form and lose it to a 403 on submit.
+    final allowed = await ensureVerified(
+      context,
+      state: profile.verificationState,
+      action: 'create a group session',
+      onGetVerified: _openVerification,
+    );
+    if (!allowed || !mounted) return;
     final created = await Navigator.of(context).push<bool>(MaterialPageRoute(
       builder: (_) => CreateGroupSessionScreen(
         courses: profile.specializations,
@@ -88,6 +132,8 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
         return RefreshIndicator(
           onRefresh: () async => _reload(),
           child: ListView(padding: const EdgeInsets.all(16), children: [
+            if (_verificationState != null)
+              VerificationNotice(state: _verificationState!, onGetVerified: _openVerification),
             if (all.isEmpty)
               const EmptyView(
                   icon: Icons.inbox_rounded,
@@ -169,7 +215,15 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                 }
                 final items = snap.data!.items;
                 if (items.isEmpty) {
-                  return Text('No matching requests right now.', style: TextStyle(color: AppColors.inkSoft));
+                  // The API returns an empty page (not an error) for an unapproved tutor, so
+                  // "none right now" would be a lie — say which of the two it actually is.
+                  final blocked = _verificationState != null && _verificationState != 'approved';
+                  return Text(
+                    blocked
+                        ? 'Student requests won’t reach you until your account is verified.'
+                        : 'No matching requests right now.',
+                    style: TextStyle(color: AppColors.inkSoft),
+                  );
                 }
                 return Column(children: [
                   for (final r in items)

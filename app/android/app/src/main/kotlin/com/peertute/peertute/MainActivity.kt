@@ -1,5 +1,32 @@
 package com.peertute.peertute
 
+import android.os.Bundle
+import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
 
-class MainActivity : FlutterActivity()
+class MainActivity : FlutterActivity() {
+    /**
+     * Blocks screenshots and screen recording across the whole app (URGENT_BUGS item 6a).
+     *
+     * PeerTute carries private chats between students and tutors, meetup locations, phone
+     * numbers and agreed prices, and none of that should be trivially capturable and
+     * forwarded. FLAG_SECURE is the platform's only real answer: the OS refuses the
+     * screenshot, screen recorders and casts capture a black frame, and the window is
+     * excluded from non-secure displays.
+     *
+     * Applied to the single Activity rather than per-screen on purpose — Flutter runs the
+     * entire app inside this one Activity, so there is no per-route window to flag, and a
+     * partial rule would only invite gaps.
+     *
+     * Two limits worth stating rather than discovering later:
+     *  - The app's entry in the recents switcher becomes a blank thumbnail. That is
+     *    inherent to the flag and is, for this app, the desired behaviour anyway.
+     *  - It protects the Android build only. There is no equivalent on the web build, and
+     *    no platform offers one — a browser page cannot prevent its own capture. Nothing
+     *    stops a photograph of the screen either, on any platform.
+     */
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+    }
+}

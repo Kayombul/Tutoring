@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import '../../shared/validators.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../auth_service.dart';
@@ -29,7 +30,10 @@ class _LoginScreenState extends State<LoginScreen> {
     setState(() => _busy = true);
     try {
       await context.read<AuthService>().logIn(
-            email: _email.text.trim(),
+            // Trimmed and lowercased to match the server's NormalizedEmail transform. The
+            // trim is what matters: a trailing space from autofill or a paste missed the
+            // account lookup and read to the user as a wrong password.
+            email: _email.text.trim().toLowerCase(),
             password: _password.text,
           );
       // Router redirect takes over on success.
@@ -65,9 +69,9 @@ class _LoginScreenState extends State<LoginScreen> {
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
                       autofillHints: const [AutofillHints.email],
+                      autocorrect: false,
                       decoration: const InputDecoration(labelText: 'Email'),
-                      validator: (v) =>
-                          (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+                      validator: Validators.email,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
@@ -86,7 +90,14 @@ class _LoginScreenState extends State<LoginScreen> {
                               height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                           : const Text('Sign in'),
                     ),
-                    const SizedBox(height: 18),
+                    Align(
+                      alignment: Alignment.centerRight,
+                      child: TextButton(
+                        onPressed: () => context.go('/forgot-password'),
+                        child: const Text('Forgot password?'),
+                      ),
+                    ),
+                    const SizedBox(height: 6),
                     // Google Sign-In deferred past V1 (2026-07-21) — no Google Cloud OAuth
                     // credentials configured yet. The button/backend code is untouched
                     // (see google_sign_in_button.dart); re-add this block when ready.

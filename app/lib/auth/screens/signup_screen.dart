@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:go_router/go_router.dart';
 import 'package:provider/provider.dart';
+import '../../shared/validators.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../auth_service.dart';
@@ -17,7 +18,9 @@ class _SignupScreenState extends State<SignupScreen> {
   final _email = TextEditingController();
   final _phone = TextEditingController();
   final _password = TextEditingController();
+  final _confirmPassword = TextEditingController();
   bool _busy = false;
+  bool _showPassword = false;
 
   @override
   void dispose() {
@@ -25,6 +28,7 @@ class _SignupScreenState extends State<SignupScreen> {
     _email.dispose();
     _phone.dispose();
     _password.dispose();
+    _confirmPassword.dispose();
     super.dispose();
   }
 
@@ -33,9 +37,11 @@ class _SignupScreenState extends State<SignupScreen> {
     setState(() => _busy = true);
     try {
       await context.read<AuthService>().signUp(
-            name: _name.text.trim(),
-            email: _email.text.trim(),
-            phone: _phone.text.trim(),
+            name: _name.text.trim().replaceAll(RegExp(r'\s+'), ' '),
+            // Trimmed and lowercased to match the server's NormalizedEmail transform, so
+            // the address the user sees confirmed is the address that was actually stored.
+            email: _email.text.trim().toLowerCase(),
+            phone: _phone.text.replaceAll(RegExp(r'[\s\-().]'), ''),
             password: _password.text,
           );
     } catch (e) {
@@ -68,31 +74,58 @@ class _SignupScreenState extends State<SignupScreen> {
                     TextFormField(
                       controller: _name,
                       textCapitalization: TextCapitalization.words,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.name],
                       decoration: const InputDecoration(labelText: 'Full name'),
-                      validator: (v) => (v == null || v.trim().isEmpty) ? 'Enter your name' : null,
+                      validator: Validators.name,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _email,
                       keyboardType: TextInputType.emailAddress,
+                      textInputAction: TextInputAction.next,
+                      autocorrect: false,
+                      autofillHints: const [AutofillHints.email],
                       decoration: const InputDecoration(labelText: 'Email'),
-                      validator: (v) => (v == null || !v.contains('@')) ? 'Enter a valid email' : null,
+                      validator: Validators.email,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _phone,
                       keyboardType: TextInputType.phone,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.telephoneNumber],
                       decoration: const InputDecoration(labelText: 'Phone (e.g. +2609…)'),
-                      validator: (v) => (v == null || !RegExp(r'^\+?[0-9]{7,15}$').hasMatch(v.trim()))
-                          ? '7–15 digits, optional +'
-                          : null,
+                      validator: Validators.phone,
                     ),
                     const SizedBox(height: 14),
                     TextFormField(
                       controller: _password,
-                      obscureText: true,
-                      decoration: const InputDecoration(labelText: 'Password (min 8)'),
-                      validator: (v) => (v == null || v.length < 8) ? 'At least 8 characters' : null,
+                      obscureText: !_showPassword,
+                      textInputAction: TextInputAction.next,
+                      autofillHints: const [AutofillHints.newPassword],
+                      decoration: InputDecoration(
+                        labelText: 'Password',
+                        helperText: 'At least 8 characters, with a letter and a number',
+                        suffixIcon: IconButton(
+                          onPressed: () => setState(() => _showPassword = !_showPassword),
+                          icon: Icon(_showPassword ? Icons.visibility_off_rounded : Icons.visibility_rounded),
+                          tooltip: _showPassword ? 'Hide password' : 'Show password',
+                        ),
+                      ),
+                      validator: Validators.password,
+                      // Re-run the confirm field's validator so it stops showing a stale
+                      // mismatch after the user goes back and edits this one.
+                      onChanged: (_) {
+                        if (_confirmPassword.text.isNotEmpty) _form.currentState?.validate();
+                      },
+                    ),
+                    const SizedBox(height: 14),
+                    TextFormField(
+                      controller: _confirmPassword,
+                      obscureText: !_showPassword,
+                      decoration: const InputDecoration(labelText: 'Confirm password'),
+                      validator: (v) => Validators.confirmPassword(v, _password.text),
                       onFieldSubmitted: (_) => _submit(),
                     ),
                     const SizedBox(height: 22),

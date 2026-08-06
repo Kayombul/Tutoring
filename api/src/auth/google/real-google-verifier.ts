@@ -56,11 +56,16 @@ export class RealGoogleVerifier implements GoogleVerifier {
     if (!payload?.sub || !payload.email) {
       throw new UnauthorizedException('Invalid Google sign-in token');
     }
+    // Canonicalised to match SignupDto/LoginDto's NormalizedEmail so one address has one
+    // stored form. The account-linking lookup in AuthService.googleAuth would survive a
+    // case difference regardless — app_user.email is a citext column — but a stray space
+    // from the token would miss it, and citext does not fold whitespace.
+    const email = payload.email.trim().toLowerCase();
     return {
       sub: payload.sub,
-      email: payload.email,
+      email,
       emailVerified: payload.email_verified ?? false,
-      name: payload.name ?? payload.email,
+      name: payload.name ?? email,
     };
   }
 }

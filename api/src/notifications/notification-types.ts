@@ -19,4 +19,8 @@ export type NotificationType =
   | 'subscription_grace'
   | 'subscription_lapsed'
   | 'verification_approved'
-  | 'verification_rejected';
+  | 'verification_rejected'
+  // Told to the struck/banned user themselves. Deliberately says nothing about who
+  // reported them or that any individual report exists — see ReportsService.
+  | 'strike_issued'
+  | 'account_banned';
