@@ -271,5 +271,26 @@ text from item 12.
   connection as the long-deferred WebSocket migration, so it should be decided with that, not
   bolted onto the current polling. Until then, push notifications plus the 30-minute auto-end
   are the stand-in.
+- **Mobile-money aggregator — DECIDED 2026-08-06: pawaPay.** Not a bug-list item (subscriptions
+  already work against `MockMomoGateway`), recorded here because it shares the
+  business-registration and KYC prerequisite with the email work. 1% flat + MNO fee, no setup or
+  monthly charge, covers MTN/Airtel/Zamtel — roughly K0.70 on a K69 subscription. Runners-up:
+  MoneyUnify (Zambian, already named in the `momo.gateway.ts` doc comment) and Flutterwave
+  (card-led pricing, 2.6–4.8%). Direct MTN/Airtel operator APIs were rejected: three
+  integrations and three KYC processes to save pennies at pilot volume.
+
+  Implementation is small — `api/src/subscriptions/momo/momo.gateway.ts` already defines the
+  `MomoGateway` seam with async collections and webhook reconciliation, so this is one new class
+  implementing `initiateCollection` plus a webhook mapping onto `momo-webhook.dto.ts`. The
+  subscription logic does not change. **Blocked on PACRA business-name registration** (owner-only
+  step, in progress as of 2026-08-06) before real credentials can be issued.
+
+  **Design consequence worth confirming before launch:** mobile money has no card-style silent
+  auto-renew — a collection requires the payer to approve each charge with a USSD PIN prompt.
+  A monthly subscription is therefore a monthly push-and-approve, and tutors *will* miss it
+  (phone off, no signal, prompt dismissed, in a lecture). That is the normal path, not an edge
+  case. Check that `SUBSCRIPTION_GRACE_DAYS=5` is sized for PIN-prompt reality rather than card
+  reality, and that a tutor gets a reminder *before* the charge attempt, not only a lapse notice
+  after it.
 - **Items 10, 11, 12, 13** form the trust-and-safety chain: report → strike → notice → ban →
   PDF. Item 12's guidelines text is the document the other three cite.
