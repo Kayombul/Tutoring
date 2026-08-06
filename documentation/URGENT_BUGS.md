@@ -133,6 +133,30 @@ If the unaware party does not confirm within **30 minutes**:
 - The other party gets a notification prompting them to rate the previous tutor.
 - **Rating is not mandatory.**
 
+_Related — no presence signal exists (items 8 and 9 both assume one):_ PeerTute cannot currently
+tell whether the other party is online. There is no `last_active_at`, no presence table, and no
+read receipts on chat messages — the only `last_seen_at` in the schema
+(`api/prisma/schema.prisma:639`) is on the push-token table and is stamped when a **device**
+registers its token (`api/src/notifications/notifications.service.ts:115`), which does not move
+when a user opens the app or reads a message. `notification.read_at`
+(`db/migrations/0020_notifications.sql:21`) covers notifications only, not messages.
+
+This matters here because "alert the unaware party" and the 30-minute auto-end both quietly
+assume the other person is reachable. Push notifications partly cover it — the alert fires
+either way — so the 30-minute window is currently doing presence's job, bluntly. Presence would
+let the UI explain *why* nothing is happening ("waiting on Sarah, last active 20 minutes ago")
+instead of leaving someone watching a stalled timer.
+
+The obstacle is structural: chat is still **polling, not WebSocket** (all three thread types
+poll on a timer — see `PROJECT_STATUS_2026-07-18.md`). Real presence normally rides a persistent
+connection, where connect/disconnect is the signal. Without one, the approximation is to stamp a
+`last_active_at` on each poll or app-foreground and treat "within ~60s" as online — workable,
+but it's a heartbeat on every poll cycle, and it goes stale silently when someone loses signal.
+
+_Recommendation:_ treat presence as part of the WebSocket question rather than a standalone P0.
+Both want the same connection, and building presence on top of polling first means paying for it
+twice.
+
 ---
 
 ## 10. Report button must deliver full detail to the admin console
@@ -210,5 +234,10 @@ text from item 12.
 - **Items 8, 9, 10** are one coherent session-lifecycle change (start handshake → pause/stop
   alerting → auto-end → rate/report). Building them as one design pass will be cleaner than
   three separate ones.
+- **Online/offline presence** — does not exist today, and **items 8 and 9 both assume it** (see
+  the note under item 9). Deliberately *not* filed as its own P0: it wants the same persistent
+  connection as the long-deferred WebSocket migration, so it should be decided with that, not
+  bolted onto the current polling. Until then, push notifications plus the 30-minute auto-end
+  are the stand-in.
 - **Items 10, 11, 12, 13** form the trust-and-safety chain: report → strike → notice → ban →
   PDF. Item 12's guidelines text is the document the other three cite.
