@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Verification document upload + staff viewing against a RUNNING server (LocalDisk driver).
@@ -38,6 +39,7 @@ describe('Verification uploads (e2e)', () => {
         phone: '+260970008000',
       })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return {
       token: r.body.accessToken as string,
       id: r.body.user.id as string,

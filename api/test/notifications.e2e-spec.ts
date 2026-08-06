@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
 const DB_URL =
@@ -15,6 +16,7 @@ describe('Notifications — core (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}@peertute.test`, password, name: 'Notif Tester', phone: '+260970005000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     token = r.body.accessToken as string;
   });
 
@@ -76,6 +78,7 @@ describe('Notifications — booking lifecycle (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${btag}_${name}@peertute.test`, password, name, phone: '+260970005100' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -194,6 +197,7 @@ describe('Notifications — messages + group sessions (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${mtag}_${name}@peertute.test`, password, name, phone: '+260970005200' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -343,6 +347,7 @@ describe('Notifications — requests, reviews, subscriptions, verification (e2e)
       .post('/api/auth/signup')
       .send({ email: `${rtag}_${name}@peertute.test`, password, name, phone: '+260970005300' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 

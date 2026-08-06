@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Booking + session state machine against a RUNNING server (the maintenance sweep
@@ -34,6 +35,7 @@ describe('Session state machine (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970007000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 

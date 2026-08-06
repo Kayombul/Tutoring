@@ -11,6 +11,7 @@ import { toBigId } from '../common/ids';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ListReportsDto } from './dto/list-reports.dto';
 import { findViolationCategory } from './violation-categories';
+import { BanNoticeService } from './ban-notice.service';
 import { Prisma, report_type, session_status } from '../generated/prisma/client';
 
 /** Total weighted strikes that trigger an automatic ban pending staff review (FR-6.3). */
@@ -39,6 +40,7 @@ export class ReportsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly notifications: NotificationsService,
+    private readonly banNotice: BanNoticeService,
   ) {}
 
   /**
@@ -167,6 +169,10 @@ export class ReportsService {
 
     if (issuedWeight !== null) {
       await this.notifyStruckUser(tid, strikeTotal, banned);
+      // Item 13: a ban is also emailed, citing the guidelines broken. Separate from the
+      // in-app notice above because an account they can no longer sign into is a poor
+      // place to explain why they cannot sign in.
+      if (banned) await this.banNotice.sendForUser(tid);
     }
 
     return this.mapReport(created);

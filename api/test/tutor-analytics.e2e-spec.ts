@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * GET /api/me/tutor-analytics against a RUNNING server. Response-time and completed-session
@@ -26,6 +27,7 @@ describe('Tutor analytics (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970002000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -61,6 +63,7 @@ describe('Tutor analytics (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, defaultHours: 2, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorId = reg.body.userId;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       tutorId,

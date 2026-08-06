@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Reports + weighted strikes against a RUNNING server. Exercises the FR-6.3 rules:
@@ -29,6 +30,7 @@ describe('Reports + weighted strikes (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email, password, name: key, phone: '+260970006000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     users[key] = { token: r.body.accessToken, id: r.body.user.id, email };
   };
 

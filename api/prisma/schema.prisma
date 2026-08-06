@@ -61,6 +61,8 @@ model app_user {
   group_session_participant                                           group_session_participant[]
   message                                                             message[]
   notification                                                        notification[]
+  guidelines_acceptance                                               guidelines_acceptance[]
+  ban_notice                                                          ban_notice[]
   program                                                             program[]
   program_endorsement                                                 program_endorsement[]
   report_report_reporter_idToapp_user                                 report[]                    @relation("report_reporter_idToapp_user")
@@ -828,4 +830,36 @@ enum group_session_mode {
 enum catalog_status {
   approved
   pending
+}
+
+/// Community guidelines a user has agreed to (URGENT_BUGS item 12). Append-only: a new
+/// document version is a new row, so prior agreements stay auditable. The document text
+/// lives in api/src/guidelines/guidelines.content.ts under version control, not here.
+model guidelines_acceptance {
+  user_id     BigInt
+  audience    String
+  version     String
+  accepted_at DateTime @default(now()) @db.Timestamptz(6)
+  app_user    app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, audience, version])
+  @@index([audience, version], map: "idx_guidelines_acceptance_audience_version")
+}
+
+/// Local record of ban notices sent (URGENT_BUGS item 13). Kept because the email provider
+/// retains message history for only 30 days and a ban notice may be disputed long after.
+/// See db/migrations/0025_ban_notice.sql.
+model ban_notice {
+  id               BigInt   @id @default(autoincrement())
+  user_id          BigInt
+  to_email         String
+  subject          String
+  body_text        String
+  cited_guidelines Json
+  delivered        Boolean  @default(false)
+  detail           String?
+  sent_at          DateTime @default(now()) @db.Timestamptz(6)
+  app_user         app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, sent_at(sort: Desc)], map: "idx_ban_notice_user")
 }

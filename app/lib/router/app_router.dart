@@ -2,6 +2,7 @@ import 'package:go_router/go_router.dart';
 import '../app.dart';
 import '../auth/auth_service.dart';
 import '../auth/screens/forgot_password_screen.dart';
+import '../auth/screens/guidelines_gate_screen.dart';
 import '../auth/screens/login_screen.dart';
 import '../auth/screens/reset_password_screen.dart';
 import '../auth/screens/signup_screen.dart';
@@ -27,6 +28,15 @@ GoRouter createRouter(AuthService auth) {
       // still signed in on this device but resetting their password needs to reach the
       // form, not be redirected home.
       if (loc == '/reset-password') return null;
+
+      // The guidelines gate (URGENT_BUGS item 12) sits between being signed in and being
+      // able to use anything. Placed after the auth checks and before every other route so
+      // a deep link, a restored navigation stack, or a manual URL on web all land here
+      // while anything is outstanding. Redirecting *away* from /guidelines once nothing is
+      // outstanding is what moves the user on after they agree.
+      if (auth.needsGuidelines) return loc == '/guidelines' ? null : '/guidelines';
+      if (loc == '/guidelines') return '/';
+
       if (onAuthScreen || loc == '/splash') return '/';
       return null;
     },
@@ -39,6 +49,7 @@ GoRouter createRouter(AuthService auth) {
         path: '/reset-password',
         builder: (_, state) => ResetPasswordScreen(token: state.uri.queryParameters['token'] ?? ''),
       ),
+      GoRoute(path: '/guidelines', builder: (_, _) => const GuidelinesGateScreen()),
       GoRoute(path: '/', builder: (_, _) => const AppShell()),
     ],
   );

@@ -16,6 +16,7 @@ import { AdminGroupSessionsService } from './admin-group-sessions.service';
 import { AdminCatalogService } from './admin-catalog.service';
 import { StorageModule } from '../storage/storage.module';
 import { NotificationsModule } from '../notifications/notifications.module';
+import { ReportsModule } from '../reports/reports.module';
 
 /**
  * Internal admin/staff API. Self-contained auth (separate JWT secret + staff_user table),
@@ -23,7 +24,9 @@ import { NotificationsModule } from '../notifications/notifications.module';
  * consumes these under /api/admin.
  */
 @Module({
-  imports: [JwtModule.register({}), StorageModule, NotificationsModule],
+  // ReportsModule for BanNoticeService — both manual ban paths here must raise the
+  // same notice as the automatic threshold ban (URGENT_BUGS item 13).
+  imports: [JwtModule.register({}), StorageModule, NotificationsModule, ReportsModule],
   controllers: [StaffAuthController, AdminController],
   providers: [
     StaffAuthService,

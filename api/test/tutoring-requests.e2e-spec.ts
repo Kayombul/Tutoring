@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
 const DB_URL = process.env.DATABASE_URL ?? 'postgresql://peertute:peertute@127.0.0.1:5433/peertute';
@@ -16,6 +17,7 @@ describe('Tutoring requests — create/mine/close (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970005000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -107,6 +109,7 @@ describe('Tutoring requests — matching + express interest (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}2_${name}@peertute.test`, password, name, phone: '+260970006000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -141,6 +144,7 @@ describe('Tutoring requests — matching + express interest (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
 
     const t2 = await signup2('OtherCourseTutor');
@@ -150,6 +154,7 @@ describe('Tutoring requests — matching + express interest (e2e)', () => {
       .set('Authorization', `Bearer ${t2.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [otherCourseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t2.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg2.body.userId]);
   });
 
@@ -204,6 +209,7 @@ describe('Tutoring requests — matching + express interest (e2e)', () => {
       .set('Authorization', `Bearer ${secondTutor.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, secondTutor.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg3.body.userId]);
 
     await request(BASE).post(`/api/tutoring-requests/${created.body.id}/interest`).set(auth(tutorTok)).expect(201);
@@ -256,6 +262,7 @@ describe('Tutoring requests — interest messaging (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}3_${name}@peertute.test`, password, name, phone: '+260970007000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -289,6 +296,7 @@ describe('Tutoring requests — interest messaging (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
 
     const t2 = await signup3('OtherTutor');
@@ -298,6 +306,7 @@ describe('Tutoring requests — interest messaging (e2e)', () => {
       .set('Authorization', `Bearer ${t2.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t2.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg2.body.userId]);
 
     const req = await request(BASE)
@@ -422,6 +431,7 @@ describe('Tutoring requests — tutor my-interests (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}4_${name}@peertute.test`, password, name, phone: '+260970008000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -452,6 +462,7 @@ describe('Tutoring requests — tutor my-interests (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
   });
 
@@ -496,6 +507,7 @@ describe('Tutoring requests — tutor my-interests (e2e)', () => {
       .set('Authorization', `Bearer ${otherTutor.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, otherTutor.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [reg.body.userId]);
 
     const mine = await request(BASE).get('/api/tutoring-requests/my-interests').set(auth(otherTutor.token)).expect(200);

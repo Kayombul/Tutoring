@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
 const DB_URL = process.env.DATABASE_URL ?? 'postgresql://peertute:peertute@127.0.0.1:5433/peertute';
@@ -14,6 +15,7 @@ describe('Student dashboard (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_student@peertute.test`, password, name: 'Student', phone: '+260970008000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     studentTok = r.body.accessToken;
   });
 
@@ -50,6 +52,7 @@ describe('Student dashboard — recommended tutors follow course search history 
       .post('/api/auth/signup')
       .send({ email: `${rtag}_${name}@peertute.test`, password, name, phone: '+260970008100' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -82,6 +85,7 @@ describe('Student dashboard — recommended tutors follow course search history 
       .set('Authorization', `Bearer ${tA.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseA] })
       .expect(201);
+    await acceptGuidelines(BASE, tA.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [tutorAId]);
 
     const tB = await signup('TutorB');
@@ -91,6 +95,7 @@ describe('Student dashboard — recommended tutors follow course search history 
       .set('Authorization', `Bearer ${tB.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseB] })
       .expect(201);
+    await acceptGuidelines(BASE, tB.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [tutorBId]);
   });
 

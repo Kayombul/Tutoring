@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * End-to-end auth flow against a RUNNING api instance (default http://localhost:3000).
@@ -30,6 +31,7 @@ describe('Auth (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email, password, name: 'E2E User', phone: '+260970000001' })
       .expect(201);
+    await acceptGuidelines(BASE, res.body.accessToken);
 
     expect(res.body.user.email).toBe(email);
     expect(res.body.user.isStudent).toBe(true);
@@ -95,6 +97,7 @@ describe('Auth (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: tutorEmail, password, name: 'Refresh Tutor', phone: '+260970000004' })
       .expect(201);
+    await acceptGuidelines(BASE, signup.body.accessToken);
     expect(signup.body.user.isTutor).toBe(false);
     const tutorAccess = signup.body.accessToken as string;
     const tutorRefresh = signup.body.refreshToken as string;
@@ -110,6 +113,7 @@ describe('Auth (e2e)', () => {
       .set('Authorization', `Bearer ${tutorAccess}`)
       .send({ universityId, defaultRate: 100, defaultHours: 2 })
       .expect(201);
+    await acceptGuidelines(BASE, tutorAccess);
 
     const refreshed = await request(BASE)
       .post('/api/auth/refresh')

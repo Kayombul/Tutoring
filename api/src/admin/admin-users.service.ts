@@ -3,12 +3,14 @@ import { PrismaService } from '../prisma/prisma.service';
 import { AuditService } from './audit.service';
 import { toBigId } from '../common/ids';
 import { admin_action_type, Prisma } from '../generated/prisma/client';
+import { BanNoticeService } from '../reports/ban-notice.service';
 
 @Injectable()
 export class AdminUsersService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly banNotice: BanNoticeService,
   ) {}
 
   async listUsers(opts: {
@@ -102,6 +104,11 @@ export class AdminUsersService {
       this.prisma.app_user.update({ where: { id: uid }, data: { is_banned: true } }),
       this.audit.log(admin_action_type.user_ban, { staffId, targetUser: uid, detail: { reason: reason ?? null } }),
     ]);
+    // Item 13. After the transaction, and never allowed to fail the ban: the staff member
+    // clicked ban and the ban has happened, so an email problem must not report failure.
+    // The staff reason is passed through — a manual ban often has no strike history to
+    // cite, and "a member of staff reviewed this" is the only honest explanation.
+    await this.banNotice.sendForUser(uid, reason);
     return { id, isBanned: true };
   }
 

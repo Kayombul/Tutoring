@@ -11,6 +11,7 @@ import {
 } from '../generated/prisma/client';
 
 import { findViolationCategory } from '../reports/violation-categories';
+import { BanNoticeService } from '../reports/ban-notice.service';
 
 const BAN_THRESHOLD = 3;
 const FLAGGED_STATUSES: session_status[] = [session_status.stalled, session_status.staff_flagged];
@@ -20,6 +21,7 @@ export class AdminModerationService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly audit: AuditService,
+    private readonly banNotice: BanNoticeService,
   ) {}
 
   async listReports(opts: { status?: report_status; page: number; pageSize: number }) {
@@ -139,6 +141,10 @@ export class AdminModerationService {
       });
       return didBan;
     });
+
+    // Item 13, outside the transaction: a staff-issued strike that trips the threshold is
+    // still a ban, and must be explained the same way an automatic one is.
+    if (banned) await this.banNotice.sendForUser(targetId);
 
     return { reportId, weight, targetBanned: banned };
   }

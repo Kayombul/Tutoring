@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Tutor search + detail against a RUNNING server. Sets up eligible tutors by approving
@@ -28,6 +29,7 @@ describe('Tutor search (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${emailTag}_${name}@peertute.test`, password, name, phone: '+260970002000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -37,6 +39,7 @@ describe('Tutor search (e2e)', () => {
       .set('Authorization', `Bearer ${tok}`)
       .send({ universityId, defaultRate: rate, defaultHours: 2, courseIds })
       .expect(201);
+    await acceptGuidelines(BASE, tok);
     return r.body.userId as string;
   };
 
@@ -102,6 +105,7 @@ describe('Tutor search (e2e)', () => {
         courseIds: [courseId1],
       })
       .expect(201);
+    await acceptGuidelines(BASE, t6.token);
     tutors.T6 = reg6.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       tutors.T6,
@@ -113,6 +117,7 @@ describe('Tutor search (e2e)', () => {
       .set('Authorization', `Bearer ${t7.token}`)
       .send({ universityId, onlineRate: 50, courseIds: [courseId2] })
       .expect(201);
+    await acceptGuidelines(BASE, t7.token);
     tutors.T7 = reg7.body.userId as string; // online-only: no defaultRate
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       tutors.T7,
@@ -124,6 +129,7 @@ describe('Tutor search (e2e)', () => {
       .set('Authorization', `Bearer ${t8.token}`)
       .send({ universityId, defaultRate: 90, courseIds: [courseId2] })
       .expect(201);
+    await acceptGuidelines(BASE, t8.token);
     tutors.T8 = reg8.body.userId as string; // in-person-only: no onlineRate
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       tutors.T8,
@@ -146,6 +152,7 @@ describe('Tutor search (e2e)', () => {
         .set('Authorization', `Bearer ${t.token}`)
         .send({ universityId, defaultRate: 100, courseIds: [courseId2] })
         .expect(201);
+      await acceptGuidelines(BASE, t.token);
       tutors[key] = reg.body.userId as string;
       await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
         tutors[key],

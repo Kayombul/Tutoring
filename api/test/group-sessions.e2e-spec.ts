@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Group session browse + detail against a RUNNING server. Group sessions are seeded
@@ -27,6 +28,7 @@ describe('Group sessions — browse + detail (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970004000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -85,6 +87,7 @@ describe('Group sessions — browse + detail (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorId = reg.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [tutorId]);
 
@@ -170,6 +173,7 @@ describe('Group sessions — create (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag2}_${name}@peertute.test`, password, name, phone: '+260970004100' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -198,6 +202,7 @@ describe('Group sessions — create (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseIdTaught] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorToken = t.token;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       reg.body.userId,
@@ -209,6 +214,7 @@ describe('Group sessions — create (e2e)', () => {
       .set('Authorization', `Bearer ${unapproved.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseIdTaught] })
       .expect(201);
+    await acceptGuidelines(BASE, unapproved.token);
     unapprovedTutorToken = unapproved.token; // stays unverified
   });
 
@@ -293,6 +299,7 @@ describe('Group sessions — join (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag3}_${name}@peertute.test`, password, name, phone: '+260970004200' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -315,6 +322,7 @@ describe('Group sessions — join (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorToken = t.token;
     tutorUserId = reg.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
@@ -470,6 +478,7 @@ describe('Group sessions — mine (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag4}_${name}@peertute.test`, password, name, phone: '+260970004300' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -492,6 +501,7 @@ describe('Group sessions — mine (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorToken = t.token;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       reg.body.userId,
@@ -566,6 +576,7 @@ describe('Group sessions — messaging (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag5}_${name}@peertute.test`, password, name, phone: '+260970004400' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -588,6 +599,7 @@ describe('Group sessions — messaging (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorToken = t.token;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
       reg.body.userId,
@@ -702,6 +714,7 @@ describe('Group sessions — reviews (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag6}_${name}@peertute.test`, password, name, phone: '+260970004500' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -724,6 +737,7 @@ describe('Group sessions — reviews (e2e)', () => {
       .set('Authorization', `Bearer ${t.token}`)
       .send({ universityId, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, t.token);
     tutorToken = t.token;
     tutorUserId = reg.body.userId as string;
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [

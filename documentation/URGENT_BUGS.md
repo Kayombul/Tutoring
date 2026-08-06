@@ -314,6 +314,29 @@ missing piece is the outbound message to the struck user with the remaining-stri
 
 ## 12. Community guidelines / terms and conditions gates
 
+**FIXED.** Both documents written (`api/src/guidelines/guidelines.content.ts`), both gates
+built, and the guidelines text held in version control rather than the database — an
+acceptance records a `version`, and a given version must always mean exactly one text,
+which is true of a git object and not of a table anyone with DB access can edit.
+
+**"No way around the gate" is enforced server-side, not just in the UI.** A gate that only
+exists in Flutter is not a gate: the API is public HTTP and a valid access token skips the
+screen entirely. `GuidelinesGuard` is registered as a global `APP_GUARD`, deny-by-default,
+so a controller written next month is covered without anyone remembering. Escaping it takes
+an explicit `@AllowWithoutGuidelines()` marker, which is visible in review rather than an
+omission nobody notices. Exempt: auth (you must be able to sign in, sign out and reset a
+password from behind the gate), the guidelines endpoints themselves, and device-token
+registration.
+
+Consequence worth knowing: **this changed the API contract for every authenticated call**,
+so 16 e2e specs needed a guidelines acceptance after signup (54 insertion points). There is
+deliberately no test-only bypass flag — a backdoor that turns the gate off in tests is a
+backdoor in production too.
+
+Acceptances accumulate rather than overwrite: bumping a version is a new row, so "what did
+they agree to in March" stays answerable. Bumping a version also puts every user back
+through the gate, which makes changing this text a legal act rather than a copy edit.
+
 Two separate one-time gates:
 
 - **Student/user guidelines** — pops up **once**, after signup.
@@ -330,6 +353,26 @@ The guidelines documents themselves need to be written, not just the screens.
 ---
 
 ## 13. Email a PDF of violated guidelines on ban
+
+**FIXED — as an email body rather than a PDF attachment, per owner decision 2026-08-06.**
+Same content; the mail seam supports attachments either way, and an emailed body is more
+likely to be read on a phone than a PDF is.
+
+The notice cites the *specific* sections broken, resolved from the violation categories on
+the reports that produced the strikes, and quotes the document **version the user actually
+agreed to** — so the rules quoted are the rules they accepted, not whatever the text says
+today. Where nothing resolves (every report filed as `other`, or strikes predating
+categories) it falls back to the enforcement section rather than inventing a citation.
+
+Wired into all three ban paths, not just the automatic one: the strike-threshold auto-ban,
+a staff-issued strike that trips the threshold, and a direct admin ban. A ban explained only
+when a threshold happened to trip it would be the same gap this item was filed about.
+
+**Every notice is recorded locally** (`ban_notice`, migration 0025) with the body as sent.
+Resend's free tier retains message history for 30 days, and a ban notice is exactly what
+gets disputed after that — the provider dashboard cannot be the audit trail. The row is
+written even when delivery fails, because a missing row would be indistinguishable from a
+ban nobody was told about.
 
 When a user is banned, automatically email them a PDF stating which guidelines they violated.
 

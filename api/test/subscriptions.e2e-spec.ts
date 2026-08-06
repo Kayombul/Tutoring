@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Mobile-money subscription lifecycle against a RUNNING server. The server must be
@@ -34,6 +35,7 @@ describe('Subscriptions / mobile money (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${key}@peertute.test`, password, name: key, phone: '+260970002000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     u[key] = { token: r.body.accessToken, id: r.body.user.id };
   };
   const subStatus = async (id: string) =>
@@ -67,6 +69,7 @@ describe('Subscriptions / mobile money (e2e)', () => {
       .set('Authorization', `Bearer ${u.tutor.token}`)
       .send({ universityId: unis.body[0].id, defaultRate: 100, courseIds: [courseId] })
       .expect(201);
+    await acceptGuidelines(BASE, u.tutor.token);
     await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [u.tutor.id]);
   });
 

@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Academics (reference reads) + profiles (student/tutor) against a RUNNING server.
@@ -24,6 +25,7 @@ describe('Academics + Profiles (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email, password: 'SuperSecret123', name: 'Prof E2E', phone: '+260970000020' })
       .expect(201);
+    await acceptGuidelines(BASE, res.body.accessToken);
     token = res.body.accessToken;
   });
 

@@ -26,13 +26,27 @@ import { ResetPasswordDto } from './dto/reset-password.dto';
 import { PasswordResetService } from './password-reset.service';
 import { JwtAuthGuard } from './jwt-auth.guard';
 import { CurrentUser } from './current-user.decorator';
+import { AllowWithoutGuidelines } from '../guidelines/guidelines.guard';
 import type { AuthResult, AuthUser, PublicUser } from './types';
 
 // Small margin over the business cap (AVATAR_MAX_BYTES in AuthService) so an oversize
 // upload is rejected by the service's explicit check (a clean 400), not by multer.
 const AVATAR_MULTER_CEILING_BYTES = 4194304 + 1048576;
 
+/**
+ * Exempt from the guidelines gate as a whole (URGENT_BUGS item 12).
+ *
+ * Signing up, signing in, refreshing and resetting a password all necessarily happen
+ * before the gate can be satisfied. The authenticated routes here are exempt for a
+ * different reason: a user stuck at the gate must still be able to see which account they
+ * are signed in as, log out, and delete the account — a gate that traps someone with no
+ * way back out is a worse product than one they can decline.
+ *
+ * Nothing here lets a gated user actually *use* PeerTute: no booking, messaging, searching
+ * or tutoring is reachable from this controller.
+ */
 @Controller('auth')
+@AllowWithoutGuidelines()
 export class AuthController {
   constructor(
     private readonly auth: AuthService,

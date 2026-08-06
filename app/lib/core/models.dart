@@ -25,6 +25,51 @@ class SuggestionItem {
   final String label;
 }
 
+/// One community-guidelines document (URGENT_BUGS item 12).
+///
+/// [version] is the whole point of the record: acceptance is of a specific text, so it is
+/// sent back on accept and stored server-side. Bumping it server-side puts every user back
+/// through the gate.
+class GuidelinesDoc {
+  const GuidelinesDoc({
+    required this.audience,
+    required this.version,
+    required this.title,
+    required this.intro,
+    required this.sections,
+  });
+
+  /// 'student' or 'tutor'.
+  final String audience;
+  final String version;
+  final String title;
+  final String intro;
+  final List<GuidelinesSection> sections;
+
+  factory GuidelinesDoc.fromJson(Map<String, dynamic> j) => GuidelinesDoc(
+        audience: j['audience'] as String,
+        version: j['version'] as String,
+        title: j['title'] as String,
+        intro: j['intro'] as String? ?? '',
+        sections: ((j['sections'] as List?) ?? [])
+            .map((e) => GuidelinesSection.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+class GuidelinesSection {
+  const GuidelinesSection({required this.id, required this.title, required this.body});
+  final String id;
+  final String title;
+  final List<String> body;
+
+  factory GuidelinesSection.fromJson(Map<String, dynamic> j) => GuidelinesSection(
+        id: j['id'] as String,
+        title: j['title'] as String,
+        body: ((j['body'] as List?) ?? []).map((e) => e as String).toList(),
+      );
+}
+
 class Paged<T> {
   Paged({required this.items, required this.page, required this.pageSize, required this.total});
   final List<T> items;

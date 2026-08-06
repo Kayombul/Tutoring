@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Two-directional reviews + XP ledger writes against a RUNNING server. Drives a session
@@ -32,6 +33,7 @@ describe('Reviews (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970009000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 

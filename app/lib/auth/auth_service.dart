@@ -1,6 +1,7 @@
 import 'dart:async';
 import 'package:flutter/foundation.dart';
 import '../core/api_client.dart';
+import '../core/models.dart';
 import '../core/push_service.dart';
 import 'models.dart';
 
@@ -41,6 +42,20 @@ class AuthService extends ChangeNotifier {
   AppUser? get user => _user;
   bool get initializing => _initializing;
   bool get isAuthenticated => _user != null;
+
+  /// Guideline documents this user must accept before they can use PeerTute
+  /// (URGENT_BUGS item 12). Empty means nothing is owed.
+  ///
+  /// Mirrored here rather than fetched by the gate screen because the router redirects on
+  /// it, and a router redirect cannot await a network call. It is refreshed at every point
+  /// the answer can change: session restore, sign-in, sign-up, and becoming a tutor.
+  ///
+  /// This is a *convenience*, not the enforcement. The server rejects gated endpoints with
+  /// `guidelines_required` regardless of what the client believes, so a stale or tampered
+  /// value here cannot get anyone past the gate.
+  List<GuidelinesDoc> get outstandingGuidelines => List.unmodifiable(_outstandingGuidelines);
+  List<GuidelinesDoc> _outstandingGuidelines = const [];
+  bool get needsGuidelines => _outstandingGuidelines.isNotEmpty;
   AppRole get activeRole => _activeRole;
   bool get canSwitchRole => _user?.isTutor == true && _user?.isStudent == true;
   int get avatarVersion => _avatarVersion;
@@ -94,13 +109,40 @@ class AuthService extends ChangeNotifier {
     if (_api.hasSession) {
       try {
         _user = AppUser.fromJson(await _api.get('/auth/me') as Map<String, dynamic>);
+        await _loadOutstandingGuidelines();
         unawaited(PushService.instance.registerForCurrentUser(_api));
       } catch (_) {
         await _api.clearTokens();
         _user = null;
+        _outstandingGuidelines = const [];
       }
     }
     _initializing = false;
+    notifyListeners();
+  }
+
+  /// Refreshes what the signed-in user still has to agree to.
+  ///
+  /// A failure here deliberately leaves the previous value alone rather than clearing it.
+  /// Treating a network blip as "nothing outstanding" would drop the gate for the rest of
+  /// the session; the server would still refuse every gated call, so the user would get a
+  /// working-looking app where nothing works.
+  Future<void> _loadOutstandingGuidelines() async {
+    try {
+      final res = await _api.get('/me/guidelines/outstanding') as Map<String, dynamic>;
+      _outstandingGuidelines = (res['items'] as List)
+          .map((e) => GuidelinesDoc.fromJson(e as Map<String, dynamic>))
+          .toList();
+    } catch (_) {
+      // Keep the last known value.
+    }
+  }
+
+  /// Records agreement to one document and re-reads what remains, so a user who owes both
+  /// the user and tutor guidelines is walked through them one after the other.
+  Future<void> acceptGuidelines(GuidelinesDoc doc) async {
+    await _api.post('/me/guidelines/accept', {'audience': doc.audience, 'version': doc.version});
+    await _loadOutstandingGuidelines();
     notifyListeners();
   }
 
@@ -164,6 +206,7 @@ class AuthService extends ChangeNotifier {
   Future<void> logOut() async {
     final rt = _api.refreshToken;
     _user = null;
+    _outstandingGuidelines = const [];
     _activeRole = AppRole.student;
     notifyListeners();
     if (rt != null) {
@@ -181,6 +224,7 @@ class AuthService extends ChangeNotifier {
   Future<void> deleteAccount() async {
     await _api.delete('/auth/me');
     _user = null;
+    _outstandingGuidelines = const [];
     _activeRole = AppRole.student;
     await PushService.instance.unregister(_api);
     await _api.clearTokens();
@@ -203,6 +247,10 @@ class AuthService extends ChangeNotifier {
     await _api.refreshSession(); // best-effort; failure here shouldn't block the /auth/me read
     _user = AppUser.fromJson(await _api.get('/auth/me') as Map<String, dynamic>);
     if (!wasTutor && _user!.isTutor) _activeRole = AppRole.tutor;
+    // Becoming a tutor raises the tutor guidelines gate. This is the call site that makes
+    // "pops up once, after becoming a tutor" happen — BecomeTutorScreen already calls
+    // refreshUser() on success, so the gate appears on the very next frame.
+    await _loadOutstandingGuidelines();
     notifyListeners();
   }
 
@@ -210,12 +258,14 @@ class AuthService extends ChangeNotifier {
     await _api.setTokens(res['accessToken'] as String, res['refreshToken'] as String);
     _user = AppUser.fromJson(res['user'] as Map<String, dynamic>);
     _activeRole = _user!.isTutor && !_user!.isStudent ? AppRole.tutor : AppRole.student;
+    await _loadOutstandingGuidelines();
     unawaited(PushService.instance.registerForCurrentUser(_api));
     notifyListeners();
   }
 
   void _onSessionLost() {
     _user = null;
+    _outstandingGuidelines = const [];
     notifyListeners();
   }
 }

@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 const DB_URL = process.env.DATABASE_URL ?? 'postgresql://peertute:peertute@127.0.0.1:5433/peertute';
 const BASE = process.env.API_BASE_URL ?? 'http://localhost:3000';
@@ -22,6 +23,7 @@ describe('Academics — autocomplete catalog resolve/suggest (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${name}@peertute.test`, password, name, phone: '+260970009000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
 
@@ -186,6 +188,7 @@ describe('Academics — year of study validation (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_yos_${name}@peertute.test`, password, name, phone: '+260970009100' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     return { token: r.body.accessToken as string, id: r.body.user.id as string };
   };
   const auth = (tok: string) => ({ Authorization: `Bearer ${tok}` });

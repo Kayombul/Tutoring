@@ -1,5 +1,6 @@
 import request from 'supertest';
 import { Client } from 'pg';
+import { acceptGuidelines } from './accept-guidelines';
 
 /**
  * Session-scoped messaging against a RUNNING server: send/list, participant gating,
@@ -29,6 +30,7 @@ describe('Messaging (e2e)', () => {
       .post('/api/auth/signup')
       .send({ email: `${tag}_${key}@peertute.test`, password, name: key, phone: '+260970004000' })
       .expect(201);
+    await acceptGuidelines(BASE, r.body.accessToken);
     u[key] = { token: r.body.accessToken, id: r.body.user.id };
   };
 
