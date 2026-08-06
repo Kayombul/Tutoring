@@ -232,12 +232,27 @@ text from item 12.
   configured in the pilot deployment yet — this is a single piece of infrastructure that
   unblocks three items.
 
-  **DECIDED 2026-08-06: Resend.** 3,000 emails/month on a permanent free tier (not a trial),
-  which pilot volume — password resets, signup verifications, occasional ban PDFs — won't come
-  close to. Chosen for integration cost rather than headroom: clean Node SDK for NestJS, and it
-  supports file attachments, which item 13's guidelines PDF requires. Runners-up were Brevo
-  (300/day, also does SMS) and AWS SES (cheapest at scale, heaviest setup). SendGrid is no
-  longer an option — its permanent free tier is gone for new direct signups.
+  **DECIDED 2026-08-06: Resend.** Permanent free tier (not a trial). Chosen for integration cost
+  rather than headroom: clean Node SDK for NestJS, and it supports file attachments, which item
+  13's guidelines PDF requires. Runners-up were Brevo (300/day, also does SMS) and AWS SES
+  (cheapest at scale, heaviest setup). SendGrid is no longer an option — its permanent free tier
+  is gone for new direct signups.
+
+  Free-tier limits, verified 2026-08-06: **3,000 emails/month but capped at 100/day**, 1 domain,
+  30-day data retention, 10 API requests/second, 40MB max per email including attachments.
+
+  **The binding constraint is the 100/day cap, not the monthly total.** Steady-state pilot usage
+  is nowhere near it, but if item 4 makes email verification mandatory at signup, a registration
+  spike — an orientation session, a campus launch push, a lecturer telling a class of 200 to sign
+  up — blows through 100 in an afternoon and the remaining students silently cannot complete
+  signup. Two mitigations, decide before launch: queue-and-retry verification sends across the
+  day (bad UX — a student cannot log in while they wait), or upgrade to Pro ($20/mo, removes the
+  daily cap) for the launch window. Do not discover this on registration day.
+
+  **30-day data retention affects item 13.** Resend will not retain a record of the ban email
+  beyond 30 days, so PeerTute must persist its own record of what was sent, to whom, and when —
+  a ban notice is exactly the kind of thing that gets disputed later. Log it locally rather than
+  relying on the provider dashboard as the audit trail.
 
   **Blocking prerequisite — a verified sending domain.** Resend (like every provider evaluated)
   needs SPF/DKIM records on a domain PeerTute controls before it will deliver to real inboxes.
