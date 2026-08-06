@@ -809,10 +809,18 @@ project owner's own addendum recognized these as one build, not two — see that
 
 ## Future Features / Future Enhancements
 
-Recorded here as future business direction only. **Nothing below is part of V1** and none of it
-changes any existing implementation — it is a roadmap note, not a work item.
+Recorded here as future business direction. Individual items may be promoted out of this section
+into active work — check `documentation/URGENT_BUGS.md` before assuming something here is still
+merely aspirational.
 
 ### Future Monetization Tiers
+
+> **STATUS CHANGED 2026-08-06 — no longer roadmap-only.** The project owner promoted both tiers
+> into the P0 queue as `URGENT_BUGS.md` item 14, and extended the model so **students** get a paid
+> tier as well as tutors (a "pro" version on both sides). The tier definitions below remain the
+> spec; `URGENT_BUGS.md` item 14 carries the work item, its dependencies, and the open questions.
+> Note the ordering constraint recorded there: Student+ is gated on URGENT_BUGS item 7, since
+> attachments — its headline benefit — are currently broken.
 
 #### Student+ (K10/month)
 

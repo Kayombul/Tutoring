@@ -9,7 +9,8 @@ conversation). Mark an item `**FIXED**` with the commit/feature reference when i
 than deleting it.
 
 Some items below are defects, others are missing safeguards the owner considers equally
-blocking. Both stay in this file until closed.
+blocking. Item 14 is neither — it is a feature the owner promoted into this queue on
+2026-08-06. All of them stay in this file until closed.
 
 Notes marked _Grounding_ are what a quick pass over the codebase confirmed on 2026-08-06 — they
 are starting points, not a completed investigation. Notes marked _Needs owner decision_ must be
@@ -223,6 +224,49 @@ When a user is banned, automatically email them a PDF stating which guidelines t
 
 _Related:_ depends on the transactional-email capability from items 3/4, and on the guidelines
 text from item 12.
+
+---
+
+## 14. Subscription tiers for BOTH tutors and students
+
+**Promoted to this queue 2026-08-06 by the project owner** — previously recorded as roadmap-only
+in `PROJECT_STATUS_2026-07-18.md`. Students get a paid tier too, so the app has a "pro" version
+on both sides rather than tutors only.
+
+Full tier definitions (benefits, pricing, design philosophy) live in the **Future Monetization
+Tiers** section of `PROJECT_STATUS_2026-07-18.md` — treat that as the spec and this entry as the
+work item. In short:
+
+- **Student+ — K10/month.** Core learning stays free (search, booking, group sessions, basic text
+  chat). Paid tier unlocks attachments in tutor chats, attachments on tutoring requests, higher
+  attachment limits and file sizes, and later premium comms (voice notes, richer media).
+- **Tutor Pro — K99/month**, alongside the existing **Tutor Standard — K69/month**, which keeps
+  everything needed to earn. Pro adds attachment previews on tutoring requests before expressing
+  interest, advanced request filtering, enhanced analytics, priority discovery, later AI-assisted
+  tools, and a Pro badge.
+
+Guiding constraint, from the same section: premium buys convenience, productivity and
+professional tools — it must never put core educational access behind a paywall.
+
+_What this actually requires:_ today the schema and `subscriptions` module assume **one paid
+plan, for tutors only**. This becomes a multi-tier, multi-role billing model — a plan concept on
+the subscription record, per-tier entitlement checks at each gated feature, upgrade/downgrade
+paths, and student-side subscription UI that does not exist at all. This is the largest item in
+this file by implementation cost; it is not a bug fix.
+
+_Ordering — two hard dependencies:_
+
+- **Student+ is worthless until item 7 is fixed.** Its headline benefit is attachments, and
+  attachments currently cannot be downloaded at all, with PDF/DOCX/PPT neither viewable nor
+  downloadable. Do not ship a paid tier whose main feature is broken. Same for Tutor Pro's
+  attachment previews.
+- **Billing needs pawaPay**, which is blocked on PACRA business-name registration (see
+  Cross-cutting dependencies). Entitlement logic can be built and tested against
+  `MockMomoGateway` in the meantime, so this does not block starting.
+
+_Needs owner decision:_ what happens to existing tutors on the current single K69 plan when Pro
+launches — are they grandfathered onto Standard automatically? And does Student+ get a free
+trial like tutors do (currently a hardcoded 30 days)?
 
 ---
 
