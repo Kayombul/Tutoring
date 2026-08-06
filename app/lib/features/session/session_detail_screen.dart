@@ -1,5 +1,6 @@
+import 'dart:async';
+
 import 'package:flutter/material.dart';
-import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
 import '../../core/models.dart';
@@ -7,6 +8,7 @@ import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../messages/session_chat_screen.dart';
+import 'report_sheet.dart';
 import 'review_sheet.dart';
 import 'session_view.dart';
 
@@ -25,19 +27,78 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   String? _error;
   bool _busy = false;
 
+  /// Drives the elapsed clock, and re-polls so a change made by the *other* party — their
+  /// start, their stop, or the server's auto-end — shows up without the user pulling to
+  /// refresh. Chat is still polling too (the WebSocket migration is deferred), so this is
+  /// consistent with how the rest of the app learns about the other side.
+  Timer? _ticker;
+  DateTime _lastPoll = DateTime.now();
+
+  /// Guards the one-shot rating prompt so it can't reopen on every tick.
+  bool _autoEndHandled = false;
+
   @override
   void initState() {
     super.initState();
     _reload();
+    _ticker = Timer.periodic(const Duration(seconds: 1), (_) => _tick());
+  }
+
+  @override
+  void dispose() {
+    _ticker?.cancel();
+    super.dispose();
+  }
+
+  void _tick() {
+    if (!mounted) return;
+    final s = _session;
+    // Only repaint every second while there is a moving clock to repaint.
+    if (s != null && s.effectiveStart != null && s.pausedAt == null && s.status == 'in_progress') {
+      setState(() {});
+    }
+    // A live session is where a stale view is most costly — the whole point of items 8/9
+    // is that each side learns what the other did. Poll faster while one is unresolved.
+    final interval = (s != null && (s.status == 'in_progress' || s.status == 'confirmed'))
+        ? const Duration(seconds: 10)
+        : const Duration(seconds: 45);
+    if (DateTime.now().difference(_lastPoll) >= interval) {
+      _lastPoll = DateTime.now();
+      unawaited(_reload());
+    }
   }
 
   Future<void> _reload() async {
     try {
       final s = await _api.session(widget.sessionId);
-      if (mounted) setState(() { _session = s; _error = null; });
+      if (mounted) {
+        setState(() { _session = s; _error = null; });
+        _maybePromptRating(s);
+      }
     } catch (e) {
-      if (mounted) setState(() => _error = e.toString());
+      // Only surface a fetch failure when there is nothing on screen. A failed background
+      // poll during a live session must not replace a working view with an error page.
+      if (mounted && _session == null) setState(() => _error = e.toString());
     }
+  }
+
+  /// Item 9: when the session ends by itself, the party who stopped the timer is taken
+  /// straight to the rating screen (which carries the report button); the other party is
+  /// nudged by notification instead. Rating stays optional — this is a sheet the user can
+  /// dismiss, never a gate.
+  void _maybePromptRating(Session s) {
+    if (_autoEndHandled || s.autoEndedAt == null) return;
+    final view = SessionView(s, _myId);
+    // `myStopped` is true for both parties after an auto-end, since the server fills in the
+    // absent end time. The distinguishing fact is who stopped *first* — that timestamp is
+    // strictly earlier than the auto-end instant the other side was given.
+    final myEnd = view.iAmStudent ? s.studentTimerEnd : s.tutorTimerEnd;
+    final iStopped = myEnd != null && s.pausedAt != null && !myEnd.isAfter(s.pausedAt!);
+    if (!iStopped) return;
+    _autoEndHandled = true;
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) _openReview(SessionView(s, _myId), autoEnded: true);
+    });
   }
 
   Future<void> _run(Future<void> Function() action, String okMsg) async {
@@ -67,6 +128,14 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
               onPressed: () => Navigator.of(context).push(MaterialPageRoute(
                 builder: (_) => SessionChatScreen(sessionId: s.id, title: SessionView(s, _myId).counterpartyName),
               )),
+            ),
+          // Reachable at any point in the session, not only from the rating sheet — the
+          // thing worth reporting often happens while the session is still running.
+          if (s != null)
+            IconButton(
+              tooltip: 'Report',
+              icon: const Icon(Icons.flag_outlined),
+              onPressed: () => _openReport(SessionView(s, _myId)),
             ),
         ],
       ),
@@ -147,44 +216,82 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
   /// mutual-confirmation trust mechanic is legible at a glance.
   Widget _timerCard(SessionView view) {
     final s = view.s;
+    final running = s.effectiveStart != null && (s.status == 'in_progress' || s.status == 'confirmed');
     return Card(
       child: Padding(
         padding: const EdgeInsets.all(16),
         child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
           const Text('Session timer', style: TextStyle(fontWeight: FontWeight.w700)),
           const SizedBox(height: 2),
-          Text('Both timers must agree — the server locks the lower time if they differ.',
+          Text('Neither timer runs until you both start, and both pause the moment either of you stops.',
               style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
+          if (running) ...[
+            const SizedBox(height: 14),
+            _elapsedClock(view),
+          ],
           const SizedBox(height: 14),
-          _timerRow('You', view.iAmStudent ? s.studentTimerStart : s.tutorTimerStart,
-              view.iAmStudent ? s.studentTimerEnd : s.tutorTimerEnd),
+          _timerRow('You', view.timerStateFor(mine: true), view.counterpartyName),
           const Divider(height: 22),
-          _timerRow(view.counterpartyName, view.iAmStudent ? s.tutorTimerStart : s.studentTimerStart,
-              view.iAmStudent ? s.tutorTimerEnd : s.studentTimerEnd),
+          _timerRow(view.counterpartyName, view.timerStateFor(mine: false), view.counterpartyName),
         ]),
       ),
     );
   }
 
-  Widget _timerRow(String who, DateTime? start, DateTime? end) {
-    final (icon, color, label) = switch ((start, end)) {
-      (null, _) => (Icons.radio_button_unchecked_rounded, AppColors.inkSoft, 'Not started'),
-      (final s?, null) => (Icons.play_circle_fill_rounded, AppColors.teal, 'Running · from ${DateFormat.jm().format(s)}'),
-      (final s?, final e?) => (Icons.check_circle_rounded, AppColors.ok, 'Stopped · ${_duration(s, e)}'),
+  /// The single elapsed figure both parties are looking at. Frozen at the first stop, so
+  /// "your timer is paused" is something the user can see rather than only be told.
+  Widget _elapsedClock(SessionView view) {
+    final elapsed = view.s.elapsed(DateTime.now());
+    final paused = view.paused;
+    final h = elapsed.inHours;
+    final text = h > 0
+        ? '$h:${(elapsed.inMinutes % 60).toString().padLeft(2, '0')}:'
+            '${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}'
+        : '${elapsed.inMinutes}:${(elapsed.inSeconds % 60).toString().padLeft(2, '0')}';
+    return Container(
+      width: double.infinity,
+      padding: const EdgeInsets.symmetric(vertical: 12),
+      decoration: BoxDecoration(
+        color: (paused ? AppColors.warn : AppColors.teal).withValues(alpha: 0.10),
+        borderRadius: BorderRadius.circular(12),
+      ),
+      child: Column(children: [
+        Text(text,
+            style: TextStyle(
+                fontSize: 30,
+                fontWeight: FontWeight.w700,
+                fontFeatures: const [FontFeature.tabularFigures()],
+                color: paused ? AppColors.warn : AppColors.tealDark)),
+        const SizedBox(height: 2),
+        Text(paused ? 'Paused — waiting on confirmation' : 'Running',
+            style: TextStyle(
+                fontSize: 12, fontWeight: FontWeight.w600, color: paused ? AppColors.warn : AppColors.tealDark)),
+      ]),
+    );
+  }
+
+  Widget _timerRow(String who, TimerState state, String otherName) {
+    final (icon, color, label) = switch (state) {
+      TimerState.notStarted => (Icons.radio_button_unchecked_rounded, AppColors.inkSoft, 'Not started'),
+      // Explicitly not "Running": before both sides start, no time is accruing for anyone.
+      TimerState.awaitingOther =>
+        (Icons.hourglass_top_rounded, AppColors.warn, 'Ready · waiting for $otherName'),
+      TimerState.running => (Icons.play_circle_fill_rounded, AppColors.teal, 'Running'),
+      TimerState.paused => (Icons.pause_circle_filled_rounded, AppColors.warn, 'Paused'),
+      TimerState.stopped => (Icons.check_circle_rounded, AppColors.ok, 'Stopped'),
     };
     return Row(children: [
       Icon(icon, color: color, size: 22),
       const SizedBox(width: 12),
       Text(who, style: const TextStyle(fontWeight: FontWeight.w600)),
       const Spacer(),
-      Text(label, style: TextStyle(color: color == AppColors.inkSoft ? AppColors.inkSoft : AppColors.ink, fontSize: 13)),
+      Flexible(
+        child: Text(label,
+            overflow: TextOverflow.ellipsis,
+            textAlign: TextAlign.end,
+            style: TextStyle(color: color == AppColors.inkSoft ? AppColors.inkSoft : color, fontSize: 13)),
+      ),
     ]);
-  }
-
-  String _duration(DateTime a, DateTime b) {
-    final mins = b.difference(a).inMinutes;
-    if (mins < 60) return '$mins min';
-    return '${mins ~/ 60}h ${mins % 60}m';
   }
 
   Widget _paymentCard(SessionView view) {
@@ -292,8 +399,23 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     if (ok == true) await _run(() => _api.cancel(id), 'Session cancelled');
   }
 
-  Future<void> _openReview(SessionView view) async {
-    final submitted = await ReviewSheet.show(context, sessionId: view.s.id, targetName: view.counterpartyName);
+  Future<void> _openReview(SessionView view, {bool autoEnded = false}) async {
+    final submitted = await ReviewSheet.show(
+      context,
+      sessionId: view.s.id,
+      targetName: view.counterpartyName,
+      targetId: view.counterpartyId,
+      autoEnded: autoEnded,
+    );
     if (submitted == true) await _reload();
+  }
+
+  Future<void> _openReport(SessionView view) async {
+    await ReportSheet.show(
+      context,
+      targetId: view.counterpartyId,
+      targetName: view.counterpartyName,
+      sessionId: view.s.id,
+    );
   }
 }

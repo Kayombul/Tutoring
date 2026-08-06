@@ -1,8 +1,47 @@
 import { useState } from 'react'
-import { api } from '../api'
+import { api, type ReportRow } from '../api'
 import {
   Empty, ErrorBanner, ListSkeleton, Modal, Pager, Pill, fmtDateTime, runAction, useAsync,
 } from '../ui'
+
+/**
+ * Everything a moderator needs to judge a report without opening four other screens
+ * (URGENT_BUGS item 10): both parties with contact addresses, and — when the report is
+ * tied to a session — where they met, what course it was, and how much was agreed.
+ *
+ * Values come from the report's frozen `sessionSnapshot`, not from the live session, so
+ * this shows what was true when the complaint was made. Emails fall back to the live user
+ * record for reports filed before snapshots existed.
+ */
+function ReportDetail({ row }: { row: ReportRow }) {
+  const snap = row.sessionSnapshot
+  const session = snap?.session
+  const reporterEmail = snap?.reporter.email ?? row.reporter.email ?? null
+  const reportedEmail = snap?.reported.email ?? row.target.email ?? null
+
+  const money = session?.agreedRate
+    ? `K${session.agreedRate}${session.agreedPeriod ? ` / ${session.agreedPeriod}` : ''}`
+    : null
+  const place = [session?.meetupLocation, session?.locationNote].filter(Boolean).join(' · ')
+
+  return (
+    <div className="rec-fields">
+      <span><b>Filed</b>{fmtDateTime(row.createdAt)}</span>
+      <span><b>Reporter</b>{row.reporter.name}{reporterEmail ? ` · ${reporterEmail}` : ''}</span>
+      <span><b>Reported</b>{row.target.name}{reportedEmail ? ` · ${reportedEmail}` : ''}</span>
+      {session && <>
+        {session.course && <span><b>Course</b>{session.course}</span>}
+        {place && <span><b>Met at</b>{place}</span>}
+        {money && <span><b>Agreed</b>{money}</span>}
+        {session.lockedMinutes != null && <span><b>Logged</b>{session.lockedMinutes} min</span>}
+        <span><b>Session</b>{session.status}</span>
+      </>}
+      {/* Says so explicitly rather than just omitting the block — "no session detail" and
+          "this report was not about a session" look identical otherwise. */}
+      {!snap && <span className="muted">No session detail captured for this report.</span>}
+    </div>
+  )
+}
 
 type Dialog =
   | { kind: 'resolve' | 'strike'; reportId: string; label: string }
@@ -44,12 +83,15 @@ export function Moderation() {
               <div className="rec-main">
                 <div className="rec-top">
                   <span className="rec-title">{r.reporter.name} <span className="muted" style={{ fontWeight: 400 }}>reported</span> {r.target.name}</span>
+                  {/* The reporter-picked violation leads, since it is the specific claim;
+                      reportType is only the weighting bucket it falls into. */}
+                  {r.violationLabel && <Pill value={r.violationLabel} />}
                   <Pill value={r.reportType} />
                   <Pill value={r.status} />
                   <span className="id">#{r.id}{r.sessionId ? ` · session ${r.sessionId}` : ' · no session'}</span>
                 </div>
                 <div className="rec-reason">{r.reason}</div>
-                <div className="rec-fields"><span><b>Filed</b>{fmtDateTime(r.createdAt)}</span></div>
+                <ReportDetail row={r} />
               </div>
               {r.status === 'open' && (
                 <div className="rec-actions">

@@ -4,6 +4,7 @@ import 'package:firebase_messaging/firebase_messaging.dart';
 import 'package:flutter/foundation.dart';
 import 'package:flutter_local_notifications/flutter_local_notifications.dart';
 import 'api_client.dart';
+import 'session_alerts.dart';
 
 /// Wires real push delivery via FCM: device-token registration, foreground message
 /// display, and background/terminated-tap deep-linking. `Firebase.initializeApp()`
@@ -38,6 +39,7 @@ class PushService {
           android: AndroidInitializationSettings('@mipmap/ic_launcher'),
         ),
       );
+      await SessionAlerts.ensureChannel(_local);
       _available = true;
     } catch (_) {
       // No Firebase project configured yet (or native setup incomplete) — push
@@ -94,17 +96,24 @@ class PushService {
 
   /// Foreground messages don't show a system banner on Android by default — show a
   /// local one so the user sees it while the app is open.
+  ///
+  /// Session-timer events route to the urgent channel (3-second vibration + sound,
+  /// URGENT_BUGS item 9). Being in the foreground is exactly when this matters most: the
+  /// user is often looking at the session screen with the other person in front of them.
   Future<void> _showForeground(RemoteMessage message) async {
     final n = message.notification;
     if (n == null) return;
+    final type = message.data['type']?.toString();
     await _local.show(
       id: message.hashCode,
       title: n.title,
       body: n.body,
-      notificationDetails: const NotificationDetails(
-        android: AndroidNotificationDetails('peertute_default', 'Notifications',
-            importance: Importance.high),
-      ),
+      notificationDetails: SessionAlerts.isUrgent(type)
+          ? SessionAlerts.details()
+          : const NotificationDetails(
+              android: AndroidNotificationDetails('peertute_default', 'Notifications',
+                  importance: Importance.high),
+            ),
     );
   }
 

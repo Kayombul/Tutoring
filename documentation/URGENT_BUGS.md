@@ -165,6 +165,16 @@ _Related:_ attachments are also the centerpiece of the proposed Student+ tier in
 
 ## 8. Session timer must not start without both parties agreeing
 
+**FIXED.** The mutual-start rule itself already existed — the session has only ever gone
+`in_progress` once both parties start. What was missing was that the other party was never
+*told*: one person tapped Start and then watched a timer that was not running, with nothing
+explaining it was waiting on the person opposite them. The client also rendered a lone start
+as "Running", which actively contradicted the rule.
+
+Now: a `session_start_awaiting` notification fires on the first start, the timer row reads
+"Ready · waiting for <name>" rather than "Running", and the phase copy says the timer will not
+run until both start.
+
 Starting the timer must be a two-sided handshake:
 
 - Neither party's timer runs until **both** have agreed to start.
@@ -174,6 +184,28 @@ Starting the timer must be a two-sided handshake:
 ---
 
 ## 9. Session timer stop, pause, alerting, and auto-end
+
+**FIXED.** All parts. Notes on two decisions that were not spelled out in the report:
+
+- **"Paused" is derived, not stored.** From the moment the first party stops, the session's
+  elapsed time is pinned to that instant, so the other party's clock stops accruing. That is
+  what the first stop timestamp already means; adding a `paused` column would have been a
+  second source of truth for the same fact. The clock on screen visibly freezes and turns
+  amber, so the pause is something the user sees rather than only reads.
+- **The absent party's end time is set to the first party's, not to the auto-end instant.**
+  The session genuinely stopped when the first person stopped; billing the extra half hour of
+  nobody being there would charge for the counterparty's inattention. Equal ends also mean the
+  logged durations agree, so this resolves as `stop_agreed` rather than landing in the disputed
+  path — nothing is in dispute, one person simply walked away from their phone.
+
+"Neither party can begin a new session without ending the previous one" is enforced at
+**timer start**, not at booking: booking ahead is legitimate, and it is a *running* timer that
+makes a duration ambiguous. A session you have already stopped and are waiting on does not
+block you — otherwise an inattentive counterparty could strand you.
+
+The 3-second vibration lives on a dedicated Android notification channel. Channel settings are
+frozen at creation, so the channel id is versioned (`peertute_session_urgent_v1`) — changing
+the pattern later requires bumping the id or existing installs silently keep the old one.
 
 When either the tutor or the student stops the timer:
 
@@ -218,6 +250,25 @@ twice.
 ---
 
 ## 10. Report button must deliver full detail to the admin console
+
+**FIXED.** The backend existed; there was no report UI in the app at all, and the admin list
+showed only names plus free text.
+
+Two decisions worth recording:
+
+- **Violation categories are TEXT, not new `report_type` enum values.** Same reasoning as
+  `0020_notifications.sql`: a moderation vocabulary changes as staff learn what actually gets
+  reported, and every enum change is a migration. `report_type` is untouched and still drives
+  strike weighting; the category is the finer-grained label, and the server *derives* the
+  weighting bucket from it — a client cannot file "harassment" at a no-show's 0.5 weight. The
+  list is served from the API so it can change without shipping a build.
+- **Session detail is snapshotted onto the report, not joined at read time.** A report is
+  evidence, and the rows it points at are mutable: a meetup spot gets renamed, a rate
+  renegotiated, a name changed, an account deleted. Staff reviewing a complaint weeks later
+  need what was true then. The reporter is never asked to retype facts the system holds.
+
+The reported party is not notified. They may later get a strike notice (item 11), which names
+no reporter, session or reason.
 
 A report must reach the admin console carrying **who reported, why, and whom they are
 reporting**.

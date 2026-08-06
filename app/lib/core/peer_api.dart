@@ -322,6 +322,39 @@ class PeerApi {
     return MyTutorProfile.fromJson(r as Map<String, dynamic>);
   }
 
+  // --- reports (URGENT_BUGS item 10) ---
+
+  /// The violation tabs the report sheet renders. Served rather than hardcoded so the list
+  /// can change without shipping a build — see api/src/reports/violation-categories.ts.
+  Future<List<SuggestionItem>> violationCategories() async {
+    final res = await _api.get('/reports/violation-categories') as Map<String, dynamic>;
+    return (res['items'] as List)
+        .map((e) => SuggestionItem((e as Map<String, dynamic>)['id'] as String, e['label'] as String))
+        .toList();
+  }
+
+  /// Files a report against another user.
+  ///
+  /// The server derives the strike weighting from [violationCategory] and snapshots the
+  /// session context (who, where, how much, both parties' emails) onto the report itself,
+  /// so nothing here needs to assemble that payload. The reported party is never told.
+  Future<void> fileReport({
+    required String targetId,
+    required String violationCategory,
+    required String reason,
+    String? sessionId,
+  }) =>
+      _api.post('/reports', {
+        'targetId': targetId,
+        'violationCategory': violationCategory,
+        // Still required by the API; the server overrides it from the category so a client
+        // cannot file "harassment" under a lighter weight.
+        'reportType': 'other',
+        'reason': reason,
+        // Null-aware entry: omitted entirely when there's no session to link.
+        'sessionId': ?sessionId,
+      });
+
   Future<void> submitVerification({required String resultSlipRef, required String livePhotoRef}) =>
       _api.post('/me/tutor-verification', {'resultSlipRef': resultSlipRef, 'livePhotoRef': livePhotoRef});
 

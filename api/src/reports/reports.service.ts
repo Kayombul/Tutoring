@@ -10,6 +10,7 @@ import { NotificationsService } from '../notifications/notifications.service';
 import { toBigId } from '../common/ids';
 import { CreateReportDto } from './dto/create-report.dto';
 import { ListReportsDto } from './dto/list-reports.dto';
+import { findViolationCategory } from './violation-categories';
 import { Prisma, report_type, session_status } from '../generated/prisma/client';
 
 /** Total weighted strikes that trigger an automatic ban pending staff review (FR-6.3). */
@@ -100,6 +101,15 @@ export class ReportsService {
     let strikeTotal = 0;
     let banned = false;
 
+    // The category the reporter tapped decides the weighting bucket, not a client-supplied
+    // reportType — otherwise "harassment" could be filed with a no_show weight of 0.5.
+    const category = dto.violationCategory ? findViolationCategory(dto.violationCategory) : undefined;
+    const effectiveType = category?.reportType ?? dto.reportType;
+
+    // Captured before the write so staff see the session as it was when reported, not as
+    // it may be later. See db/migrations/0023 for why this is denormalised.
+    const snapshot = await this.buildSessionSnapshot(uid, tid, sessionId);
+
     const created = await this.prisma.$transaction(async (txClient) => {
       // The generated client's transaction-client type doesn't surface model delegates,
       // but the runtime client does — cast to reach them (we only call model methods).
@@ -109,14 +119,16 @@ export class ReportsService {
           reporter_id: uid,
           target_id: tid,
           session_id: sessionId,
-          report_type: dto.reportType,
+          report_type: effectiveType,
+          violation_category: dto.violationCategory ?? null,
           reason: dto.reason,
+          session_snapshot: snapshot,
         },
         include: reportTargetInclude,
       });
 
       if (sharedHistory) {
-        issuedWeight = this.weightFor(dto.reportType);
+        issuedWeight = this.weightFor(effectiveType);
         await tx.strike_record.create({
           data: {
             user_id: tid,
@@ -131,7 +143,7 @@ export class ReportsService {
             where: { user_id: tid },
             data: {
               strike_count: { increment: 1 },
-              ...(dto.reportType === report_type.no_show
+              ...(effectiveType === report_type.no_show
                 ? { no_show_count: { increment: 1 } }
                 : {}),
             },
@@ -234,6 +246,75 @@ export class ReportsService {
   }
 
   // --- helpers ---
+
+  /**
+   * Freezes everything a staff member needs to judge a report without chasing four other
+   * tables (URGENT_BUGS item 10): who the reporter and reported party are including their
+   * email addresses, and — when the report is tied to a session — where they met, what
+   * course it was, and how much was agreed.
+   *
+   * Denormalised on purpose. A report is evidence, and the rows it points at are mutable:
+   * a meetup location gets renamed, a rate renegotiated, a display name changed, an
+   * account deleted. Resolving those at review time would show staff today's facts about
+   * a complaint made weeks ago.
+   *
+   * Returns Prisma.JsonNull rather than undefined when there is nothing to record, so the
+   * column is explicitly null instead of silently omitted from the insert.
+   */
+  private async buildSessionSnapshot(
+    reporterId: bigint,
+    targetId: bigint,
+    sessionId: bigint | null,
+  ): Promise<Prisma.InputJsonValue | typeof Prisma.JsonNull> {
+    const [reporter, target, session] = await Promise.all([
+      this.prisma.app_user.findUnique({
+        where: { id: reporterId },
+        select: { name: true, email: true },
+      }),
+      this.prisma.app_user.findUnique({
+        where: { id: targetId },
+        select: { name: true, email: true },
+      }),
+      sessionId
+        ? this.prisma.booking_session.findUnique({
+            where: { id: sessionId },
+            select: {
+              agreed_rate: true,
+              agreed_period: true,
+              location_note: true,
+              status: true,
+              completed_at: true,
+              dispute_resolution_value: true,
+              course: { select: { code: true, title: true } },
+              meetup_location: { select: { name: true } },
+            },
+          })
+        : Promise.resolve(null),
+    ]);
+
+    if (!reporter || !target) return Prisma.JsonNull;
+
+    return {
+      capturedAt: new Date().toISOString(),
+      reporter: { name: reporter.name, email: reporter.email },
+      reported: { name: target.name, email: target.email },
+      session: session
+        ? {
+            course: session.course ? `${session.course.code} · ${session.course.title}` : null,
+            // "Where they met" — the named campus spot, plus whatever free text was added.
+            meetupLocation: session.meetup_location?.name ?? null,
+            locationNote: session.location_note,
+            // "How much was agreed" — kept as a string so the decimal is not rounded
+            // through a float on its way into JSON.
+            agreedRate: session.agreed_rate == null ? null : session.agreed_rate.toString(),
+            agreedPeriod: session.agreed_period,
+            status: session.status,
+            lockedMinutes: session.dispute_resolution_value,
+            completedAt: session.completed_at?.toISOString() ?? null,
+          }
+        : null,
+    };
+  }
 
   private weightFor(type: report_type): number {
     // A no-show is lighter than misconduct (FR-2.10 "lightweight no-show flag").

@@ -171,15 +171,41 @@ export interface UserDetail extends UserRow {
 export interface Party {
   id: string
   name: string
+  /** Present on report rows so staff can contact either party (URGENT_BUGS item 10). */
+  email?: string | null
+}
+/**
+ * What the session looked like when the report was filed. Frozen server-side rather than
+ * joined at read time: a meetup spot can be renamed, a rate renegotiated, an account
+ * deleted, and staff reviewing a complaint weeks later need what was true then.
+ */
+export interface ReportSessionSnapshot {
+  capturedAt: string
+  reporter: { name: string; email: string | null }
+  reported: { name: string; email: string | null }
+  session: {
+    course: string | null
+    meetupLocation: string | null
+    locationNote: string | null
+    agreedRate: string | null
+    agreedPeriod: string | null
+    status: string
+    lockedMinutes: number | null
+    completedAt: string | null
+  } | null
 }
 export interface ReportRow {
   id: string
   reporter: Party
   target: Party
   reportType: string
+  /** Reporter-selected violation id, and its human label resolved server-side. */
+  violationCategory: string | null
+  violationLabel: string | null
   reason: string
   status: string
   sessionId: string | null
+  sessionSnapshot: ReportSessionSnapshot | null
   createdAt: string
 }
 export interface FlaggedSession {

@@ -538,6 +538,7 @@ class Session {
     required this.paymentAckTutor,
     required this.lockedMinutes,
     required this.createdAt,
+    this.autoEndedAt,
   });
 
   final String id;
@@ -558,6 +559,60 @@ class Session {
   final bool paymentAckTutor;
   final int? lockedMinutes;
   final DateTime createdAt;
+
+  /// Non-null when the server ended this session because one party stopped the timer and
+  /// the other never confirmed (URGENT_BUGS item 9). Distinguishes an automatic finish from
+  /// a mutual one, which the outcome copy needs so it doesn't imply agreement.
+  final DateTime? autoEndedAt;
+
+  // --- timer sub-state (URGENT_BUGS items 8 and 9) ---
+  //
+  // Derived rather than stored. The server keeps four timestamps and lets the client work
+  // out which of them mean "running", "waiting on you" or "waiting on them"; adding a
+  // status field for it would be a second source of truth for the same four columns.
+
+  bool startedBy(bool asStudent) =>
+      (asStudent ? studentTimerStart : tutorTimerStart) != null;
+
+  bool stoppedBy(bool asStudent) => (asStudent ? studentTimerEnd : tutorTimerEnd) != null;
+
+  /// This party has started, the other has not — their timer isn't running yet.
+  bool awaitingOtherStart(bool asStudent) => startedBy(asStudent) && !startedBy(!asStudent);
+
+  /// The other party has started and is waiting on this one.
+  bool awaitingMyStart(bool asStudent) => startedBy(!asStudent) && !startedBy(asStudent);
+
+  /// Exactly one side has stopped, so the clock is pinned and the session is unresolved.
+  bool get stopPending =>
+      status == 'in_progress' && (studentTimerEnd == null) != (tutorTimerEnd == null);
+
+  /// When the clock stopped counting: the first stop if there is one, otherwise still running.
+  /// This is what makes "the other party's timer is paused" true without a paused flag —
+  /// both sides render elapsed time up to this instant and no further.
+  DateTime? get pausedAt {
+    final ends = [studentTimerEnd, tutorTimerEnd].whereType<DateTime>().toList();
+    if (ends.isEmpty) return null;
+    ends.sort();
+    return ends.first;
+  }
+
+  /// When the session actually became live — the later of the two starts, since neither
+  /// timer runs until both parties have started.
+  DateTime? get effectiveStart {
+    final starts = [studentTimerStart, tutorTimerStart].whereType<DateTime>().toList();
+    if (starts.length < 2) return null;
+    starts.sort();
+    return starts.last;
+  }
+
+  /// Elapsed session time as of [now], frozen at [pausedAt] once either party stops.
+  Duration elapsed(DateTime now) {
+    final start = effectiveStart;
+    if (start == null) return Duration.zero;
+    final end = pausedAt ?? now;
+    final d = end.difference(start);
+    return d.isNegative ? Duration.zero : d;
+  }
 
   static DateTime? _dt(dynamic v) => v == null ? null : DateTime.parse(v as String);
 
@@ -581,6 +636,7 @@ class Session {
         paymentAckTutor: j['paymentAckTutor'] as bool? ?? false,
         lockedMinutes: j['lockedMinutes'] as int?,
         createdAt: DateTime.parse(j['createdAt'] as String),
+        autoEndedAt: _dt(j['autoEndedAt']),
       );
 }
 

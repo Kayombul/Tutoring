@@ -27,6 +27,23 @@ const sessionInclude = {
 type SessionWithRelations = Prisma.booking_sessionGetPayload<{ include: typeof sessionInclude }>;
 
 /**
+ * From a mapped session and the acting party's role, returns
+ * `[acting party's display name, the *other* party's user id]` — the two things every
+ * "tell the other person what just happened" notification needs.
+ *
+ * Exported so SessionMaintenanceService can word its auto-end notices the same way,
+ * rather than re-deriving who is who from raw columns at each call site.
+ */
+export function counterparties(
+  session: { student: { id: string; name: string }; tutor: { id: string; name: string } },
+  role: 'student' | 'tutor',
+): [string, string] {
+  return role === 'student'
+    ? [session.student.name, session.tutor.id]
+    : [session.tutor.name, session.student.id];
+}
+
+/**
  * The booking + session state machine. Every transition is enforced HERE — the client
  * only requests a transition and the server decides if it is legal. Timers, the
  * mutual-agreement rule, the payment-ack gate, and the tutor-occupied flag are all
@@ -196,6 +213,15 @@ export class BookingsService {
     return this.fetchAndMap(session.id);
   }
 
+  /**
+   * Start this party's half of the timer (URGENT_BUGS item 8).
+   *
+   * The mutual-start rule itself is not new — the session has always only gone
+   * `in_progress` once both parties start. What was missing is that the other party was
+   * never *told*. One person tapped Start and then watched a timer that was not running,
+   * with nothing on screen explaining that it was waiting on the person opposite them.
+   * The notification below is the whole of item 8.
+   */
   async startTimer(userId: string, sessionId: string) {
     const { session, role } = await this.loadParticipant(userId, sessionId);
     if (session.status !== session_status.confirmed) {
@@ -212,6 +238,12 @@ export class BookingsService {
       data.tutor_timer_start = now;
     }
 
+    // Item 9: "neither party can begin a new session without ending the previous one."
+    // Checked at start rather than at booking, because booking ahead is legitimate — it is
+    // running two sessions at once that is not, and a running timer is what makes a
+    // duration (and therefore a payment) ambiguous.
+    await this.assertNoOtherSessionRunning(userId, session.id);
+
     // FR-4.4 / FR-3.9: the session only goes in_progress (and shows "occupied") once BOTH start.
     const otherStarted =
       role === 'student' ? session.tutor_timer_start != null : session.student_timer_start != null;
@@ -221,9 +253,35 @@ export class BookingsService {
     }
 
     await this.prisma.booking_session.update({ where: { id: session.id }, data });
-    return this.fetchAndMap(session.id);
+    const mapped = await this.fetchAndMap(session.id);
+
+    if (!otherStarted) {
+      const [starterName, otherPartyId] = counterparties(mapped, role);
+      await this.notifications.notify(
+        otherPartyId,
+        'session_start_awaiting',
+        'Ready to start?',
+        `${starterName} started the session timer and is waiting for you to confirm. ` +
+          'Neither timer runs until you both start.',
+        { bookingId: session.id.toString() },
+      );
+    }
+    return mapped;
   }
 
+  /**
+   * Stop this party's half of the timer (URGENT_BUGS item 9).
+   *
+   * Stopping is one-sided in the data but two-sided in effect: from the moment the first
+   * party stops, the session's elapsed time is pinned to that instant, so the other
+   * party's timer is paused rather than still accruing. Clients render that from
+   * `student_timer_end`/`tutor_timer_end` — there is no separate "paused" column, because
+   * the first stop timestamp already *is* the pause, and a second source of truth for the
+   * same fact would only be something to keep in sync.
+   *
+   * If the other party never confirms, SessionMaintenanceService ends the session
+   * automatically after SESSION_STOP_CONFIRM_MINUTES.
+   */
   async stopTimer(userId: string, sessionId: string) {
     const { session, role } = await this.loadParticipant(userId, sessionId);
     if (session.status !== session_status.in_progress) {
@@ -236,6 +294,7 @@ export class BookingsService {
 
     const studentEnd = role === 'student' ? now : session.student_timer_end;
     const tutorEnd = role === 'tutor' ? now : session.tutor_timer_end;
+    const firstToStop = studentEnd == null || tutorEnd == null;
 
     // FR-4.4: a duration only locks when BOTH have stopped.
     if (studentEnd && tutorEnd && session.student_timer_start && session.tutor_timer_start) {
@@ -260,7 +319,55 @@ export class BookingsService {
     }
 
     await this.prisma.booking_session.update({ where: { id: session.id }, data });
-    return this.fetchAndMap(session.id);
+    const mapped = await this.fetchAndMap(session.id);
+
+    if (firstToStop) {
+      const [stopperName, otherPartyId] = counterparties(mapped, role);
+      await this.notifications.notify(
+        otherPartyId,
+        'session_stop_awaiting',
+        'Session stopped — confirm to finish',
+        `${stopperName} stopped the session timer, so yours is paused too. Confirm to finish ` +
+          `and rate the session. If you don't, it ends automatically in ` +
+          `${this.stopConfirmMinutes()} minutes.`,
+        { bookingId: session.id.toString() },
+      );
+    }
+    return mapped;
+  }
+
+  /**
+   * Refuses a start while this user has another session whose timer is already running.
+   *
+   * "Running" means status `in_progress` and this user has not stopped their own half yet.
+   * A session where they have stopped and are waiting on the other party is deliberately
+   * not a blocker — they have finished their part, and the sweep will close it within the
+   * confirmation window. Blocking on it would strand someone behind a counterparty who
+   * simply walked off.
+   */
+  private async assertNoOtherSessionRunning(userId: string, exceptSessionId: bigint): Promise<void> {
+    const uid = toBigId(userId);
+    const running = await this.prisma.booking_session.findFirst({
+      where: {
+        id: { not: exceptSessionId },
+        status: session_status.in_progress,
+        OR: [
+          { student_id: uid, student_timer_end: null },
+          { tutor_id: uid, tutor_timer_end: null },
+        ],
+      },
+      select: { id: true },
+    });
+    if (running) {
+      throw new ConflictException(
+        'You already have a session in progress. Finish that one before starting another.',
+      );
+    }
+  }
+
+  /** Grace period between one party stopping and the sweep ending the session for both. */
+  private stopConfirmMinutes(): number {
+    return Number(this.config.get<string>('SESSION_STOP_CONFIRM_MINUTES') ?? 30);
   }
 
   async acknowledgePayment(userId: string, sessionId: string) {
@@ -401,6 +508,10 @@ export class BookingsService {
       tutorTimerStart: s.tutor_timer_start?.toISOString() ?? null,
       tutorTimerEnd: s.tutor_timer_end?.toISOString() ?? null,
       timerAgreement: s.timer_agreement,
+      // Non-null means the sweep ended this session because one party stopped and the
+      // other never confirmed. The client needs it to word the outcome honestly rather
+      // than implying both people agreed to finish.
+      autoEndedAt: s.auto_ended_at?.toISOString() ?? null,
       paymentAckStudent: s.payment_ack_student,
       paymentAckTutor: s.payment_ack_tutor,
       lockedMinutes: s.dispute_resolution_value,

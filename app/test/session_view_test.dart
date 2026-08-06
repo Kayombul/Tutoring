@@ -43,7 +43,7 @@ void main() {
         studentId,
       );
       expect(v.myStarted, isTrue);
-      expect(v.phase.title, 'Waiting to begin');
+      expect(v.phase.title, 'Waiting for Alice');
       expect(v.actions.contains(SessionAction.startTimer), isFalse);
     });
 
@@ -85,6 +85,91 @@ void main() {
       final v = SessionView(makeSession('closed', extra: {'lockedMinutes': 90}), studentId);
       expect(v.phase.title, 'Completed');
       expect(v.actions, [SessionAction.review]);
+    });
+  });
+
+  // URGENT_BUGS items 8 and 9. The rule under test is that a timer only counts while BOTH
+  // parties are started and NEITHER has stopped — everything else is a wait, and the UI
+  // has to say which kind of wait it is.
+  group('timer sub-state', () {
+    const bothStarted = {
+      'studentTimerStart': '2026-07-16T09:00:00.000Z',
+      'tutorTimerStart': '2026-07-16T09:02:00.000Z',
+    };
+
+    test('started alone reads as awaiting the other party, never as running', () {
+      final v = SessionView(
+        makeSession('confirmed', extra: {'studentTimerStart': '2026-07-16T09:00:00.000Z'}),
+        studentId,
+      );
+      expect(v.timerStateFor(mine: true), TimerState.awaitingOther);
+      expect(v.timerStateFor(mine: false), TimerState.notStarted);
+      expect(v.s.elapsed(DateTime.parse('2026-07-16T09:30:00.000Z')), Duration.zero);
+    });
+
+    test('both started and neither stopped → running for both', () {
+      final v = SessionView(makeSession('in_progress', extra: bothStarted), studentId);
+      expect(v.timerStateFor(mine: true), TimerState.running);
+      expect(v.timerStateFor(mine: false), TimerState.running);
+      expect(v.paused, isFalse);
+    });
+
+    test('elapsed runs from the LATER start, since neither timer ran before that', () {
+      final v = SessionView(makeSession('in_progress', extra: bothStarted), studentId);
+      expect(v.s.elapsed(DateTime.parse('2026-07-16T09:32:00.000Z')), const Duration(minutes: 30));
+    });
+
+    test('one stop pauses the other party and freezes the clock', () {
+      final v = SessionView(
+        makeSession('in_progress', extra: {
+          ...bothStarted,
+          'tutorTimerEnd': '2026-07-16T10:02:00.000Z',
+        }),
+        studentId,
+      );
+      expect(v.paused, isTrue);
+      expect(v.timerStateFor(mine: false), TimerState.stopped);
+      expect(v.timerStateFor(mine: true), TimerState.paused);
+      // Frozen: an hour later than the stop still reports the time at the stop.
+      expect(v.s.elapsed(DateTime.parse('2026-07-16T11:00:00.000Z')), const Duration(minutes: 60));
+      expect(v.waitingOnMe, isTrue);
+      expect(v.phase.title, 'Confirm to finish');
+    });
+
+    test('the party who stopped first is waiting, not being waited on', () {
+      final v = SessionView(
+        makeSession('in_progress', extra: {
+          ...bothStarted,
+          'studentTimerEnd': '2026-07-16T10:02:00.000Z',
+        }),
+        studentId,
+      );
+      expect(v.paused, isTrue);
+      expect(v.waitingOnMe, isFalse);
+      expect(v.phase.title, 'Waiting for Alice');
+    });
+
+    test('auto-ended session says so instead of implying both parties agreed', () {
+      final v = SessionView(
+        makeSession('completed', extra: {
+          ...bothStarted,
+          'studentTimerEnd': '2026-07-16T10:02:00.000Z',
+          'tutorTimerEnd': '2026-07-16T10:02:00.000Z',
+          'lockedMinutes': 60,
+          'autoEndedAt': '2026-07-16T10:32:00.000Z',
+        }),
+        studentId,
+      );
+      expect(v.autoEnded, isTrue);
+      expect(v.phase.title, 'Ended automatically');
+      // Still needs a payment ack — an automatic end doesn't settle the money.
+      expect(v.actions, [SessionAction.acknowledgePayment]);
+    });
+
+    test('a normal mutual finish is not flagged as automatic', () {
+      final v = SessionView(makeSession('completed', extra: {'lockedMinutes': 60}), studentId);
+      expect(v.autoEnded, isFalse);
+      expect(v.phase.title, 'Confirm payment');
     });
   });
 

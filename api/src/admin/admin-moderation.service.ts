@@ -10,6 +10,8 @@ import {
   session_status,
 } from '../generated/prisma/client';
 
+import { findViolationCategory } from '../reports/violation-categories';
+
 const BAN_THRESHOLD = 3;
 const FLAGGED_STATUSES: session_status[] = [session_status.stalled, session_status.staff_flagged];
 
@@ -30,20 +32,37 @@ export class AdminModerationService {
         skip: (opts.page - 1) * opts.pageSize,
         take: opts.pageSize,
         include: {
-          app_user_report_reporter_idToapp_user: { select: { id: true, name: true } },
-          app_user_report_target_idToapp_user: { select: { id: true, name: true } },
+          // Emails included per URGENT_BUGS item 10: staff must be able to contact either
+          // party. Live values, so a changed address is still reachable; the snapshot below
+          // separately preserves what they were when the report was filed.
+          app_user_report_reporter_idToapp_user: { select: { id: true, name: true, email: true } },
+          app_user_report_target_idToapp_user: { select: { id: true, name: true, email: true } },
         },
       }),
     ]);
     return {
       items: rows.map((r) => ({
         id: r.id.toString(),
-        reporter: { id: r.app_user_report_reporter_idToapp_user.id.toString(), name: r.app_user_report_reporter_idToapp_user.name },
-        target: { id: r.app_user_report_target_idToapp_user.id.toString(), name: r.app_user_report_target_idToapp_user.name },
+        reporter: {
+          id: r.app_user_report_reporter_idToapp_user.id.toString(),
+          name: r.app_user_report_reporter_idToapp_user.name,
+          email: r.app_user_report_reporter_idToapp_user.email,
+        },
+        target: {
+          id: r.app_user_report_target_idToapp_user.id.toString(),
+          name: r.app_user_report_target_idToapp_user.name,
+          email: r.app_user_report_target_idToapp_user.email,
+        },
         reportType: r.report_type,
+        violationCategory: r.violation_category,
+        violationLabel: r.violation_category
+          ? (findViolationCategory(r.violation_category)?.label ?? r.violation_category)
+          : null,
         reason: r.reason,
         status: r.status,
         sessionId: r.session_id?.toString() ?? null,
+        // Where they met, what was agreed, and both parties as at report time.
+        sessionSnapshot: r.session_snapshot ?? null,
         createdAt: r.created_at.toISOString(),
       })),
       page: opts.page,

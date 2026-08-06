@@ -119,6 +119,9 @@ model booking_session {
   completed_at                                  DateTime?        @db.Timestamptz(6)
   payment_ack_deadline                          DateTime?        @db.Timestamptz(6)
   staff_flag_reason                             String?
+  /// Set when the sweep ended this session because one party stopped and the other never
+  /// confirmed. See db/migrations/0023_session_lifecycle_and_reports.sql.
+  auto_ended_at                                 DateTime?        @db.Timestamptz(6)
   admin_action                                  admin_action[]
   course                                        course           @relation(fields: [course_id], references: [id], onUpdate: NoAction)
   meetup_location                               meetup_location? @relation(fields: [meetup_location_id], references: [id], onUpdate: NoAction)
@@ -253,6 +256,10 @@ model report {
   session_id                            BigInt?
   report_type                           report_type      @default(misconduct)
   reason                                String
+  /// Reporter-selected violation label; free TEXT by design, validated in the app layer.
+  violation_category                    String?
+  /// Frozen copy of the session and both parties as at report time (evidentiary).
+  session_snapshot                      Json?
   status                                report_status    @default(open)
   reviewed_by_staff_id                  BigInt?
   created_at                            DateTime         @default(now()) @db.Timestamptz(6)
