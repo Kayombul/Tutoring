@@ -767,6 +767,15 @@ project owner's own addendum recognized these as one build, not two — see that
 
 ## Other pending items (pre-existing, not from the new strategy doc)
 
+- **`documentation/URGENT_BUGS.md` — P0 queue, raised from owner testing 2026-08-06. Work these
+  before any new feature work.** 13 items: screen overflow, no unverified-tutor warning, no
+  password recovery, no signup input guards or email/phone verification, tutor can't edit
+  courses, screenshot/recording decision, broken attachment view+download, two-sided session
+  timer handshake + stop/pause/auto-end flow, full-detail reporting to admin, strike notices,
+  one-time T&C gates, and a violated-guidelines PDF on ban. Three of them (password reset,
+  signup verification, ban PDF) are blocked on the same missing piece: a transactional email
+  provider, which the pilot deployment doesn't have configured.
+
 - `session_completed_paid` XP hook at session close (only review-XP hooks ship today).
 - `session_share` UI (FR-2.11/3.10).
 - FR-7.2 60-day no-booking search deprioritization.
@@ -797,6 +806,70 @@ project owner's own addendum recognized these as one build, not two — see that
   explicitly deferred during the Google Sign-In spec review; schema already supports it
   cleanly (just sets the now-nullable `password_hash`), no migration needed whenever it's
   prioritized.
+
+## Future Features / Future Enhancements
+
+Recorded here as future business direction. Individual items may be promoted out of this section
+into active work — check `documentation/URGENT_BUGS.md` before assuming something here is still
+merely aspirational.
+
+### Future Monetization Tiers
+
+> **STATUS CHANGED 2026-08-06 — no longer roadmap-only.** The project owner promoted both tiers
+> into the P0 queue as `URGENT_BUGS.md` item 14, and extended the model so **students** get a paid
+> tier as well as tutors (a "pro" version on both sides). The tier definitions below remain the
+> spec; `URGENT_BUGS.md` item 14 carries the work item, its dependencies, and the open questions.
+> Note the ordering constraint recorded there: Student+ is gated on URGENT_BUGS item 7, since
+> attachments — its headline benefit — are currently broken.
+
+#### Student+ (K10/month)
+
+The core learning experience remains free. Students can continue to search for tutors, book
+one-on-one sessions, browse and join group sessions, and communicate through basic text chat
+without a subscription.
+
+Student+ is a convenience-focused subscription that unlocks richer communication and
+collaboration features rather than restricting access to tutoring itself. Planned benefits
+include:
+
+- Upload attachments (PDFs, Word documents, images, screenshots, lecture notes, assignments,
+  past papers, etc.) in tutor chats.
+- Attach files when creating tutoring requests so tutors can better understand the problem
+  before responding.
+- Higher attachment limits and larger file sizes.
+- Future premium communication tools (voice notes, richer media, and similar productivity
+  features).
+
+The goal is to improve the quality and efficiency of tutor-student communication without
+placing core educational access behind a paywall.
+
+#### Tutor Pro (K99/month)
+
+Tutor Standard (K69/month) remains the primary subscription for tutors and continues to include
+everything required to earn through the platform, including tutor profiles, one-on-one
+tutoring, group sessions, tutoring requests, messaging, ratings, and analytics.
+
+Tutor Pro is intended as a professional productivity tier for tutors who want additional tools
+to help them evaluate and manage tutoring opportunities more efficiently.
+
+Planned benefits include:
+
+- Preview all attachments uploaded with tutoring requests before expressing interest.
+- Advanced request filtering (budget, year of study, deadline, program, etc.).
+- Enhanced analytics and performance insights.
+- Priority discovery features where appropriate and fair.
+- Future AI-assisted productivity tools.
+- Tutor Pro badge.
+
+The objective is to help tutors make better decisions before committing to a tutoring request
+while keeping all essential earning features available in the Standard tier.
+
+#### Design Philosophy
+
+The platform should remain valuable for free users while premium subscriptions provide
+convenience, productivity, and professional tools rather than restricting access to learning.
+The monetization model should encourage upgrades through additional value instead of limiting
+the platform's core educational experience.
 
 ## Working conventions established this session (for whoever continues)
 
