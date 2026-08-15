@@ -17,17 +17,19 @@ export class AdminSubscriptionsService {
       this.prisma.subscription.count({ where }),
       this.prisma.subscription.findMany({
         where,
-        orderBy: { tutor_id: 'asc' },
+        orderBy: { user_id: 'asc' },
         skip: (opts.page - 1) * opts.pageSize,
         take: opts.pageSize,
-        include: { tutor_profile: { include: { app_user: { select: { name: true, email: true } } } } },
+        // One hop shorter than before: the subscription joins app_user directly now, so the
+        // name/email no longer have to be reached through tutor_profile.
+        include: { app_user: { select: { name: true, email: true } } },
       }),
     ]);
     return {
       items: rows.map((s) => ({
-        tutorId: s.tutor_id.toString(),
-        name: s.tutor_profile.app_user.name,
-        email: s.tutor_profile.app_user.email,
+        tutorId: s.user_id.toString(),
+        name: s.app_user.name,
+        email: s.app_user.email,
         status: s.status,
         plan: s.plan,
         provider: s.provider,
@@ -69,7 +71,7 @@ export class AdminSubscriptionsService {
     const renewal = this.addMonths(this.today(), months);
     await this.prisma.$transaction([
       this.prisma.subscription.update({
-        where: { tutor_id: tid },
+        where: { user_id: tid },
         data: { status: subscription_status.active, renewal_date: renewal, grace_until: null },
       }),
       this.prisma.tutor_profile.update({
@@ -89,7 +91,7 @@ export class AdminSubscriptionsService {
     const tid = await this.assertTutor(tutorId);
     await this.prisma.$transaction([
       this.prisma.subscription.update({
-        where: { tutor_id: tid },
+        where: { user_id: tid },
         data: { status: subscription_status.cancelled, grace_until: null },
       }),
       this.prisma.tutor_profile.update({
@@ -105,14 +107,14 @@ export class AdminSubscriptionsService {
 
   private async assertTutor(tutorId: string): Promise<bigint> {
     const tid = toBigId(tutorId, 'tutorId');
-    const sub = await this.prisma.subscription.findUnique({ where: { tutor_id: tid }, select: { tutor_id: true } });
+    const sub = await this.prisma.subscription.findUnique({ where: { user_id: tid }, select: { user_id: true } });
     if (!sub) {
       // Ensure the tutor exists even if a subscription row was never created.
       const tp = await this.prisma.tutor_profile.findUnique({ where: { user_id: tid }, select: { user_id: true } });
       if (!tp) {
         throw new NotFoundException('Tutor not found');
       }
-      await this.prisma.subscription.create({ data: { tutor_id: tid } });
+      await this.prisma.subscription.create({ data: { user_id: tid } });
     }
     return tid;
   }

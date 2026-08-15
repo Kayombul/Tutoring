@@ -49,6 +49,7 @@ model app_user {
   avatar_key                                                          String?
   deleted_at                                                          DateTime?                   @db.Timestamptz(6)
   admin_action                                                        admin_action[]
+  ban_notice                                                          ban_notice[]
   booking_session_booking_session_student_idToapp_user                booking_session[]           @relation("booking_session_student_idToapp_user")
   booking_session_booking_session_tutor_idToapp_user                  booking_session[]           @relation("booking_session_tutor_idToapp_user")
   course                                                              course[]
@@ -59,10 +60,11 @@ model app_user {
   group_message                                                       group_message[]
   group_session                                                       group_session[]
   group_session_participant                                           group_session_participant[]
+  guidelines_acceptance                                               guidelines_acceptance[]
   message                                                             message[]
   notification                                                        notification[]
-  guidelines_acceptance                                               guidelines_acceptance[]
-  ban_notice                                                          ban_notice[]
+  password_reset_token                                                password_reset_token[]
+  payment_transaction                                                 payment_transaction[]
   program                                                             program[]
   program_endorsement                                                 program_endorsement[]
   report_report_reporter_idToapp_user                                 report[]                    @relation("report_reporter_idToapp_user")
@@ -74,6 +76,7 @@ model app_user {
   session_share                                                       session_share[]
   strike_record                                                       strike_record[]
   student_profile                                                     student_profile?
+  subscription                                                        subscription?
   tutor_analytics_event_tutor_analytics_event_actor_user_idToapp_user tutor_analytics_event[]     @relation("tutor_analytics_event_actor_user_idToapp_user")
   tutor_analytics_event_tutor_analytics_event_tutor_idToapp_user      tutor_analytics_event[]     @relation("tutor_analytics_event_tutor_idToapp_user")
   tutor_profile                                                       tutor_profile?
@@ -81,7 +84,6 @@ model app_user {
   user_badge                                                          user_badge[]
   user_identity                                                       user_identity[]
   user_refresh_token                                                  user_refresh_token[]
-  password_reset_token                                                password_reset_token[]
   xp_event                                                            xp_event[]
 }
 
@@ -137,6 +139,7 @@ model booking_session {
 
   @@index([student_id], map: "idx_session_student")
   @@index([tutor_id, status], map: "idx_session_tutor_status")
+  @@index([status], map: "idx_session_awaiting_stop_confirm", where: raw("((status = 'in_progress'::session_status) AND ((student_timer_end IS NULL) <> (tutor_timer_end IS NULL)))"))
 }
 
 /// This model contains an expression index which requires additional setup for migrations. Visit https://pris.ly/d/expression-indexes for more info.
@@ -211,7 +214,7 @@ model message {
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model payment_transaction {
   id               BigInt          @id @default(autoincrement())
-  tutor_id         BigInt
+  user_id          BigInt
   provider         momo_provider
   payer_number_ref String
   amount           Decimal         @db.Decimal(10, 2)
@@ -222,12 +225,12 @@ model payment_transaction {
   failure_reason   String?
   requested_at     DateTime        @default(now()) @db.Timestamptz(6)
   completed_at     DateTime?       @db.Timestamptz(6)
-  tutor_profile    tutor_profile   @relation(fields: [tutor_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  app_user         app_user        @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 
   @@index([external_ref], map: "idx_paytxn_external_ref")
   @@index([requested_at], map: "idx_paytxn_requested")
   @@index([status], map: "idx_paytxn_status")
-  @@index([tutor_id], map: "idx_paytxn_tutor")
+  @@index([user_id], map: "idx_paytxn_user")
 }
 
 model program {
@@ -258,13 +261,13 @@ model report {
   session_id                            BigInt?
   report_type                           report_type      @default(misconduct)
   reason                                String
+  status                                report_status    @default(open)
+  reviewed_by_staff_id                  BigInt?
+  created_at                            DateTime         @default(now()) @db.Timestamptz(6)
   /// Reporter-selected violation label; free TEXT by design, validated in the app layer.
   violation_category                    String?
   /// Frozen copy of the session and both parties as at report time (evidentiary).
   session_snapshot                      Json?
-  status                                report_status    @default(open)
-  reviewed_by_staff_id                  BigInt?
-  created_at                            DateTime         @default(now()) @db.Timestamptz(6)
   app_user_report_reporter_idToapp_user app_user         @relation("report_reporter_idToapp_user", fields: [reporter_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
   staff_user                            staff_user?      @relation(fields: [reviewed_by_staff_id], references: [id], onUpdate: NoAction)
   booking_session                       booking_session? @relation(fields: [session_id], references: [id], onUpdate: NoAction)
@@ -364,8 +367,8 @@ model student_profile {
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
 model subscription {
-  tutor_id           BigInt              @id
-  plan               String              @default("standard")
+  user_id            BigInt              @id
+  plan               plan_tier           @default(tutor_standard)
   status             subscription_status @default(trial)
   renewal_date       DateTime?           @db.Date
   payment_method_ref String?
@@ -376,7 +379,7 @@ model subscription {
   billing_cycle      String              @default("monthly")
   grace_until        DateTime?           @db.Date
   auto_renew         Boolean             @default(true)
-  tutor_profile      tutor_profile       @relation(fields: [tutor_id], references: [user_id], onDelete: Cascade, onUpdate: NoAction)
+  app_user           app_user            @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
 }
 
 /// This table contains check constraints and requires additional setup for migrations. Visit https://pris.ly/d/check-constraints for more info.
@@ -397,8 +400,6 @@ model tutor_profile {
   preferred_meetup_location_id BigInt?
   featured_review_id           BigInt?
   year_of_study                Int?                    @db.SmallInt
-  payment_transaction          payment_transaction[]
-  subscription                 subscription?
   review                       review?                 @relation(fields: [featured_review_id], references: [id], onUpdate: NoAction)
   meetup_location              meetup_location?        @relation(fields: [preferred_meetup_location_id], references: [id], onUpdate: NoAction)
   university                   university?             @relation(fields: [university_id], references: [id], onUpdate: NoAction)
@@ -694,6 +695,38 @@ model course_search_history {
   @@index([student_id, searched_at(sort: Desc)], map: "idx_coursesearchhistory_student_searched")
 }
 
+/// Community guidelines a user has agreed to (URGENT_BUGS item 12). Append-only: a new
+/// document version is a new row, so prior agreements stay auditable. The document text
+/// lives in api/src/guidelines/guidelines.content.ts under version control, not here.
+model guidelines_acceptance {
+  user_id     BigInt
+  audience    String
+  version     String
+  accepted_at DateTime @default(now()) @db.Timestamptz(6)
+  app_user    app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@id([user_id, audience, version])
+  @@index([audience, version], map: "idx_guidelines_acceptance_audience_version")
+}
+
+/// Local record of ban notices sent (URGENT_BUGS item 13). Kept because the email provider
+/// retains message history for only 30 days and a ban notice may be disputed long after.
+/// See db/migrations/0025_ban_notice.sql.
+model ban_notice {
+  id               BigInt   @id @default(autoincrement())
+  user_id          BigInt
+  to_email         String
+  subject          String
+  body_text        String
+  cited_guidelines Json
+  delivered        Boolean  @default(false)
+  detail           String?
+  sent_at          DateTime @default(now()) @db.Timestamptz(6)
+  app_user         app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
+
+  @@index([user_id, sent_at(sort: Desc)], map: "idx_ban_notice_user")
+}
+
 enum admin_action_type {
   user_ban
   user_unban
@@ -832,34 +865,9 @@ enum catalog_status {
   pending
 }
 
-/// Community guidelines a user has agreed to (URGENT_BUGS item 12). Append-only: a new
-/// document version is a new row, so prior agreements stay auditable. The document text
-/// lives in api/src/guidelines/guidelines.content.ts under version control, not here.
-model guidelines_acceptance {
-  user_id     BigInt
-  audience    String
-  version     String
-  accepted_at DateTime @default(now()) @db.Timestamptz(6)
-  app_user    app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@id([user_id, audience, version])
-  @@index([audience, version], map: "idx_guidelines_acceptance_audience_version")
-}
-
-/// Local record of ban notices sent (URGENT_BUGS item 13). Kept because the email provider
-/// retains message history for only 30 days and a ban notice may be disputed long after.
-/// See db/migrations/0025_ban_notice.sql.
-model ban_notice {
-  id               BigInt   @id @default(autoincrement())
-  user_id          BigInt
-  to_email         String
-  subject          String
-  body_text        String
-  cited_guidelines Json
-  delivered        Boolean  @default(false)
-  detail           String?
-  sent_at          DateTime @default(now()) @db.Timestamptz(6)
-  app_user         app_user @relation(fields: [user_id], references: [id], onDelete: Cascade, onUpdate: NoAction)
-
-  @@index([user_id, sent_at(sort: Desc)], map: "idx_ban_notice_user")
+enum plan_tier {
+  free
+  student_plus
+  tutor_standard
+  tutor_pro
 }

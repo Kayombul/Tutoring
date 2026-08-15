@@ -42,14 +42,17 @@ export class SubscriptionMaintenanceService {
     today ??= await this.dbToday();
     const subs = await this.prisma.subscription.findMany({
       where: { status: { in: [subscription_status.trial, subscription_status.active] } },
-      include: { tutor_profile: { select: { trial_end_date: true } } },
+      // The subscription now hangs off app_user, not tutor_profile, so the trial dates are
+      // one hop further away. tutor_profile is optional here: a subscriber without one is a
+      // student, who has no trial by design, and falls through to `due == null` below.
+      include: { app_user: { select: { tutor_profile: { select: { trial_end_date: true } } } } },
     });
 
     let processed = 0;
     for (const sub of subs) {
       const due =
         sub.status === subscription_status.trial
-          ? sub.tutor_profile.trial_end_date
+          ? (sub.app_user.tutor_profile?.trial_end_date ?? null)
           : sub.renewal_date;
       if (!due || due > today) {
         continue; // trial not started yet, or not due
@@ -57,15 +60,15 @@ export class SubscriptionMaintenanceService {
 
       if (!sub.auto_renew) {
         // Opted out of renewal — the period has ended, so it expires (FR-10.5).
-        await this.setStatus(sub.tutor_id, subscription_status.expired, { grace_until: null });
+        await this.setStatus(sub.user_id, subscription_status.expired, { grace_until: null });
         processed++;
         continue;
       }
 
       const graceUntil = this.addDays(due, this.graceDays());
-      await this.setStatus(sub.tutor_id, subscription_status.grace, { grace_until: graceUntil });
+      await this.setStatus(sub.user_id, subscription_status.grace, { grace_until: graceUntil });
       await this.notifications.notify(
-        sub.tutor_id.toString(),
+        sub.user_id.toString(),
         'subscription_grace',
         'Subscription renewal due',
         'Your subscription is now in its grace period — renew to stay listed.',
@@ -78,10 +81,10 @@ export class SubscriptionMaintenanceService {
             ? payment_purpose.subscription_trial_start
             : payment_purpose.subscription_renewal;
         try {
-          await this.subscriptions.createCollection(sub.tutor_id, purpose);
+          await this.subscriptions.createCollection(sub.user_id, purpose);
         } catch (err) {
           this.logger.warn(
-            `Collection request failed for tutor ${sub.tutor_id}: ${(err as Error).message}`,
+            `Collection request failed for tutor ${sub.user_id}: ${(err as Error).message}`,
           );
         }
       }
@@ -95,12 +98,12 @@ export class SubscriptionMaintenanceService {
     today ??= await this.dbToday();
     const lapsed = await this.prisma.subscription.findMany({
       where: { status: subscription_status.grace, grace_until: { lt: today } },
-      select: { tutor_id: true },
+      select: { user_id: true },
     });
     for (const s of lapsed) {
-      await this.setStatus(s.tutor_id, subscription_status.expired, { grace_until: null });
+      await this.setStatus(s.user_id, subscription_status.expired, { grace_until: null });
       await this.notifications.notify(
-        s.tutor_id.toString(),
+        s.user_id.toString(),
         'subscription_lapsed',
         'Subscription lapsed',
         'Your subscription has lapsed and you are no longer listed in search.',
@@ -120,7 +123,7 @@ export class SubscriptionMaintenanceService {
   ): Promise<void> {
     await this.prisma.$transaction(async (txClient) => {
       const tx = txClient as unknown as PrismaService;
-      await tx.subscription.update({ where: { tutor_id: tutorId }, data: { status, ...extra } });
+      await tx.subscription.update({ where: { user_id: tutorId }, data: { status, ...extra } });
       await tx.tutor_profile.update({
         where: { user_id: tutorId },
         data: { subscription_state: status },

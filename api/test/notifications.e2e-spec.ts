@@ -530,7 +530,7 @@ describe('Notifications — requests, reviews, subscriptions, verification (e2e)
     expect(notifs.body.items.some((n: { type: string }) => n.type === 'subscription_grace')).toBe(true);
 
     // Push the grace window into the past so the next sweep lapses it.
-    await db.query(`UPDATE subscription SET grace_until = now() - interval '1 day' WHERE tutor_id=$1`, [tutor.id]);
+    await db.query(`UPDATE subscription SET grace_until = now() - interval '1 day' WHERE user_id=$1`, [tutor.id]);
     await post('/api/maintenance/subscription-sweep', tutor.token).expect(200);
     notifs = await get('/api/me/notifications', tutor.token).expect(200);
     expect(notifs.body.items.some((n: { type: string }) => n.type === 'subscription_lapsed')).toBe(true);

@@ -46,7 +46,7 @@ export class SubscriptionsService {
     const uid = toBigId(userId);
     await this.getOrCreate(uid);
     await this.prisma.subscription.update({
-      where: { tutor_id: uid },
+      where: { user_id: uid },
       // Persist only a masked reference, never the raw number (FR-10.1). A real
       // aggregator would return a reusable token here on first collection.
       data: { provider: dto.provider, payer_number_ref: this.mask(dto.payerNumber) },
@@ -77,14 +77,14 @@ export class SubscriptionsService {
     await this.getOrCreate(uid);
     // FR-10.5: turning auto-renew off leaves the current paid period intact; the renewal
     // sweep simply won't re-collect, and the subscription expires at period end.
-    await this.prisma.subscription.update({ where: { tutor_id: uid }, data: { auto_renew: autoRenew } });
+    await this.prisma.subscription.update({ where: { user_id: uid }, data: { auto_renew: autoRenew } });
     return this.getSubscription(userId);
   }
 
   async listPayments(userId: string, page: number, pageSize: number) {
     const uid = toBigId(userId);
     await this.getOrCreate(uid);
-    const where: Prisma.payment_transactionWhereInput = { tutor_id: uid };
+    const where: Prisma.payment_transactionWhereInput = { user_id: uid };
     const [total, rows] = await this.prisma.$transaction([
       this.prisma.payment_transaction.count({ where }),
       this.prisma.payment_transaction.findMany({
@@ -124,7 +124,7 @@ export class SubscriptionsService {
           data: { status: payment_status.successful, completed_at: new Date() },
         });
         await tx.subscription.update({
-          where: { tutor_id: txn.tutor_id },
+          where: { user_id: txn.user_id },
           data: {
             status: subscription_status.active,
             renewal_date: renewalDate,
@@ -134,7 +134,7 @@ export class SubscriptionsService {
           },
         });
         await tx.tutor_profile.update({
-          where: { user_id: txn.tutor_id },
+          where: { user_id: txn.user_id },
           data: { subscription_state: subscription_status.active },
         });
       });
@@ -162,7 +162,7 @@ export class SubscriptionsService {
   /** Create a pending collection (ledger row + gateway request). Requires a payment
    *  method and a configured price. */
   async createCollection(tutorId: bigint, purpose: payment_purpose): Promise<payment_transaction> {
-    const sub = await this.prisma.subscription.findUnique({ where: { tutor_id: tutorId } });
+    const sub = await this.prisma.subscription.findUnique({ where: { user_id: tutorId } });
     if (!sub) {
       throw new NotFoundException('Subscription not found');
     }
@@ -173,7 +173,7 @@ export class SubscriptionsService {
 
     const txn = await this.prisma.payment_transaction.create({
       data: {
-        tutor_id: tutorId,
+        user_id: tutorId,
         provider: sub.provider,
         payer_number_ref: sub.payer_number_ref,
         amount,
@@ -214,13 +214,13 @@ export class SubscriptionsService {
     if (!tp) {
       throw new NotFoundException('You are not registered as a tutor');
     }
-    const existing = await this.prisma.subscription.findUnique({ where: { tutor_id: tutorId } });
+    const existing = await this.prisma.subscription.findUnique({ where: { user_id: tutorId } });
     if (existing) {
       return existing;
     }
     // Defaults (status 'trial', auto_renew true) match tutor_profile.subscription_state.
     return this.prisma.subscription.create({
-      data: { tutor_id: tutorId, currency: this.currency() },
+      data: { user_id: tutorId, currency: this.currency() },
     });
   }
 

@@ -57,7 +57,10 @@ export class AdminUsersService {
     const user = await this.prisma.app_user.findUnique({
       where: { id: uid },
       include: {
-        tutor_profile: { include: { subscription: true } },
+        // `subscription` used to be included through tutor_profile but was never read in the
+        // response below. It now hangs off app_user, so rather than re-including it one level
+        // up, drop it — the returned shape is unchanged.
+        tutor_profile: true,
         student_profile: true,
       },
     });

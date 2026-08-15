@@ -88,6 +88,31 @@ not if interrupted halfway against a live database.
 
 ---
 
+> **Task 1 landed 2026-08-15.** Migration applied, all 3 existing subscription rows grandfathered
+> onto `tutor_standard` with amounts untouched, `nest build` clean, and the
+> subscriptions + admin + notifications suites green (27/27). Test SQL in
+> `subscriptions.e2e-spec.ts` and `notifications.e2e-spec.ts` referenced `subscription.tutor_id`
+> in raw queries and was renamed with the column.
+>
+> **Pre-existing e2e failures found while verifying — NOT caused by this branch.** 13 tests
+> across 4 suites fail on `main` as well. Diagnosed so the next session does not repeat the work:
+>
+> - `tutors.e2e-spec.ts` (4) and `dashboard.e2e-spec.ts` (1) — the dev database holds three
+>   **approved tutor accounts from the owner's own manual testing**, created 2026-07-27 to
+>   2026-08-06. One (`nshima@sausage.com`) teaches `CSC1000`, which is `courses.body[0]` — the
+>   exact course these specs use as `courseId1`. The specs assert absolute result counts
+>   (`toBe(4)`), so a real approved tutor on a seeded catalog course breaks them. The specs are
+>   at fault for asserting global counts against shared catalog data, not the accounts.
+> - `group-sessions.e2e-spec.ts` (7) — **six describes in that one file each call
+>   `signup('Tutor')` against the same module-level `tag`**, so they build the identical email
+>   and collide with 400 duplicate. A test-isolation defect in the spec.
+> - `uploads.e2e-spec.ts` (1) — same family, not separately diagnosed.
+>
+> None of this is in scope here. Worth its own cleanup pass: make the specs assert relative to
+> their own fixtures rather than global counts, and give each describe a unique signup suffix.
+
+---
+
 ### Task 2: `EntitlementsService` — the single source of truth
 
 - [ ] Create `api/src/subscriptions/entitlements/entitlements.service.ts` with the `Entitlements`
