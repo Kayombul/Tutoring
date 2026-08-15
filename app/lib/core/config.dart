@@ -1,8 +1,18 @@
-import 'package:flutter/foundation.dart' show kIsWeb;
-
-/// App-wide configuration. The API base URL differs by platform: web talks to
-/// localhost, the Android emulator reaches the host machine via 10.0.2.2 — unless
-/// overridden at build time for a real deployment (see below).
+/// App-wide configuration.
+///
+/// The API base URL defaults to localhost on every platform. For web that is direct;
+/// for a phone or an emulator it works through an adb reverse tunnel, set up per device:
+///
+///     adb -s <device> reverse tcp:3000 tcp:3000
+///
+/// which makes the device's own localhost:3000 resolve to the dev machine. This used to
+/// default to 10.0.2.2 (the Android *emulator's* alias for the host), but that address
+/// does not route from physical hardware, so any real-device run that forgot the
+/// --dart-define below failed with a connection timeout that looked like a server fault.
+/// A tunnel works for emulators too, so one default now covers every case.
+///
+/// Override with --dart-define=API_BASE_URL=... to point at a hosted API, or at this
+/// machine's LAN address when testing without adb.
 class AppConfig {
   static const int apiPort = 3000;
 
@@ -17,7 +27,6 @@ class AppConfig {
 
   static String get apiBaseUrl {
     if (_apiBaseUrlOverride.isNotEmpty) return _apiBaseUrlOverride;
-    if (kIsWeb) return 'http://localhost:$apiPort/api';
-    return 'http://10.0.2.2:$apiPort/api';
+    return 'http://localhost:$apiPort/api';
   }
 }

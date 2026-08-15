@@ -88,8 +88,9 @@ other tracks are blocked behind them.
 ## Track B — Deploy the backend (agent-executable once Track A credentials exist)
 
 **Nothing is deployed today.** There is no `Dockerfile`, `railway.json`, `render.yaml`, or
-`fly.toml` in the repo, and `app/lib/core/config.dart` defaults to `10.0.2.2` — the Android
-emulator's host loopback. A published app built as-is talks to nothing.
+`fly.toml` in the repo, and `app/lib/core/config.dart` defaults to `localhost` — reachable from a
+device only through an `adb reverse` tunnel to the dev machine. A published app built as-is talks
+to nothing.
 
 - [ ] Write the deployment config for the chosen host (API service + Postgres).
 - [ ] Set every production env var. Working from `.env.example`, the ones that **must not** ship

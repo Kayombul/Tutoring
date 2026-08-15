@@ -71,8 +71,10 @@ than trusting this list, it changes.
 - **Flutter**: SDK 3.44.6/Dart 3.12.2 at `C:\Users\Administrator\flutter` — **not on PATH**,
   prepend `C:\Users\Administrator\flutter\bin` to `$env:PATH` in every command. Run:
   `flutter run -d web-server --release --web-port=<p>` (release, not debug — debug web-server
-  stalls to a black screen in this headless browser pane). Android emulator hits
-  `10.0.2.2:3000`. Android package name is **`com.peertute.peertute`** (a prior design doc
+  stalls to a black screen in this headless browser pane). Devices (emulator *and* physical)
+  now reach the API at `localhost:3000` via `adb -s <device> reverse tcp:3000 tcp:3000` — the
+  old `10.0.2.2` default was emulator-only and silently timed out on real hardware.
+  Android package name is **`com.peertute.peertute`** (a prior design doc
   guessed `com.peertute.app` — wrong, don't reuse that guess).
 - **Shell**: Windows PowerShell + Git Bash. `& npm` mangles to `pm` — call `npm` bare.
   Network is flaky — use `--maxsockets=1 --fetch-retries=N` on installs.
