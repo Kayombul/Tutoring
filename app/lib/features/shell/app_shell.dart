@@ -2,6 +2,7 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
+import '../../core/entitlements_controller.dart';
 import '../../auth/models.dart';
 import '../../core/peer_api.dart';
 import '../../core/push_service.dart';
@@ -38,6 +39,12 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   void initState() {
     super.initState();
     WidgetsBinding.instance.addObserver(this);
+    // Entitlements are per-account, so clear before refreshing: AppShell remounts on every
+    // sign-in, and serving the previous account's cached tier — even for the moment before
+    // the fetch lands — would show one user another user's plan.
+    final entitlements = context.read<EntitlementsController>();
+    entitlements.clear();
+    unawaited(entitlements.refresh());
     _refreshUnreadCount();
     // No existing screen polls at this level — added specifically because push notifications
     // alone can't update an in-foreground badge, and push isn't live until Firebase is

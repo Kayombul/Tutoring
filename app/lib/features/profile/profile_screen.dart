@@ -6,6 +6,7 @@ import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../../theme/theme_controller.dart';
 import 'edit_profile_screen.dart';
+import 'plan_screen.dart';
 import '../tutor/become_tutor_screen.dart';
 import '../tutor/edit_teaching_screen.dart';
 import '../tutor/subscription_screen.dart';
@@ -74,6 +75,20 @@ class ProfileScreen extends StatelessWidget {
             label: const Text('Become a tutor'),
           ),
         ],
+        const SizedBox(height: 24),
+        const SectionLabel('Plan'),
+        Card(
+          child: ListTile(
+            leading: Icon(Icons.workspace_premium_rounded, color: AppColors.teal),
+            title: const Text('Plans'),
+            // Students never had a billing screen before item 14; this is their only route
+            // to one, so it sits outside the tutor-only block below.
+            subtitle: const Text('Attachments, limits & premium features'),
+            trailing: const Icon(Icons.chevron_right_rounded),
+            onTap: () => Navigator.of(context).push(
+                MaterialPageRoute(builder: (_) => const PlanScreen())),
+          ),
+        ),
         if (user.isTutor) ...[
           const SizedBox(height: 24),
           const SectionLabel('Tutoring'),

@@ -967,3 +967,165 @@ class NotificationsPage {
         unreadCount: j['unreadCount'] as int? ?? 0,
       );
 }
+
+/// What the signed-in account is allowed to do, resolved server-side from their plan.
+///
+/// The app renders gates from this rather than checking a tier name, so the limits can move
+/// without an app release — a build from months ago still gates correctly.
+class Entitlements {
+  Entitlements({
+    required this.tier,
+    required this.attachmentMaxBytes,
+    required this.attachmentMimeAllowlist,
+    required this.attachmentsPerThreadPerDay,
+    required this.canPreviewRequestAttachments,
+    required this.canUseAdvancedRequestFilters,
+    required this.hasProBadge,
+  });
+
+  final String tier;
+  final int attachmentMaxBytes;
+  final List<String> attachmentMimeAllowlist;
+
+  /// null means unmetered.
+  final int? attachmentsPerThreadPerDay;
+  final bool canPreviewRequestAttachments;
+  final bool canUseAdvancedRequestFilters;
+  final bool hasProBadge;
+
+  bool get isFree => tier == 'free';
+
+  /// File extensions the picker should offer, derived from the MIME allowlist so the picker
+  /// and the server can never disagree about what is accepted.
+  List<String> get allowedExtensions {
+    const byMime = {
+      'image/jpeg': ['jpg', 'jpeg'],
+      'image/png': ['png'],
+      'image/webp': ['webp'],
+      'application/pdf': ['pdf'],
+      'application/msword': ['doc'],
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
+      'application/vnd.ms-powerpoint': ['ppt'],
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
+      'text/plain': ['txt'],
+    };
+    return [
+      for (final m in attachmentMimeAllowlist) ...(byMime[m] ?? const <String>[]),
+    ];
+  }
+
+  /// Everything the free tier resolves to, for use before the first fetch completes or when
+  /// the request fails. Deliberately the *most* restrictive real tier rather than an
+  /// unlimited default: a wrong guess here would let someone pick a file the server then
+  /// rejects, which is a worse experience than briefly offering fewer types.
+  static final Entitlements fallbackFree = Entitlements(
+    tier: 'free',
+    attachmentMaxBytes: 2 * 1024 * 1024,
+    attachmentMimeAllowlist: const [
+      'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain',
+    ],
+    attachmentsPerThreadPerDay: 5,
+    canPreviewRequestAttachments: false,
+    canUseAdvancedRequestFilters: false,
+    hasProBadge: false,
+  );
+
+  factory Entitlements.fromJson(Map<String, dynamic> j) => Entitlements(
+        tier: j['tier'] as String,
+        attachmentMaxBytes: (j['attachmentMaxBytes'] as num).toInt(),
+        attachmentMimeAllowlist:
+            (j['attachmentMimeAllowlist'] as List).map((e) => e as String).toList(),
+        attachmentsPerThreadPerDay: (j['attachmentsPerThreadPerDay'] as num?)?.toInt(),
+        canPreviewRequestAttachments: j['canPreviewRequestAttachments'] as bool? ?? false,
+        canUseAdvancedRequestFilters: j['canUseAdvancedRequestFilters'] as bool? ?? false,
+        hasProBadge: j['hasProBadge'] as bool? ?? false,
+      );
+}
+
+/// One buyable plan, as offered by GET /subscriptions/plans.
+class PlanOption {
+  PlanOption({
+    required this.tier,
+    required this.price,
+    required this.available,
+    required this.entitlements,
+  });
+
+  final String tier;
+  final double? price;
+
+  /// False when the server has no price configured for the tier. Shown as unavailable
+  /// rather than as a buy button that fails the moment it is pressed.
+  final bool available;
+  final Entitlements entitlements;
+
+  factory PlanOption.fromJson(Map<String, dynamic> j) => PlanOption(
+        tier: j['tier'] as String,
+        price: (j['price'] as num?)?.toDouble(),
+        available: j['available'] as bool? ?? false,
+        // The plan list embeds the entitlements each tier grants but not its own name, so
+        // the tier is threaded in to keep the model self-describing.
+        entitlements: Entitlements.fromJson({
+          ...j['entitlements'] as Map<String, dynamic>,
+          'tier': j['tier'],
+        }),
+      );
+}
+
+/// The plan picker's view of what the account may buy and what it holds now.
+class PlanCatalogue {
+  PlanCatalogue({
+    required this.currentTier,
+    required this.currentStatus,
+    required this.currency,
+    required this.plans,
+  });
+
+  final String currentTier;
+  final String? currentStatus;
+  final String currency;
+  final List<PlanOption> plans;
+
+  factory PlanCatalogue.fromJson(Map<String, dynamic> j) => PlanCatalogue(
+        currentTier: j['currentTier'] as String,
+        currentStatus: j['currentStatus'] as String?,
+        currency: j['currency'] as String? ?? 'ZMW',
+        plans: (j['plans'] as List)
+            .map((e) => PlanOption.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// Role-agnostic current-plan state (GET /me/plan) — readable by students, unlike
+/// [Subscription], which is the tutor billing screen.
+class PlanState {
+  PlanState({
+    required this.tier,
+    required this.status,
+    required this.autoRenew,
+    required this.renewalDate,
+    required this.price,
+    required this.currency,
+    required this.hasPaymentMethod,
+  });
+
+  final String tier;
+  final String? status;
+  final bool autoRenew;
+  final String? renewalDate;
+  final double? price;
+  final String currency;
+  final bool hasPaymentMethod;
+
+  bool get isFree => tier == 'free';
+
+  factory PlanState.fromJson(Map<String, dynamic> j) => PlanState(
+        tier: j['tier'] as String,
+        status: j['status'] as String?,
+        autoRenew: j['autoRenew'] as bool? ?? false,
+        renewalDate: j['renewalDate'] as String?,
+        price: (j['price'] as num?)?.toDouble(),
+        currency: j['currency'] as String? ?? 'ZMW',
+        hasPaymentMethod: j['hasPaymentMethod'] as bool? ?? false,
+      );
+}

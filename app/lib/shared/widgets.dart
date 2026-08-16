@@ -2,7 +2,9 @@ import 'dart:async';
 import 'dart:convert';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import '../core/api_client.dart';
 import '../core/models.dart';
+import '../features/profile/plan_screen.dart';
 import '../theme/app_theme.dart';
 import 'attachment_actions.dart';
 
@@ -694,6 +696,13 @@ Future<bool> ensureVerified(
 }
 
 void showError(BuildContext context, Object error) {
+  // A plan refusal is not really an error — it is an offer. Routing it here rather than at
+  // each call site means every existing `showError(context, e)` in the app gets the upgrade
+  // path for free, and no future one can forget it.
+  if (error is ApiException && error.isEntitlementRequired) {
+    showUpgradeSheet(context, error);
+    return;
+  }
   ScaffoldMessenger.of(context)
     ..hideCurrentSnackBar()
     ..showSnackBar(SnackBar(
@@ -701,6 +710,70 @@ void showError(BuildContext context, Object error) {
       backgroundColor: AppColors.danger,
       behavior: SnackBarBehavior.floating,
     ));
+}
+
+/// Human name for a plan tier. Kept in one place so the app never shows a raw enum value.
+String planTierLabel(String tier) => switch (tier) {
+      'student_plus' => 'Student+',
+      'tutor_standard' => 'Tutor Standard',
+      'tutor_pro' => 'Tutor Pro',
+      _ => 'Free',
+    };
+
+/// Shown at the moment something is refused for plan reasons.
+///
+/// Deliberately reactive, never an interstitial: it appears only when the user has just
+/// tried to do the thing it unlocks, so the pitch is about what they were doing rather than
+/// an advert they did not ask for. The tier named comes from the server, because the right
+/// answer differs for students and tutors.
+void showUpgradeSheet(BuildContext context, ApiException error) {
+  final tier = error.requiredTier;
+  showModalBottomSheet<void>(
+    context: context,
+    showDragHandle: true,
+    builder: (sheetContext) => Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 28),
+      child: Column(
+        mainAxisSize: MainAxisSize.min,
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          Row(children: [
+            Icon(Icons.workspace_premium_rounded, color: AppColors.teal),
+            const SizedBox(width: 10),
+            Expanded(
+              child: Text(
+                tier == null ? 'Not included in your plan' : '${planTierLabel(tier)} unlocks this',
+                style: const TextStyle(fontSize: 18, fontWeight: FontWeight.w700),
+              ),
+            ),
+          ]),
+          const SizedBox(height: 10),
+          Text(error.message, style: TextStyle(color: AppColors.inkSoft)),
+          const SizedBox(height: 20),
+          Row(children: [
+            Expanded(
+              child: OutlinedButton(
+                onPressed: () => Navigator.of(sheetContext).pop(),
+                child: const Text('Not now'),
+              ),
+            ),
+            const SizedBox(width: 12),
+            Expanded(
+              child: FilledButton(
+                onPressed: () {
+                  Navigator.of(sheetContext).pop();
+                  Navigator.of(context).push(
+                    MaterialPageRoute<void>(builder: (_) => const PlanScreen()),
+                  );
+                },
+                child: const Text('See plans'),
+              ),
+            ),
+          ]),
+        ],
+      ),
+    ),
+  );
 }
 
 void showOk(BuildContext context, String message) {

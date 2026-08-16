@@ -498,4 +498,21 @@ class PeerApi {
       _api.post('/me/device-tokens', {'token': token, 'platform': platform});
 
   Future<void> unregisterDeviceToken(String token) => _api.delete('/me/device-tokens/$token');
+
+  // --- plans & entitlements (URGENT_BUGS item 14) ---
+
+  Future<Entitlements> fetchEntitlements() async =>
+      Entitlements.fromJson(await _api.get('/me/entitlements') as Map<String, dynamic>);
+
+  Future<PlanCatalogue> fetchPlans() async =>
+      PlanCatalogue.fromJson(await _api.get('/subscriptions/plans') as Map<String, dynamic>);
+
+  Future<PlanState> fetchPlanState() async =>
+      PlanState.fromJson(await _api.get('/me/plan') as Map<String, dynamic>);
+
+  Future<PlanState> changePlan(String tier) async =>
+      PlanState.fromJson(await _api.post('/me/plan', {'tier': tier}) as Map<String, dynamic>);
+
+  Future<PlanState> cancelPlan() async =>
+      PlanState.fromJson(await _api.delete('/me/plan') as Map<String, dynamic>);
 }
