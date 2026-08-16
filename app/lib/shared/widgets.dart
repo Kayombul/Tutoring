@@ -726,8 +726,14 @@ String planTierLabel(String tier) => switch (tier) {
 /// tried to do the thing it unlocks, so the pitch is about what they were doing rather than
 /// an advert they did not ask for. The tier named comes from the server, because the right
 /// answer differs for students and tutors.
-void showUpgradeSheet(BuildContext context, ApiException error) {
-  final tier = error.requiredTier;
+void showUpgradeSheet(BuildContext context, ApiException error) =>
+    showUpgradeFor(context, requiredTier: error.requiredTier, message: error.message);
+
+/// The same sheet, reachable without an exception — for gating a control *before* the user
+/// commits effort to it. Refusing after someone has picked five files is worse than telling
+/// them up front, so both entry points exist and share one presentation.
+void showUpgradeFor(BuildContext context, {String? requiredTier, required String message}) {
+  final tier = requiredTier;
   showModalBottomSheet<void>(
     context: context,
     showDragHandle: true,
@@ -748,7 +754,7 @@ void showUpgradeSheet(BuildContext context, ApiException error) {
             ),
           ]),
           const SizedBox(height: 10),
-          Text(error.message, style: TextStyle(color: AppColors.inkSoft)),
+          Text(message, style: TextStyle(color: AppColors.inkSoft)),
           const SizedBox(height: 20),
           Row(children: [
             Expanded(

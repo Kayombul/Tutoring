@@ -214,6 +214,7 @@ class _PlanCard extends StatelessWidget {
       'Files up to ${(e.attachmentMaxBytes / (1024 * 1024)).round()} MB',
       if (e.attachmentMimeAllowlist.contains('application/msword'))
         'Send Word, PowerPoint and PDF documents',
+      if (e.canAttachToRequests) 'Attach files to tutoring requests',
       if (e.canPreviewRequestAttachments) 'Preview request attachments before responding',
       if (e.canUseAdvancedRequestFilters) 'Advanced request filters',
       if (e.hasProBadge) 'Pro badge on your profile',

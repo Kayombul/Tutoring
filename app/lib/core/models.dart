@@ -725,6 +725,7 @@ class TutoringRequest {
     required this.closedAt,
     required this.createdAt,
     required this.interestedTutors,
+    this.attachments = const [],
     this.alreadyInterested = false,
     this.yearOfStudy,
   });
@@ -737,6 +738,11 @@ class TutoringRequest {
   final String? closedAt;
   final String createdAt;
   final List<InterestedTutor> interestedTutors;
+
+  /// Metadata only. Whether the bytes can be fetched is a separate, tier-gated call: the
+  /// student always may, a tutor needs Pro. Listing them for everyone is deliberate — a
+  /// Standard tutor should be able to see that a brief HAS an assignment sheet.
+  final List<BriefAttachment> attachments;
   final bool alreadyInterested;
   final int? yearOfStudy;
 
@@ -745,6 +751,9 @@ class TutoringRequest {
   factory TutoringRequest.fromJson(Map<String, dynamic> j) => TutoringRequest(
         id: j['id'] as String,
         course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        attachments: ((j['attachments'] as List?) ?? const [])
+            .map((e) => BriefAttachment.fromJson(e as Map<String, dynamic>))
+            .toList(),
         description: j['description'] as String,
         budgetZmw: (j['budgetZmw'] as num).toDouble(),
         deadline: j['deadline'] as String?,
@@ -978,6 +987,7 @@ class Entitlements {
     required this.attachmentMaxBytes,
     required this.attachmentMimeAllowlist,
     required this.attachmentsPerThreadPerDay,
+    required this.canAttachToRequests,
     required this.canPreviewRequestAttachments,
     required this.canUseAdvancedRequestFilters,
     required this.hasProBadge,
@@ -989,6 +999,11 @@ class Entitlements {
 
   /// null means unmetered.
   final int? attachmentsPerThreadPerDay;
+
+  /// Attach files to a tutoring-request brief. Paid-only — unlike chat attachments, which
+  /// stay partly free, this capability did not exist before tiers, so gating it takes
+  /// nothing away from anyone.
+  final bool canAttachToRequests;
   final bool canPreviewRequestAttachments;
   final bool canUseAdvancedRequestFilters;
   final bool hasProBadge;
@@ -1025,6 +1040,7 @@ class Entitlements {
       'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain',
     ],
     attachmentsPerThreadPerDay: 5,
+    canAttachToRequests: false,
     canPreviewRequestAttachments: false,
     canUseAdvancedRequestFilters: false,
     hasProBadge: false,
@@ -1036,6 +1052,7 @@ class Entitlements {
         attachmentMimeAllowlist:
             (j['attachmentMimeAllowlist'] as List).map((e) => e as String).toList(),
         attachmentsPerThreadPerDay: (j['attachmentsPerThreadPerDay'] as num?)?.toInt(),
+        canAttachToRequests: j['canAttachToRequests'] as bool? ?? false,
         canPreviewRequestAttachments: j['canPreviewRequestAttachments'] as bool? ?? false,
         canUseAdvancedRequestFilters: j['canUseAdvancedRequestFilters'] as bool? ?? false,
         hasProBadge: j['hasProBadge'] as bool? ?? false,
@@ -1127,5 +1144,22 @@ class PlanState {
         price: (j['price'] as num?)?.toDouble(),
         currency: j['currency'] as String? ?? 'ZMW',
         hasPaymentMethod: j['hasPaymentMethod'] as bool? ?? false,
+      );
+}
+
+/// One file attached to a tutoring-request brief.
+class BriefAttachment {
+  BriefAttachment({required this.id, required this.name, required this.mime, required this.size});
+
+  final String id;
+  final String name;
+  final String mime;
+  final int size;
+
+  factory BriefAttachment.fromJson(Map<String, dynamic> j) => BriefAttachment(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        mime: j['mime'] as String,
+        size: (j['size'] as num).toInt(),
       );
 }

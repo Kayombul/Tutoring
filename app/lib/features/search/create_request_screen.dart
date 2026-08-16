@@ -1,8 +1,11 @@
+import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
+import '../../core/entitlements_controller.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
+import '../../theme/app_theme.dart';
 
 /// Student creates a budget request: course, description, budget, optional deadline,
 /// optional year of study. Course is a fuzzy-matched autocomplete field, not a
@@ -25,6 +28,11 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   DateTime? _deadline;
   bool _submitting = false;
 
+  /// Held locally until the request exists: attachments hang off a request id, and there is
+  /// no id until it is posted. Picking first and uploading after keeps the student's mental
+  /// model ("write the brief, add the files, post it") instead of forcing a two-step flow.
+  final List<PlatformFile> _pendingFiles = [];
+
   @override
   void dispose() {
     _descriptionCtrl.dispose();
@@ -35,16 +43,65 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
   bool get _canSubmit =>
       _courseId != null && _descriptionCtrl.text.trim().isNotEmpty && double.tryParse(_budgetCtrl.text.trim()) != null;
 
+  Future<void> _pickFiles() async {
+    final entitlements = context.read<EntitlementsController>().value;
+    // Gate before the picker opens. Letting someone choose files and only then refusing
+    // wastes their effort and reads as a bug rather than as a plan boundary.
+    if (!entitlements.canAttachToRequests) {
+      showUpgradeFor(
+        context,
+        requiredTier: 'student_plus',
+        message: 'Attach past papers, assignments or screenshots so tutors understand the '
+            'problem before they respond.',
+      );
+      return;
+    }
+    final r = await FilePicker.platform.pickFiles(
+      type: FileType.custom,
+      allowedExtensions: entitlements.allowedExtensions,
+      allowMultiple: true,
+      withData: true,
+    );
+    if (r != null && mounted) {
+      setState(() {
+        // Mirrors the server's MAX_REQUEST_ATTACHMENTS. Enforced there too — this only
+        // avoids uploading files that are certain to be rejected.
+        _pendingFiles.addAll(r.files.take(5 - _pendingFiles.length));
+      });
+    }
+  }
+
   Future<void> _submit() async {
     setState(() => _submitting = true);
     try {
-      await _api.createTutoringRequest(
+      final created = await _api.createTutoringRequest(
         courseId: _courseId!,
         description: _descriptionCtrl.text.trim(),
         budgetZmw: double.parse(_budgetCtrl.text.trim()),
         deadline: _deadline == null ? null : DateFormat('yyyy-MM-dd').format(_deadline!),
         yearOfStudy: _yearOfStudy,
       );
+      // The request is already posted at this point, so a failed upload must not read as a
+      // failed post — report it and still close, rather than leaving the student to wonder
+      // whether they need to write the whole brief again.
+      final failed = <String>[];
+      for (final f in _pendingFiles) {
+        try {
+          await _api.addRequestBriefAttachment(
+            created.id,
+            bytes: f.bytes!,
+            filename: f.name,
+            contentType: kAttachmentMimeByExt[(f.extension ?? '').toLowerCase()] ??
+                'application/octet-stream',
+          );
+        } catch (_) {
+          failed.add(f.name);
+        }
+      }
+      if (mounted && failed.isNotEmpty) {
+        showError(context, 'Request posted, but these files did not upload: '
+            '${failed.join(', ')}');
+      }
       if (mounted) Navigator.of(context).pop(true);
     } catch (e) {
       if (mounted) showError(context, e);
@@ -104,6 +161,35 @@ class _CreateRequestScreenState extends State<CreateRequestScreen> {
               child: const Text('Pick date'),
             ),
           ),
+          const SizedBox(height: 20),
+          Row(children: [
+            Expanded(
+              child: Text('Attachments',
+                  style: TextStyle(fontWeight: FontWeight.w600, color: AppColors.ink)),
+            ),
+            TextButton.icon(
+              onPressed: _submitting || _pendingFiles.length >= 5 ? null : _pickFiles,
+              icon: const Icon(Icons.attach_file_rounded, size: 18),
+              label: const Text('Add files'),
+            ),
+          ]),
+          if (_pendingFiles.isEmpty)
+            Text(
+              'Optional. Past papers, assignment sheets or a screenshot of the problem.',
+              style: TextStyle(color: AppColors.inkSoft, fontSize: 12),
+            ),
+          for (final f in _pendingFiles)
+            ListTile(
+              dense: true,
+              contentPadding: EdgeInsets.zero,
+              leading: Icon(Icons.description_rounded, color: AppColors.teal),
+              title: Text(f.name, maxLines: 1, overflow: TextOverflow.ellipsis),
+              subtitle: Text('${(f.size / 1024).round()} KB'),
+              trailing: IconButton(
+                icon: const Icon(Icons.close_rounded),
+                onPressed: _submitting ? null : () => setState(() => _pendingFiles.remove(f)),
+              ),
+            ),
           const SizedBox(height: 24),
           FilledButton(
             onPressed: _canSubmit && !_submitting ? _submit : null,

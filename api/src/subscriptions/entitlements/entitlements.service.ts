@@ -12,13 +12,20 @@ export interface Entitlements {
   attachmentMimeAllowlist: readonly string[];
   /** null = unmetered. */
   attachmentsPerThreadPerDay: number | null;
+  /** Attach files to a tutoring request brief. Paid-only, and gating it takes nothing away:
+   *  request attachments did not exist before this feature, so no free user loses a
+   *  capability they had. Chat attachments are the opposite case and stay partly free. */
+  canAttachToRequests: boolean;
   canPreviewRequestAttachments: boolean;
   canUseAdvancedRequestFilters: boolean;
   hasProBadge: boolean;
 }
 
 /** The boolean permissions `assertCan` can be asked about. */
-export type Capability = 'canPreviewRequestAttachments' | 'canUseAdvancedRequestFilters';
+export type Capability =
+  | 'canAttachToRequests'
+  | 'canPreviewRequestAttachments'
+  | 'canUseAdvancedRequestFilters';
 
 const MIB = 1024 * 1024;
 
@@ -51,6 +58,7 @@ export const TIER_ENTITLEMENTS: Record<plan_tier, Omit<Entitlements, 'tier'>> = 
     attachmentMaxBytes: 2 * MIB,
     attachmentMimeAllowlist: FREE_ATTACHMENT_MIMES,
     attachmentsPerThreadPerDay: 5,
+    canAttachToRequests: false,
     canPreviewRequestAttachments: false,
     canUseAdvancedRequestFilters: false,
     hasProBadge: false,
@@ -59,6 +67,7 @@ export const TIER_ENTITLEMENTS: Record<plan_tier, Omit<Entitlements, 'tier'>> = 
     attachmentMaxBytes: 15 * MIB,
     attachmentMimeAllowlist: ATTACHMENT_MIME_SUPERSET,
     attachmentsPerThreadPerDay: null,
+    canAttachToRequests: true,
     canPreviewRequestAttachments: false,
     canUseAdvancedRequestFilters: false,
     hasProBadge: false,
@@ -67,6 +76,7 @@ export const TIER_ENTITLEMENTS: Record<plan_tier, Omit<Entitlements, 'tier'>> = 
     attachmentMaxBytes: 15 * MIB,
     attachmentMimeAllowlist: ATTACHMENT_MIME_SUPERSET,
     attachmentsPerThreadPerDay: null,
+    canAttachToRequests: true,
     canPreviewRequestAttachments: false,
     canUseAdvancedRequestFilters: false,
     hasProBadge: false,
@@ -75,6 +85,7 @@ export const TIER_ENTITLEMENTS: Record<plan_tier, Omit<Entitlements, 'tier'>> = 
     attachmentMaxBytes: 15 * MIB,
     attachmentMimeAllowlist: ATTACHMENT_MIME_SUPERSET,
     attachmentsPerThreadPerDay: null,
+    canAttachToRequests: true,
     canPreviewRequestAttachments: true,
     canUseAdvancedRequestFilters: true,
     hasProBadge: true,
@@ -84,6 +95,7 @@ export const TIER_ENTITLEMENTS: Record<plan_tier, Omit<Entitlements, 'tier'>> = 
 /** The lowest tier that grants each capability — used only to tell a refused caller what they
  *  would need, so the client can name the right tier in its upgrade prompt. */
 const CAPABILITY_MIN_TIER: Record<Capability, plan_tier> = {
+  canAttachToRequests: plan_tier.student_plus,
   canPreviewRequestAttachments: plan_tier.tutor_pro,
   canUseAdvancedRequestFilters: plan_tier.tutor_pro,
 };

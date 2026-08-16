@@ -515,4 +515,26 @@ class PeerApi {
 
   Future<PlanState> cancelPlan() async =>
       PlanState.fromJson(await _api.delete('/me/plan') as Map<String, dynamic>);
+
+  // --- tutoring-request brief attachments (URGENT_BUGS item 14) ---
+
+  Future<BriefAttachment> addRequestBriefAttachment(
+    String requestId, {
+    required List<int> bytes,
+    required String filename,
+    required String contentType,
+  }) async =>
+      BriefAttachment.fromJson(await _api.postMultipart(
+        '/tutoring-requests/$requestId/attachments',
+        fileField: 'file',
+        filename: filename,
+        bytes: bytes,
+        contentType: contentType,
+      ) as Map<String, dynamic>);
+
+  Future<void> removeRequestBriefAttachment(String requestId, String attachmentId) =>
+      _api.delete('/tutoring-requests/$requestId/attachments/$attachmentId');
+
+  Future<Uint8List> fetchBriefAttachmentBytes(String requestId, String attachmentId) =>
+      _api.getBytes('/tutoring-requests/$requestId/attachments/$attachmentId');
 }
