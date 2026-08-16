@@ -19,6 +19,11 @@ const MIME_TO_EXT: Record<string, string> = {
   'text/plain': 'txt',
 };
 
+/** Every MIME type the system is capable of storing — the ceiling, not a permission.
+ *  Entitlements select a subset of this per tier (see EntitlementsService); exported here so
+ *  the tier table cannot drift out of sync when a new type is added above. */
+export const ATTACHMENT_MIME_SUPERSET: readonly string[] = Object.keys(MIME_TO_EXT);
+
 export interface StoredAttachment {
   key: string;
   name: string;
