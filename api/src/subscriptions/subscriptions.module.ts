@@ -5,6 +5,7 @@ import { MomoWebhookController } from './webhooks.controller';
 import { SubscriptionMaintenanceService } from './subscription-maintenance.service';
 import { SubscriptionMaintenanceController } from './subscription-maintenance.controller';
 import { EntitlementsService } from './entitlements/entitlements.service';
+import { PlansController } from './plans.controller';
 import { EntitlementsController } from './entitlements/entitlements.controller';
 import { MOMO_GATEWAY } from './momo/momo.gateway';
 import { MockMomoGateway } from './momo/mock-momo.gateway';
@@ -18,6 +19,7 @@ import { NotificationsModule } from '../notifications/notifications.module';
     MomoWebhookController,
     SubscriptionMaintenanceController,
     EntitlementsController,
+    PlansController,
   ],
   providers: [
     SubscriptionsService,

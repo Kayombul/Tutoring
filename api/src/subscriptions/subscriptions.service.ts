@@ -8,6 +8,8 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
+import { TIER_ENTITLEMENTS } from './entitlements/entitlements.service';
+import { ChangePlanDto } from './dto/change-plan.dto';
 import { MOMO_GATEWAY } from './momo/momo.gateway';
 import type { MomoGateway } from './momo/momo.gateway';
 import { SetPaymentMethodDto } from './dto/set-payment-method.dto';
@@ -15,12 +17,36 @@ import { MomoWebhookDto } from './dto/momo-webhook.dto';
 import {
   payment_purpose,
   payment_status,
+  plan_tier,
   subscription_status,
   type Prisma,
   type payment_transaction,
   type subscription,
   type tutor_profile,
 } from '../generated/prisma/client';
+
+/**
+ * Which env var carries each tier's monthly price.
+ *
+ * tutor_standard keeps the original SUBSCRIPTION_PRICE_ZMW name rather than being renamed to
+ * match the others: it is a confirmed, deployed value (K69) and renaming it would silently
+ * unprice every existing tutor on the next deploy. `free` has no price by definition.
+ *
+ * An unset var means that tier cannot be collected for — requirePrice throws 503 rather than
+ * guessing a number, which is the same fail-closed behaviour the single-price version had.
+ */
+const PRICE_ENV_BY_TIER: Record<plan_tier, string | null> = {
+  [plan_tier.free]: null,
+  [plan_tier.student_plus]: 'SUBSCRIPTION_PRICE_STUDENT_PLUS_ZMW',
+  [plan_tier.tutor_standard]: 'SUBSCRIPTION_PRICE_ZMW',
+  [plan_tier.tutor_pro]: 'SUBSCRIPTION_PRICE_TUTOR_PRO_ZMW',
+};
+
+/** Tiers each role may hold. A user who is both student and tutor is treated as a tutor: the
+ *  tutor tiers already include everything Student+ sells, so offering them Student+ would sell
+ *  them something they already have. */
+const TIERS_FOR_TUTOR: readonly plan_tier[] = [plan_tier.tutor_standard, plan_tier.tutor_pro];
+const TIERS_FOR_STUDENT: readonly plan_tier[] = [plan_tier.student_plus];
 
 @Injectable()
 export class SubscriptionsService {
@@ -157,6 +183,147 @@ export class SubscriptionsService {
     return { result: 'ignored' as const };
   }
 
+
+  // --- plans, for both roles ---
+
+  /**
+   * The plans this user may buy, with prices and the entitlements each grants.
+   *
+   * Entitlements ship with the plan list so the app can render an honest comparison table
+   * without hardcoding what a tier includes — the same reason gates read from the server.
+   */
+  async listPlans(userId: string) {
+    const uid = toBigId(userId);
+    const user = await this.prisma.app_user.findUnique({
+      where: { id: uid },
+      select: { is_tutor: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+    const current = await this.prisma.subscription.findUnique({
+      where: { user_id: uid },
+      select: { plan: true, status: true },
+    });
+    const tiers = user.is_tutor ? TIERS_FOR_TUTOR : TIERS_FOR_STUDENT;
+
+    return {
+      currentTier: current?.plan ?? plan_tier.free,
+      currentStatus: current?.status ?? null,
+      currency: this.currency(),
+      plans: tiers.map((tier) => ({
+        tier,
+        price: this.safePrice(tier),
+        // A tier with no configured price cannot be collected for, so say so rather than
+        // showing a buy button that will 503 the moment it is pressed.
+        available: this.safePrice(tier) != null,
+        entitlements: TIER_ENTITLEMENTS[tier],
+      })),
+    };
+  }
+
+  /**
+   * Subscribe, upgrade or downgrade.
+   *
+   * Timing, chosen for the pilot and worth revisiting: the plan change takes effect
+   * immediately and the new price applies at the next renewal — there is no proration. On an
+   * upgrade the user gets more before paying more, which is the generous direction. On a
+   * downgrade they lose the higher tier straight away, which is the ungenerous one; holding
+   * the old tier until period end would need a second "pending plan" column, so it was left
+   * out of this pass rather than half-built.
+   */
+  async changePlan(userId: string, dto: ChangePlanDto) {
+    const uid = toBigId(userId);
+    const user = await this.prisma.app_user.findUnique({
+      where: { id: uid },
+      select: { is_tutor: true },
+    });
+    if (!user) {
+      throw new NotFoundException('User not found');
+    }
+
+    const allowed = user.is_tutor ? TIERS_FOR_TUTOR : TIERS_FOR_STUDENT;
+    if (!allowed.includes(dto.tier)) {
+      throw new BadRequestException(
+        `${dto.tier} is not available for this account (allowed: ${allowed.join(', ')})`,
+      );
+    }
+    // Fail before creating a row: a subscription to a tier we cannot charge for would sit
+    // unpaid forever and look, to the user, like a plan they bought.
+    this.requirePrice(dto.tier);
+
+    const existing = await this.prisma.subscription.findUnique({ where: { user_id: uid } });
+    if (existing) {
+      await this.prisma.subscription.update({
+        where: { user_id: uid },
+        data: { plan: dto.tier, auto_renew: true },
+      });
+    } else {
+      await this.prisma.subscription.create({
+        data: {
+          user_id: uid,
+          plan: dto.tier,
+          // No trial for a new non-tutor subscription (owner decision 2026-08-15): the free
+          // tier already serves that purpose and never expires. past_due is the honest
+          // starting state — the plan is chosen but unpaid — and it is deliberately NOT an
+          // entitling status, so nothing is granted until a payment confirms.
+          status: subscription_status.past_due,
+          currency: this.currency(),
+        },
+      });
+    }
+
+    return this.getPlanState(userId);
+  }
+
+  /**
+   * Cancel: stop renewing, keep what was paid for.
+   *
+   * This only clears auto_renew. It does NOT set status to cancelled, because that status is
+   * not entitling and would revoke access the moment someone cancels — taking away a month
+   * they already paid for. The maintenance sweep expires the row at period end, which is
+   * where cancellation should actually bite.
+   */
+  async cancelPlan(userId: string) {
+    const uid = toBigId(userId);
+    const existing = await this.prisma.subscription.findUnique({ where: { user_id: uid } });
+    if (!existing) {
+      throw new NotFoundException('No subscription to cancel');
+    }
+    await this.prisma.subscription.update({
+      where: { user_id: uid },
+      data: { auto_renew: false },
+    });
+    return this.getPlanState(userId);
+  }
+
+  /** Role-agnostic view of the current plan — usable by students, unlike getSubscription,
+   *  which is the tutor billing screen and 404s anyone without a tutor_profile. */
+  async getPlanState(userId: string) {
+    const uid = toBigId(userId);
+    const sub = await this.prisma.subscription.findUnique({ where: { user_id: uid } });
+    if (!sub) {
+      return {
+        tier: plan_tier.free,
+        status: null,
+        autoRenew: false,
+        renewalDate: null,
+        price: null,
+        currency: this.currency(),
+        hasPaymentMethod: false,
+      };
+    }
+    return {
+      tier: sub.plan,
+      status: sub.status,
+      autoRenew: sub.auto_renew,
+      renewalDate: this.dateStr(sub.renewal_date),
+      price: this.safePrice(sub.plan),
+      currency: sub.currency,
+      hasPaymentMethod: this.hasPaymentMethod(sub),
+    };
+  }
+
   // --- shared with the maintenance sweep ---
 
   /** Create a pending collection (ledger row + gateway request). Requires a payment
@@ -224,18 +391,19 @@ export class SubscriptionsService {
     });
   }
 
-  private requirePrice(): number {
-    const price = this.safePrice();
+  private requirePrice(tier: plan_tier = plan_tier.tutor_standard): number {
+    const price = this.safePrice(tier);
     if (price == null) {
       throw new ServiceUnavailableException(
-        'Subscription price is not configured (SUBSCRIPTION_PRICE_ZMW)',
+        `Subscription price is not configured (${PRICE_ENV_BY_TIER[tier]})`,
       );
     }
     return price;
   }
 
-  private safePrice(): number | null {
-    const raw = this.config.get<string>('SUBSCRIPTION_PRICE_ZMW');
+  private safePrice(tier: plan_tier = plan_tier.tutor_standard): number | null {
+    const envVar = PRICE_ENV_BY_TIER[tier];
+    const raw = envVar == null ? null : this.config.get<string>(envVar);
     if (raw == null || raw.trim() === '') {
       return null;
     }
