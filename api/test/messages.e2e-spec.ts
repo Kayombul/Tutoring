@@ -91,4 +91,75 @@ describe('Messaging (e2e)', () => {
     await post(`/api/bookings/${bookingId}/messages`, u.student.token, { body: '' }).expect(400);
     await post(`/api/bookings/99999999/messages`, u.student.token, { body: 'hi' }).expect(404);
   });
+
+  // Tier gating on the upload path (URGENT_BUGS item 14, Task 3). The unit spec covers the
+  // rules; these prove the wiring — that the chat surface actually resolves entitlements and
+  // hands them to the storage layer.
+  describe('attachment entitlements', () => {
+    const upload = (tok: string, buf: Buffer, name: string, mime: string) =>
+      request(BASE)
+        .post(`/api/bookings/${bookingId}/messages/attachment`)
+        .set('Authorization', `Bearer ${tok}`)
+        .attach('file', buf, { filename: name, contentType: mime });
+
+    const setTier = (userId: string, plan: string) =>
+      db.query(
+        `INSERT INTO subscription (user_id, plan, status) VALUES ($1, $2::plan_tier, 'active')
+         ON CONFLICT (user_id) DO UPDATE SET plan = EXCLUDED.plan, status = 'active'`,
+        [userId, plan],
+      );
+
+    const clearTier = (userId: string) =>
+      db.query(`DELETE FROM subscription WHERE user_id=$1`, [userId]);
+
+    it('lets a free student send a small image — the everyday case still works', async () => {
+      await clearTier(u.student.id);
+      const r = await upload(u.student.token, Buffer.alloc(300_000), 'problem.png', 'image/png');
+      expect(r.status).toBe(201);
+    });
+
+    it('refuses a free student a Word document, naming the tier that would allow it', async () => {
+      await clearTier(u.student.id);
+      const r = await upload(
+        u.student.token,
+        Buffer.alloc(50_000),
+        'assignment.docx',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+      expect(r.status).toBe(403);
+      expect(r.body).toMatchObject({
+        code: 'ENTITLEMENT_REQUIRED',
+        reason: 'unsupported_type_for_tier',
+        requiredTier: 'student_plus',
+      });
+    });
+
+    it('accepts the same document once the student is on student_plus', async () => {
+      await setTier(u.student.id, 'student_plus');
+      const r = await upload(
+        u.student.token,
+        Buffer.alloc(50_000),
+        'assignment.docx',
+        'application/vnd.openxmlformats-officedocument.wordprocessingml.document',
+      );
+      expect(r.status).toBe(201);
+      await clearTier(u.student.id);
+    });
+
+    it('refuses a free student a file over the 2 MiB tier cap', async () => {
+      await clearTier(u.student.id);
+      const r = await upload(u.student.token, Buffer.alloc(3 * 1024 * 1024), 'big.pdf', 'application/pdf');
+      expect(r.status).toBe(403);
+      expect(r.body).toMatchObject({ reason: 'file_too_large_for_tier' });
+    });
+
+    // A tutor is told to buy a tutor plan. Naming Student+ here would send them to a plan
+    // that does not apply to them.
+    it('names a tutor plan when the refused uploader is a tutor', async () => {
+      await clearTier(u.tutor.id);
+      const r = await upload(u.tutor.token, Buffer.alloc(3 * 1024 * 1024), 'big.pdf', 'application/pdf');
+      expect(r.status).toBe(403);
+      expect(r.body).toMatchObject({ requiredTier: 'tutor_standard' });
+    });
+  });
 });

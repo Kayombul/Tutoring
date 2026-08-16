@@ -2,7 +2,7 @@ import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { plan_tier, subscription_status } from '../../generated/prisma/client';
 import { toBigId } from '../../common/ids';
-import { ATTACHMENT_MIME_SUPERSET } from '../../storage/message-attachments.service';
+import { ATTACHMENT_MIME_SUPERSET } from '../../storage/attachment-mime';
 
 /** What a user on a given tier is allowed to do. Resolved per request from their
  *  subscription row — never inferred from role, and never hardcoded in a feature service. */

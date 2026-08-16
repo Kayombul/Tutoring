@@ -12,6 +12,7 @@ import { CreateTutoringRequestDto } from './dto/create-tutoring-request.dto';
 import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
 import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 import { SendRequestMessageDto } from './dto/send-request-message.dto';
+import { EntitlementsService } from '../subscriptions/entitlements/entitlements.service';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -29,6 +30,7 @@ export class TutoringRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly entitlements: EntitlementsService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -370,7 +372,11 @@ export class TutoringRequestsService {
     const uid = toBigId(userId);
     const iid = toBigId(interestId, 'interestId');
     await this.assertRequestMessageParticipant(uid, iid);
-    return this.attachments.store(interestId, file);
+    return this.attachments.store(interestId, file, {
+      entitlements: await this.entitlements.resolve(userId),
+      senderId: uid,
+      thread: { kind: 'request', id: iid },
+    });
   }
 
   /** Stream one request message's attachment bytes. Same two-sided gate as send. */

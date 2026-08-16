@@ -14,6 +14,7 @@ import { ListMyGroupSessionsDto } from './dto/list-my-group-sessions.dto';
 import { SendGroupMessageDto } from './dto/send-group-message.dto';
 import { ListGroupMessagesDto } from './dto/list-group-messages.dto';
 import { CreateReviewDto } from '../reviews/dto/create-review.dto';
+import { EntitlementsService } from '../subscriptions/entitlements/entitlements.service';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -63,6 +64,7 @@ export class GroupSessionsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly entitlements: EntitlementsService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -368,7 +370,11 @@ export class GroupSessionsService {
     const uid = toBigId(userId);
     const gsId = toBigId(groupSessionId, 'groupSessionId');
     await this.assertGroupMessageParticipant(uid, gsId);
-    return this.attachments.store(groupSessionId, file);
+    return this.attachments.store(groupSessionId, file, {
+      entitlements: await this.entitlements.resolve(userId),
+      senderId: uid,
+      thread: { kind: 'group', id: gsId },
+    });
   }
 
   /** Stream one group message's attachment bytes. Tutor or an enrolled participant only. */
