@@ -66,20 +66,17 @@ async function main() {
       [schoolId, universityId, 'Computer Science'],
     );
 
-    const courses = [
-      ['CSC1000', 'Introduction to Programming'],
-      ['CSC2110', 'Data Structures & Algorithms'],
-      ['CSC2200', 'Databases'],
-      ['MAT1100', 'Calculus I'],
-      ['MAT1110', 'Linear Algebra'],
-    ];
-    for (const [code, title] of courses) {
-      await client.query(
-        `INSERT INTO course (program_id, code, title) VALUES ($1, $2, $3)
-         ON CONFLICT (program_id, code) DO UPDATE SET title = EXCLUDED.title`,
-        [programId, code, title],
-      );
-    }
+    // No seeded courses, by the project owner's decision (2026-08-17): the catalog starts
+    // empty and fills from what tutors actually teach. The five demo courses that used to be
+    // seeded here were placeholders from development, and leaving them in the picker would
+    // have offered students courses no tutor on the platform teaches.
+    //
+    // This is only viable because the course picker now suggests pending courses too — a
+    // tutor-created course is findable immediately (see AcademicsService.suggestCourses).
+    // If that ever reverts to approved-only, an empty catalog means nobody can find anyone.
+    //
+    // programId above is still created: user-submitted courses need a program to hang off
+    // (course.program_id is NOT NULL), and the 'General' fallback is created on demand.
 
     // Real Copperbelt campus meeting points, supplied by the project owner 2026-08-17.
     // These replace the four generic placeholders the seed shipped with.
