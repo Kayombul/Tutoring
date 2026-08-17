@@ -88,6 +88,7 @@ class TutorSummary {
   TutorSummary({
     required this.id,
     required this.name,
+    this.hasProBadge = false,
     required this.university,
     required this.defaultRate,
     required this.defaultHours,
@@ -103,6 +104,9 @@ class TutorSummary {
   });
   final String id;
   final String name;
+
+  /// Tutor Pro. A badge only — Pro deliberately does not affect search ranking.
+  final bool hasProBadge;
   final Ref? university;
   final double? defaultRate;
   final int? defaultHours;
@@ -121,6 +125,7 @@ class TutorSummary {
   factory TutorSummary.fromJson(Map<String, dynamic> j) => TutorSummary(
         id: j['id'] as String,
         name: j['name'] as String,
+        hasProBadge: j['hasProBadge'] as bool? ?? false,
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
@@ -344,6 +349,7 @@ class TutorDetail {
   TutorDetail({
     required this.id,
     required this.name,
+    this.hasProBadge = false,
     required this.university,
     required this.defaultRate,
     required this.defaultHours,
@@ -361,6 +367,9 @@ class TutorDetail {
   });
   final String id;
   final String name;
+
+  /// Tutor Pro badge.
+  final bool hasProBadge;
   final Ref? university;
   final double? defaultRate;
   final int? defaultHours;
@@ -379,6 +388,7 @@ class TutorDetail {
   factory TutorDetail.fromJson(Map<String, dynamic> j) => TutorDetail(
         id: j['id'] as String,
         name: j['name'] as String,
+        hasProBadge: j['hasProBadge'] as bool? ?? false,
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
@@ -725,6 +735,7 @@ class TutoringRequest {
     required this.closedAt,
     required this.createdAt,
     required this.interestedTutors,
+    this.attachments = const [],
     this.alreadyInterested = false,
     this.yearOfStudy,
   });
@@ -737,6 +748,11 @@ class TutoringRequest {
   final String? closedAt;
   final String createdAt;
   final List<InterestedTutor> interestedTutors;
+
+  /// Metadata only. Whether the bytes can be fetched is a separate, tier-gated call: the
+  /// student always may, a tutor needs Pro. Listing them for everyone is deliberate — a
+  /// Standard tutor should be able to see that a brief HAS an assignment sheet.
+  final List<BriefAttachment> attachments;
   final bool alreadyInterested;
   final int? yearOfStudy;
 
@@ -745,6 +761,9 @@ class TutoringRequest {
   factory TutoringRequest.fromJson(Map<String, dynamic> j) => TutoringRequest(
         id: j['id'] as String,
         course: Course.fromJson(j['course'] as Map<String, dynamic>),
+        attachments: ((j['attachments'] as List?) ?? const [])
+            .map((e) => BriefAttachment.fromJson(e as Map<String, dynamic>))
+            .toList(),
         description: j['description'] as String,
         budgetZmw: (j['budgetZmw'] as num).toDouble(),
         deadline: j['deadline'] as String?,
@@ -965,5 +984,192 @@ class NotificationsPage {
         pageSize: j['pageSize'] as int? ?? 20,
         total: j['total'] as int? ?? 0,
         unreadCount: j['unreadCount'] as int? ?? 0,
+      );
+}
+
+/// What the signed-in account is allowed to do, resolved server-side from their plan.
+///
+/// The app renders gates from this rather than checking a tier name, so the limits can move
+/// without an app release — a build from months ago still gates correctly.
+class Entitlements {
+  Entitlements({
+    required this.tier,
+    required this.attachmentMaxBytes,
+    required this.attachmentMimeAllowlist,
+    required this.attachmentsPerThreadPerDay,
+    required this.canAttachToRequests,
+    required this.canPreviewRequestAttachments,
+    required this.canUseAdvancedRequestFilters,
+    required this.hasProBadge,
+  });
+
+  final String tier;
+  final int attachmentMaxBytes;
+  final List<String> attachmentMimeAllowlist;
+
+  /// null means unmetered.
+  final int? attachmentsPerThreadPerDay;
+
+  /// Attach files to a tutoring-request brief. Paid-only — unlike chat attachments, which
+  /// stay partly free, this capability did not exist before tiers, so gating it takes
+  /// nothing away from anyone.
+  final bool canAttachToRequests;
+  final bool canPreviewRequestAttachments;
+  final bool canUseAdvancedRequestFilters;
+  final bool hasProBadge;
+
+  bool get isFree => tier == 'free';
+
+  /// File extensions the picker should offer, derived from the MIME allowlist so the picker
+  /// and the server can never disagree about what is accepted.
+  List<String> get allowedExtensions {
+    const byMime = {
+      'image/jpeg': ['jpg', 'jpeg'],
+      'image/png': ['png'],
+      'image/webp': ['webp'],
+      'application/pdf': ['pdf'],
+      'application/msword': ['doc'],
+      'application/vnd.openxmlformats-officedocument.wordprocessingml.document': ['docx'],
+      'application/vnd.ms-powerpoint': ['ppt'],
+      'application/vnd.openxmlformats-officedocument.presentationml.presentation': ['pptx'],
+      'text/plain': ['txt'],
+    };
+    return [
+      for (final m in attachmentMimeAllowlist) ...(byMime[m] ?? const <String>[]),
+    ];
+  }
+
+  /// Everything the free tier resolves to, for use before the first fetch completes or when
+  /// the request fails. Deliberately the *most* restrictive real tier rather than an
+  /// unlimited default: a wrong guess here would let someone pick a file the server then
+  /// rejects, which is a worse experience than briefly offering fewer types.
+  static final Entitlements fallbackFree = Entitlements(
+    tier: 'free',
+    attachmentMaxBytes: 2 * 1024 * 1024,
+    attachmentMimeAllowlist: const [
+      'image/jpeg', 'image/png', 'image/webp', 'application/pdf', 'text/plain',
+    ],
+    attachmentsPerThreadPerDay: 5,
+    canAttachToRequests: false,
+    canPreviewRequestAttachments: false,
+    canUseAdvancedRequestFilters: false,
+    hasProBadge: false,
+  );
+
+  factory Entitlements.fromJson(Map<String, dynamic> j) => Entitlements(
+        tier: j['tier'] as String,
+        attachmentMaxBytes: (j['attachmentMaxBytes'] as num).toInt(),
+        attachmentMimeAllowlist:
+            (j['attachmentMimeAllowlist'] as List).map((e) => e as String).toList(),
+        attachmentsPerThreadPerDay: (j['attachmentsPerThreadPerDay'] as num?)?.toInt(),
+        canAttachToRequests: j['canAttachToRequests'] as bool? ?? false,
+        canPreviewRequestAttachments: j['canPreviewRequestAttachments'] as bool? ?? false,
+        canUseAdvancedRequestFilters: j['canUseAdvancedRequestFilters'] as bool? ?? false,
+        hasProBadge: j['hasProBadge'] as bool? ?? false,
+      );
+}
+
+/// One buyable plan, as offered by GET /subscriptions/plans.
+class PlanOption {
+  PlanOption({
+    required this.tier,
+    required this.price,
+    required this.available,
+    required this.entitlements,
+  });
+
+  final String tier;
+  final double? price;
+
+  /// False when the server has no price configured for the tier. Shown as unavailable
+  /// rather than as a buy button that fails the moment it is pressed.
+  final bool available;
+  final Entitlements entitlements;
+
+  factory PlanOption.fromJson(Map<String, dynamic> j) => PlanOption(
+        tier: j['tier'] as String,
+        price: (j['price'] as num?)?.toDouble(),
+        available: j['available'] as bool? ?? false,
+        // The plan list embeds the entitlements each tier grants but not its own name, so
+        // the tier is threaded in to keep the model self-describing.
+        entitlements: Entitlements.fromJson({
+          ...j['entitlements'] as Map<String, dynamic>,
+          'tier': j['tier'],
+        }),
+      );
+}
+
+/// The plan picker's view of what the account may buy and what it holds now.
+class PlanCatalogue {
+  PlanCatalogue({
+    required this.currentTier,
+    required this.currentStatus,
+    required this.currency,
+    required this.plans,
+  });
+
+  final String currentTier;
+  final String? currentStatus;
+  final String currency;
+  final List<PlanOption> plans;
+
+  factory PlanCatalogue.fromJson(Map<String, dynamic> j) => PlanCatalogue(
+        currentTier: j['currentTier'] as String,
+        currentStatus: j['currentStatus'] as String?,
+        currency: j['currency'] as String? ?? 'ZMW',
+        plans: (j['plans'] as List)
+            .map((e) => PlanOption.fromJson(e as Map<String, dynamic>))
+            .toList(),
+      );
+}
+
+/// Role-agnostic current-plan state (GET /me/plan) — readable by students, unlike
+/// [Subscription], which is the tutor billing screen.
+class PlanState {
+  PlanState({
+    required this.tier,
+    required this.status,
+    required this.autoRenew,
+    required this.renewalDate,
+    required this.price,
+    required this.currency,
+    required this.hasPaymentMethod,
+  });
+
+  final String tier;
+  final String? status;
+  final bool autoRenew;
+  final String? renewalDate;
+  final double? price;
+  final String currency;
+  final bool hasPaymentMethod;
+
+  bool get isFree => tier == 'free';
+
+  factory PlanState.fromJson(Map<String, dynamic> j) => PlanState(
+        tier: j['tier'] as String,
+        status: j['status'] as String?,
+        autoRenew: j['autoRenew'] as bool? ?? false,
+        renewalDate: j['renewalDate'] as String?,
+        price: (j['price'] as num?)?.toDouble(),
+        currency: j['currency'] as String? ?? 'ZMW',
+        hasPaymentMethod: j['hasPaymentMethod'] as bool? ?? false,
+      );
+}
+
+/// One file attached to a tutoring-request brief.
+class BriefAttachment {
+  BriefAttachment({required this.id, required this.name, required this.mime, required this.size});
+
+  final String id;
+  final String name;
+  final String mime;
+  final int size;
+
+  factory BriefAttachment.fromJson(Map<String, dynamic> j) => BriefAttachment(
+        id: j['id'] as String,
+        name: j['name'] as String,
+        mime: j['mime'] as String,
+        size: (j['size'] as num).toInt(),
       );
 }

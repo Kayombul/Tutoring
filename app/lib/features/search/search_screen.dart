@@ -398,7 +398,9 @@ class _TutorCard extends StatelessWidget {
             Expanded(
               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                 Row(children: [
-                  Expanded(child: Text(tutor.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700))),
+                  Flexible(child: Text(tutor.name, style: const TextStyle(fontSize: 15.5, fontWeight: FontWeight.w700), overflow: TextOverflow.ellipsis)),
+                  if (tutor.hasProBadge) const ProBadge(),
+                  const Spacer(),
                   if (tutor.occupied) const StatusPill('in_progress'),
                 ]),
                 const SizedBox(height: 4),

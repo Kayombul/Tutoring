@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
+import '../../core/entitlements_controller.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
@@ -81,7 +82,9 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   Future<void> _pickAttachment() async {
     final r = await FilePicker.platform.pickFiles(
       type: FileType.custom,
-      allowedExtensions: kAttachmentExtensions,
+      // Offer only what this account may actually send, so a free user is not invited
+      // to pick a .docx that the server will then refuse.
+      allowedExtensions: context.read<EntitlementsController>().value.allowedExtensions,
       withData: true,
     );
     final f = r?.files.single;

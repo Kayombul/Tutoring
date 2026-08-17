@@ -4,6 +4,7 @@ import { toBigId } from '../common/ids';
 import { SendMessageDto } from './dto/send-message.dto';
 import { ListMessagesDto } from './dto/list-messages.dto';
 import { Prisma } from '../generated/prisma/client';
+import { EntitlementsService } from '../subscriptions/entitlements/entitlements.service';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
@@ -19,6 +20,7 @@ export class MessagesService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly entitlements: EntitlementsService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -77,7 +79,11 @@ export class MessagesService {
     const uid = toBigId(userId);
     const sid = toBigId(sessionId, 'sessionId');
     await this.assertParticipant(uid, sid);
-    return this.attachments.store(sessionId, file);
+    return this.attachments.store(sessionId, file, {
+      entitlements: await this.entitlements.resolve(userId),
+      senderId: uid,
+      thread: { kind: 'session', id: sid },
+    });
   }
 
   /** Stream one message's attachment bytes. Participants only. */

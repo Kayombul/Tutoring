@@ -8,11 +8,27 @@ import 'config.dart';
 
 /// Thrown for any non-2xx API response. [message] is safe to show to users.
 class ApiException implements Exception {
-  ApiException(this.statusCode, this.message);
+  ApiException(this.statusCode, this.message, {this.code, this.requiredTier, this.reason});
 
   /// The HTTP status, or [networkFailure] when the request never completed at all.
   final int statusCode;
   final String message;
+
+  /// Machine-readable error code from the server, when it sends one (e.g.
+  /// `ENTITLEMENT_REQUIRED`). Present so the UI can react to *why* something failed rather
+  /// than pattern-matching the human message, which is free to change.
+  final String? code;
+
+  /// For [isEntitlementRequired]: the plan tier that would allow what was just refused.
+  /// Sent by the server rather than inferred here — the app must not guess which plan to
+  /// sell, especially since the right answer differs for students and tutors.
+  final String? requiredTier;
+
+  /// Which rule refused, e.g. `file_too_large_for_tier`, `daily_limit_reached`.
+  final String? reason;
+
+  /// A refusal the user can act on by upgrading, as opposed to one they cannot.
+  bool get isEntitlementRequired => code == 'ENTITLEMENT_REQUIRED';
 
   /// Sentinel [statusCode] for a request that timed out or never reached the server,
   /// so there is no real HTTP status to report. Distinguishable from any 4xx/5xx.
@@ -233,6 +249,9 @@ class ApiClient {
 
   ApiException _errorFrom(http.Response res) {
     String message = 'Something went wrong (${res.statusCode})';
+    String? code;
+    String? requiredTier;
+    String? reason;
     try {
       final json = jsonDecode(res.body);
       final m = json['message'];
@@ -241,7 +260,14 @@ class ApiClient {
       } else if (m is String) {
         message = m;
       }
+      // Structured refusals (Nest puts the thrown object at the body root) carry enough for
+      // the UI to offer a specific upgrade instead of a dead end.
+      if (json is Map<String, dynamic>) {
+        code = json['code'] as String?;
+        requiredTier = json['requiredTier'] as String?;
+        reason = json['reason'] as String?;
+      }
     } catch (_) {/* non-JSON body */}
-    return ApiException(res.statusCode, message);
+    return ApiException(res.statusCode, message, code: code, requiredTier: requiredTier, reason: reason);
   }
 }

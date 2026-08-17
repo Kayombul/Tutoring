@@ -39,13 +39,13 @@ describe('Subscriptions / mobile money (e2e)', () => {
     u[key] = { token: r.body.accessToken, id: r.body.user.id };
   };
   const subStatus = async (id: string) =>
-    (await db.query(`SELECT status FROM subscription WHERE tutor_id=$1`, [id])).rows[0]?.status;
+    (await db.query(`SELECT status FROM subscription WHERE user_id=$1`, [id])).rows[0]?.status;
   const cacheState = async (id: string) =>
     (await db.query(`SELECT subscription_state FROM tutor_profile WHERE user_id=$1`, [id])).rows[0]?.subscription_state;
   const latestPendingRef = async (id: string) =>
     (
       await db.query(
-        `SELECT external_ref FROM payment_transaction WHERE tutor_id=$1 AND status='pending' ORDER BY id DESC LIMIT 1`,
+        `SELECT external_ref FROM payment_transaction WHERE user_id=$1 AND status='pending' ORDER BY id DESC LIMIT 1`,
         [id],
       )
     ).rows[0]?.external_ref as string;
@@ -114,7 +114,7 @@ describe('Subscriptions / mobile money (e2e)', () => {
     // timezone (which on a dev box tracks the host OS and can disagree with the app's
     // UTC-pinned Prisma connection near local midnight, making this fixture flaky).
     await db.query(
-      `UPDATE subscription SET renewal_date=((now() AT TIME ZONE 'UTC') - interval '1 day')::date WHERE tutor_id=$1`,
+      `UPDATE subscription SET renewal_date=((now() AT TIME ZONE 'UTC') - interval '1 day')::date WHERE user_id=$1`,
       [u.tutor.id],
     );
     const result = (await sweep(u.student.token).expect(200)).body;
@@ -129,7 +129,7 @@ describe('Subscriptions / mobile money (e2e)', () => {
 
   it('expires when the grace window lapses and drops out of search, then reactivates', async () => {
     await db.query(
-      `UPDATE subscription SET status='grace', grace_until=((now() AT TIME ZONE 'UTC') - interval '1 day')::date WHERE tutor_id=$1`,
+      `UPDATE subscription SET status='grace', grace_until=((now() AT TIME ZONE 'UTC') - interval '1 day')::date WHERE user_id=$1`,
       [u.tutor.id],
     );
     await db.query(`UPDATE tutor_profile SET subscription_state='grace' WHERE user_id=$1`, [u.tutor.id]);

@@ -1,5 +1,6 @@
 import {
   Body,
+  Delete,
   Controller,
   Get,
   HttpCode,
@@ -110,5 +111,45 @@ export class TutoringRequestsController {
   @Get('interests/:interestId/messages')
   listMessages(@CurrentUser() user: AuthUser, @Param('interestId') interestId: string) {
     return this.requests.listRequestMessages(user.userId, interestId);
+  }
+
+  // --- brief attachments (URGENT_BUGS item 14, Student+) ---
+
+  @Post(':id/attachments')
+  @HttpCode(201)
+  @UseInterceptors(FileInterceptor('file', { limits: { fileSize: ATTACHMENT_MULTER_CEILING_BYTES } }))
+  addBriefAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @UploadedFile() file: Express.Multer.File,
+  ) {
+    return this.requests.addRequestAttachment(user.userId, id, file);
+  }
+
+  @Delete(':id/attachments/:attachmentId')
+  removeBriefAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+  ) {
+    return this.requests.removeRequestAttachment(user.userId, id, attachmentId);
+  }
+
+  @Get(':id/attachments/:attachmentId')
+  async briefAttachment(
+    @CurrentUser() user: AuthUser,
+    @Param('id') id: string,
+    @Param('attachmentId') attachmentId: string,
+    @Res() res: Response,
+  ): Promise<void> {
+    const obj = await this.requests.getBriefAttachment(user.userId, id, attachmentId);
+    res.set({
+      'Content-Type': obj.contentType,
+      'Content-Length': String(obj.body.length),
+      'Content-Disposition': MessageAttachmentsService.contentDisposition(obj.filename),
+      'Cache-Control': 'private, max-age=300',
+      'X-Content-Type-Options': 'nosniff',
+    });
+    res.send(obj.body);
   }
 }

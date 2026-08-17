@@ -12,23 +12,30 @@ import { CreateTutoringRequestDto } from './dto/create-tutoring-request.dto';
 import { ListMyTutoringRequestsDto } from './dto/list-my-tutoring-requests.dto';
 import { SearchTutoringRequestsDto } from './dto/search-tutoring-requests.dto';
 import { SendRequestMessageDto } from './dto/send-request-message.dto';
+import { EntitlementsService } from '../subscriptions/entitlements/entitlements.service';
 import { MessageAttachmentsService, StoredAttachment } from '../storage/message-attachments.service';
 import type { NamedStoredObject } from '../storage/message-attachments.service';
 import { NotificationsService } from '../notifications/notifications.service';
 
 const requestInclude = {
   course: true,
+  tutoring_request_attachment: { orderBy: { id: 'asc' as const } },
   request_interest: {
     include: { app_user: { select: { id: true, name: true } } },
     orderBy: { created_at: 'asc' as const },
   },
 } as const;
 
+/** How many files one brief may carry. Not a tier lever — a cap that keeps a request
+ *  readable and its storage bounded. Tiers decide *whether* you can attach, not how many. */
+const MAX_REQUEST_ATTACHMENTS = 5;
+
 @Injectable()
 export class TutoringRequestsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly attachments: MessageAttachmentsService,
+    private readonly entitlements: EntitlementsService,
     private readonly notifications: NotificationsService,
   ) {}
 
@@ -361,6 +368,105 @@ export class TutoringRequestsService {
     return this.mapRequestMessage(message);
   }
 
+
+  // --- brief attachments (URGENT_BUGS item 14, Student+) ---
+
+  /**
+   * Attach a file to one's own open request.
+   *
+   * Paid-only, unlike chat attachments: request attachments are new in this feature, so
+   * gating them takes nothing away from anyone. The upload itself still runs through
+   * MessageAttachmentsService so size/type validation and storage handling are inherited
+   * rather than reimplemented here.
+   */
+  async addRequestAttachment(
+    userId: string,
+    requestId: string,
+    file?: Express.Multer.File,
+  ) {
+    const uid = toBigId(userId);
+    const rid = toBigId(requestId, 'requestId');
+
+    const req = await this.prisma.tutoring_request.findUnique({
+      where: { id: rid },
+      select: { student_id: true, closed_at: true, _count: { select: { tutoring_request_attachment: true } } },
+    });
+    if (!req) throw new NotFoundException('Request not found');
+    if (req.student_id !== uid) {
+      throw new ForbiddenException('Only the student who posted this request can attach files');
+    }
+    if (req.closed_at) {
+      throw new BadRequestException('This request is closed');
+    }
+    if (req._count.tutoring_request_attachment >= MAX_REQUEST_ATTACHMENTS) {
+      throw new BadRequestException(`A request can carry at most ${MAX_REQUEST_ATTACHMENTS} files`);
+    }
+
+    const entitlements = await this.entitlements.assertCan(userId, 'canAttachToRequests');
+    const stored = await this.attachments.store(`request-${requestId}`, file, {
+      entitlements,
+      senderId: uid,
+      // Per-thread-per-day counting is a chat concept; a brief is capped by
+      // MAX_REQUEST_ATTACHMENTS instead. Point at the request's own id so the count, if it
+      // ever runs, is scoped to something real rather than to an unrelated thread.
+      thread: { kind: 'request', id: rid },
+    });
+
+    const row = await this.prisma.tutoring_request_attachment.create({
+      data: {
+        tutoring_request_id: rid,
+        attachment_key: stored.key,
+        attachment_name: stored.name,
+        attachment_mime: stored.mime,
+        attachment_size: stored.size,
+      },
+    });
+    return { id: row.id.toString(), name: row.attachment_name, mime: row.attachment_mime, size: row.attachment_size };
+  }
+
+  /**
+   * Stream one brief attachment's bytes.
+   *
+   * The student who posted it may always open their own file. Anyone else is a tutor
+   * previewing someone's brief, which is the Tutor Pro benefit — gated here rather than at
+   * the listing, so a Standard tutor can still see that attachments exist and know what
+   * upgrading would buy.
+   */
+  async getBriefAttachment(userId: string, requestId: string, attachmentId: string): Promise<NamedStoredObject> {
+    const uid = toBigId(userId);
+    const rid = toBigId(requestId, 'requestId');
+
+    const row = await this.prisma.tutoring_request_attachment.findUnique({
+      where: { id: toBigId(attachmentId, 'attachmentId') },
+      include: { tutoring_request: { select: { id: true, student_id: true } } },
+    });
+    if (!row || row.tutoring_request.id !== rid) {
+      throw new NotFoundException('Attachment not found');
+    }
+    if (row.tutoring_request.student_id !== uid) {
+      await this.entitlements.assertCan(userId, 'canPreviewRequestAttachments');
+    }
+    return this.attachments.getNamedObject(row.attachment_key, row.attachment_name);
+  }
+
+  /** Remove one's own attachment from an open request. */
+  async removeRequestAttachment(userId: string, requestId: string, attachmentId: string) {
+    const uid = toBigId(userId);
+    const rid = toBigId(requestId, 'requestId');
+    const row = await this.prisma.tutoring_request_attachment.findUnique({
+      where: { id: toBigId(attachmentId, 'attachmentId') },
+      include: { tutoring_request: { select: { id: true, student_id: true } } },
+    });
+    if (!row || row.tutoring_request.id !== rid) {
+      throw new NotFoundException('Attachment not found');
+    }
+    if (row.tutoring_request.student_id !== uid) {
+      throw new ForbiddenException('Not your request');
+    }
+    await this.prisma.tutoring_request_attachment.delete({ where: { id: row.id } });
+    return { ok: true };
+  }
+
   /** Validate + store a file for this thread. Same two-sided gate as send. */
   async uploadRequestAttachment(
     userId: string,
@@ -370,7 +476,11 @@ export class TutoringRequestsService {
     const uid = toBigId(userId);
     const iid = toBigId(interestId, 'interestId');
     await this.assertRequestMessageParticipant(uid, iid);
-    return this.attachments.store(interestId, file);
+    return this.attachments.store(interestId, file, {
+      entitlements: await this.entitlements.resolve(userId),
+      senderId: uid,
+      thread: { kind: 'request', id: iid },
+    });
   }
 
   /** Stream one request message's attachment bytes. Same two-sided gate as send. */
@@ -453,6 +563,12 @@ export class TutoringRequestsService {
     closed_at: Date | null;
     created_at: Date;
     year_of_study?: number | null;
+    tutoring_request_attachment?: {
+      id: bigint;
+      attachment_name: string;
+      attachment_mime: string;
+      attachment_size: number;
+    }[];
     request_interest: { id: bigint; app_user: { id: bigint; name: string } }[];
   }) {
     return {
@@ -464,6 +580,15 @@ export class TutoringRequestsService {
       closedAt: r.closed_at ? r.closed_at.toISOString() : null,
       createdAt: r.created_at.toISOString(),
       yearOfStudy: r.year_of_study ?? null,
+      // Metadata always; the bytes are a separate, separately-authorized call. A tutor may
+      // see THAT a brief has an assignment sheet before deciding to express interest —
+      // opening it is the Tutor Pro benefit (item 14, Task 8).
+      attachments: (r.tutoring_request_attachment ?? []).map((a) => ({
+        id: a.id.toString(),
+        name: a.attachment_name,
+        mime: a.attachment_mime,
+        size: a.attachment_size,
+      })),
       interestedTutors: r.request_interest.map((ri) => ({
         interestId: ri.id.toString(),
         tutor: { id: ri.app_user.id.toString(), name: ri.app_user.name, averageRating: 0, reviewCount: 0 },

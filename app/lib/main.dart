@@ -6,6 +6,7 @@ import 'app.dart';
 import 'auth/auth_service.dart';
 import 'core/api_client.dart';
 import 'core/config.dart';
+import 'core/entitlements_controller.dart';
 import 'core/peer_api.dart';
 import 'router/app_router.dart';
 import 'theme/theme_controller.dart';
@@ -18,7 +19,9 @@ Future<void> main() async {
   if (kDebugMode) debugPrint('[PeerTute] API base URL: ${AppConfig.apiBaseUrl}');
   final prefs = await SharedPreferences.getInstance();
   final api = ApiClient(prefs);
+  final peerApi = PeerApi(api);
   final auth = AuthService(api);
+  final entitlements = EntitlementsController(peerApi);
   final theme = ThemeController(prefs);
   await theme.load();
   final router = createRouter(auth);
@@ -27,9 +30,10 @@ Future<void> main() async {
     MultiProvider(
       providers: [
         Provider<ApiClient>.value(value: api),
-        Provider<PeerApi>.value(value: PeerApi(api)),
+        Provider<PeerApi>.value(value: peerApi),
         ChangeNotifierProvider<AuthService>.value(value: auth),
         ChangeNotifierProvider<ThemeController>.value(value: theme),
+        ChangeNotifierProvider<EntitlementsController>.value(value: entitlements),
       ],
       child: PeerTuteApp(router: router),
     ),
