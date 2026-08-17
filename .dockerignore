@@ -1,0 +1,19 @@
+# Everything the image never needs. Keeping this tight matters most for app/ — the Flutter
+# build output alone is larger than the entire API image.
+**/node_modules
+**/dist
+**/build
+app/
+admin/
+documentation/
+uml/
+graphify-out/
+.dev/
+.claude/
+.serena/
+.git
+**/.env
+**/*.md
+**/*.txt
+api/test
+api/src/generated

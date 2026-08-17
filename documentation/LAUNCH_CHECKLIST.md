@@ -100,7 +100,10 @@ other tracks are blocked behind them.
 device only through an `adb reverse` tunnel to the dev machine. A published app built as-is talks
 to nothing.
 
-- [ ] Write the deployment config for the chosen host (API service + Postgres).
+- [x] **Write the deployment config** — done 2026-08-17. `Dockerfile`, `railway.json` and
+      `.dockerignore` at the repo root; step-by-step in `DEPLOY_RAILWAY.md`, including every
+      env var with the ones that must NOT be set. Not yet built (no Docker locally), so the
+      first real `docker build` happens on Railway.
 - [ ] Set every production env var. Working from `.env.example`, the ones that **must not** ship
       at their dev defaults:
       - `JWT_ACCESS_SECRET`, `JWT_REFRESH_SECRET`, `JWT_GOOGLE_PENDING_SECRET`,

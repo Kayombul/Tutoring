@@ -56,7 +56,10 @@ async function bootstrap() {
   }
 
   const port = config.get<number>('PORT') ?? 3000;
-  await app.listen(port);
+  // Bind explicitly to 0.0.0.0. Inside a container the default bind can resolve to loopback,
+  // which leaves the process healthy but unreachable from the platform's router — the health
+  // check then fails and the deploy rolls back with no error in the app's own logs.
+  await app.listen(port, '0.0.0.0');
   // eslint-disable-next-line no-console
   console.log(`PeerTute API listening on http://localhost:${port}/api`);
 }
