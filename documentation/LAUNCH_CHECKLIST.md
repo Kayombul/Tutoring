@@ -54,6 +54,14 @@ depends on it, it is worth an hour of a Zambian commercial lawyer's time._
 These cannot be delegated to an agent. Several have multi-day or multi-week waits, and three
 other tracks are blocked behind them.
 
+> **See `LAUNCH_TRACK_A_RUNBOOK.md`** for the step-by-step version: exact commands, what each
+> item unblocks, what an agent can pick up the moment it completes, and the data-safety
+> inventory read off the schema.
+>
+> Two items below are already settled and need no action: **target API level** (Flutter defaults
+> to SDK 36, meeting Play's 2026-08-31 requirement for new apps) and **gitignoring the signing
+> secrets** (`key.properties`, `*.jks`, `*.keystore` are all covered).
+
 - [ ] **PACRA business-name registration** — in progress as of 2026-08-06. Blocks pawaPay
       credentials, which blocks all real payment collection.
 - [ ] **Buy a domain** PeerTute controls. Blocks *two* separate things:

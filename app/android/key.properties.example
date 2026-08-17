@@ -1,0 +1,14 @@
+# Copy to key.properties (gitignored) after generating the upload keystore.
+#
+# app/android/app/build.gradle.kts reads this file and falls back to DEBUG SIGNING when it is
+# missing — silently. A release build without it produces an artifact Play will reject, and
+# nothing in the build output says so. If a release upload is rejected as debug-signed, this
+# file not existing is the first thing to check.
+#
+# storeFile is resolved relative to app/android/, so the default below expects the keystore at
+# app/android/upload-keystore.jks.
+
+storePassword=
+keyPassword=
+keyAlias=upload
+storeFile=upload-keystore.jks
