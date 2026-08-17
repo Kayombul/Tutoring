@@ -14,6 +14,17 @@ const DB_URL =
 const password = 'SuperSecret123';
 const tag = `grpsearch_${Date.now()}`;
 
+/**
+ * A unique, letters-only name.
+ *
+ * The account-field guards added for URGENT_BUGS item 4 reject any name containing digits or
+ * symbols, so the usual `thing${i}_${random}` fixture pattern is a 400 at signup. Digits are
+ * mapped to letters rather than dropped, so the value stays unique.
+ */
+const uniqueName = (prefix: string) =>
+  prefix +
+  Math.random().toString(36).slice(2).replace(/[0-9]/g, (d) => String.fromCharCode(97 + Number(d)));
+
 describe('Group sessions — browse + detail (e2e)', () => {
   let db: Client;
   let token: string;
@@ -47,7 +58,7 @@ describe('Group sessions — browse + detail (e2e)', () => {
     );
     const id = gs.rows[0].id as string;
     for (let i = 0; i < opts.seatCount; i++) {
-      const s = await signup(`seat${i}_${Math.random().toString(36).slice(2)}`);
+      const s = await signup(uniqueName('Seat'));
       await db.query(
         `INSERT INTO group_session_participant (group_session_id, student_id) VALUES ($1,$2)`,
         [id, s.id],

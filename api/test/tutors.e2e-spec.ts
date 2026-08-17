@@ -188,33 +188,52 @@ describe('Tutor search (e2e)', () => {
 
   const get = (path: string) => request(BASE).get(path).set('Authorization', `Bearer ${token}`);
 
+  /**
+   * The ids from a search response that belong to THIS run.
+   *
+   * courseId1/courseId2 come from the shared seeded catalog, not from per-run fixtures, so
+   * any genuinely approved tutor in the dev database also matches these queries. Asserting
+   * absolute totals here made the suite depend on the database being empty of real accounts,
+   * which it never is. Filtering to our own fixtures keeps every assertion about the search
+   * behaviour under test.
+   */
+  const mineIn = (body: { items: { id: string }[] }) => {
+    const own = new Set(Object.values(tutors));
+    return body.items.map((i) => i.id).filter((id) => own.has(id));
+  };
+
   it('requires auth', () => request(BASE).get('/api/tutors').expect(401));
 
   it('finds eligible tutors for a course, rating-ranked, excluding unverified', async () => {
-    const r = await get(`/api/tutors?courseId=${courseId1}`).expect(200);
-    const ids = r.body.items.map((i: { id: string }) => i.id);
-    expect(r.body.total).toBe(4); // T1, T2, T3, T6 (not the unverified T5)
-    expect(ids).not.toContain(tutors.T5);
-    expect(r.body.items[0].id).toBe(tutors.T2); // 5★ ranks first
-    expect(r.body.items[0].averageRating).toBe(5);
+    const r = await get(`/api/tutors?courseId=${courseId1}&pageSize=100`).expect(200);
+    const mine = mineIn(r.body);
+    expect(mine.sort()).toEqual([tutors.T1, tutors.T2, tutors.T3, tutors.T6].sort());
+    expect(mine).not.toContain(tutors.T5); // unverified
+    // T2 holds the only 5★ review in this run, so it must lead our own tutors.
+    expect(mineIn(r.body)[0]).toBe(tutors.T2);
+    const t2 = r.body.items.find((i: { id: string }) => i.id === tutors.T2);
+    expect(t2.averageRating).toBe(5);
   });
 
   it('flags an in-session tutor as occupied and excludes with availableOnly', async () => {
-    const all = await get(`/api/tutors?courseId=${courseId1}`).expect(200);
+    const all = await get(`/api/tutors?courseId=${courseId1}&pageSize=100`).expect(200);
     expect(all.body.items.find((i: { id: string }) => i.id === tutors.T3).occupied).toBe(true);
 
-    const avail = await get(`/api/tutors?courseId=${courseId1}&availableOnly=true`).expect(200);
-    expect(avail.body.total).toBe(3); // T1, T2, T6 (T3 occupied)
-    expect(avail.body.items.map((i: { id: string }) => i.id)).not.toContain(tutors.T3);
+    const avail = await get(`/api/tutors?courseId=${courseId1}&availableOnly=true&pageSize=100`).expect(200);
+    expect(mineIn(avail.body).sort()).toEqual([tutors.T1, tutors.T2, tutors.T6].sort());
+    expect(mineIn(avail.body)).not.toContain(tutors.T3); // occupied
   });
 
   it('filters by rate', async () => {
     // minRate=150: T2 (default 200), T3 (default 300), and T6 (default_rate 200 >= 150).
-    await get(`/api/tutors?courseId=${courseId1}&minRate=150`).expect(200).then((r) => expect(r.body.total).toBe(3));
+    await get(`/api/tutors?courseId=${courseId1}&minRate=150&pageSize=100`)
+      .expect(200)
+      .then((r) => expect(mineIn(r.body).sort()).toEqual([tutors.T2, tutors.T3, tutors.T6].sort()));
     // maxRate=150: T1 (default 100 <= 150) and T6 (online_rate 20 <= 150).
-    await get(`/api/tutors?courseId=${courseId1}&maxRate=150`).expect(200).then((r) => {
-      expect(r.body.total).toBe(2);
-      expect(r.body.items[0].id).toBe(tutors.T1); // both unrated, T1 < T6 alphabetically
+    await get(`/api/tutors?courseId=${courseId1}&maxRate=150&pageSize=100`).expect(200).then((r) => {
+      const mine = mineIn(r.body);
+      expect(mine.sort()).toEqual([tutors.T1, tutors.T6].sort());
+      expect(mine[0]).toBe(tutors.T1); // both unrated, T1 < T6 alphabetically
     });
   });
 
@@ -299,13 +318,18 @@ describe('Tutor search (e2e)', () => {
   it('rejects an unknown experienceLevel value (400)', () =>
     get(`/api/tutors?courseId=${courseId2}&experienceLevel=legendary`).expect(400));
 
-  it('paginates', () =>
-    get(`/api/tutors?courseId=${courseId1}&pageSize=1&page=1`)
-      .expect(200)
-      .then((r) => {
-        expect(r.body.items).toHaveLength(1);
-        expect(r.body.total).toBe(4);
-      }));
+  it('paginates', async () => {
+    // Mechanics, not a global total: the catalog is shared with real accounts, so `total`
+    // counts them too. What matters is that a page holds one item and page 2 is a different
+    // tutor from page 1.
+    const first = await get(`/api/tutors?courseId=${courseId1}&pageSize=1&page=1`).expect(200);
+    expect(first.body.items).toHaveLength(1);
+    expect(first.body.total).toBeGreaterThanOrEqual(4); // at least this run's four eligible
+
+    const second = await get(`/api/tutors?courseId=${courseId1}&pageSize=1&page=2`).expect(200);
+    expect(second.body.items).toHaveLength(1);
+    expect(second.body.items[0].id).not.toBe(first.body.items[0].id);
+  });
 
   it('returns a tutor detail with specializations and reviews', () =>
     get(`/api/tutors/${tutors.T2}`)
