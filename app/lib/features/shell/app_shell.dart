@@ -8,6 +8,7 @@ import '../../core/peer_api.dart';
 import '../../core/push_service.dart';
 import '../messages/messages_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../onboarding/onboarding_guide.dart';
 import '../profile/profile_screen.dart';
 import '../search/create_request_screen.dart';
 import '../search/search_screen.dart';
@@ -45,6 +46,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final entitlements = context.read<EntitlementsController>();
     entitlements.clear();
     unawaited(entitlements.refresh());
+
+    // First-run walkthrough. Deferred to after the first frame so it opens over a drawn shell
+    // rather than a blank screen, and so the user can see what is being described.
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      final auth = context.read<AuthService>();
+      final user = auth.user;
+      if (user == null) return;
+      unawaited(OnboardingGuide.showIfFirstTime(
+        context,
+        userId: user.id,
+        role: auth.activeRole,
+      ));
+    });
     _refreshUnreadCount();
     // No existing screen polls at this level — added specifically because push notifications
     // alone can't update an in-foreground badge, and push isn't live until Firebase is

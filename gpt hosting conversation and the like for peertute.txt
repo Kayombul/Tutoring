@@ -1,0 +1,34 @@
+Yeah bro. If you're asking “how much money do I need to get this whole system online?”, for your 100–1,000 users, I'd budget it like this.
+
+💰 Initial + monthly cost
+Item	Initial	Monthly
+Google Play Console	Already paid ✅	$0
+.com domain	~$10–20	—
+Backend VPS	—	~€5–15
+PostgreSQL	—	$0 if self-hosted
+Cloudflare R2	—	~$0 initially
+Admin web hosting	—	$0
+Cloudflare DNS/SSL	—	$0
+Backups	—	~$2–5
+Push notifications	—	$0 initially
+Estimated total	~$10–20	~$8–25/month
+
+Cloudflare's current R2 pricing has no egress bandwidth charges, which is particularly useful for your attachment-heavy application. Static files on Cloudflare Pages are also free, so your admin console doesn't need another hosting bill initially.
+
+So I'd personally budget:
+
+First month: ~$30–50
+
+Then:
+
+~$10–25/month afterward.
+
+That's assuming we're talking about a normal launch with 100–1,000 users—not thousands of simultaneous users and huge amounts of video.
+
+And because you've already paid the Google Play $25 registration fee, you don't need to include that again; Google confirms it's a one-time fee.
+
+⚠️ One important caveat
+
+The VPS price is the biggest variable. Hetzner changed its cloud pricing for new orders in June 2026, so I wouldn't use the old €4.50 figures you might see in older tutorials.
+
+If you want, I can now give you a specific “buy these exact services” setup, including the cheapest sensible Hetzner server, domain registrar, Cloudflare configuration, database, R2 storage and backup—and calculate the total in Zambian Kwacha (ZMW).
