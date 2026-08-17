@@ -108,7 +108,7 @@ const CAPABILITY_MIN_TIER: Record<Capability, plan_tier> = {
  * missed prompt, not an exception. Revoking features mid-grace would defeat the window's
  * entire purpose.
  */
-const ENTITLING_STATUSES: readonly subscription_status[] = [
+export const ENTITLING_STATUSES: readonly subscription_status[] = [
   subscription_status.active,
   subscription_status.trial,
   subscription_status.grace,

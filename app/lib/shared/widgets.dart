@@ -712,6 +712,32 @@ void showError(BuildContext context, Object error) {
     ));
 }
 
+/// The Tutor Pro mark, shown next to a tutor's name wherever they appear.
+///
+/// Small and non-competitive on purpose: Pro is a professional-tools tier, and Pro tutors do
+/// not rank higher, so a badge that shouted would imply an advantage the product does not
+/// actually give students.
+class ProBadge extends StatelessWidget {
+  const ProBadge({super.key});
+
+  @override
+  Widget build(BuildContext context) => Container(
+        margin: const EdgeInsets.only(left: 6),
+        padding: const EdgeInsets.symmetric(horizontal: 6, vertical: 1),
+        decoration: BoxDecoration(
+          color: AppColors.teal.withValues(alpha: 0.14),
+          borderRadius: BorderRadius.circular(4),
+        ),
+        child: Text('PRO',
+            style: TextStyle(
+              fontSize: 10,
+              fontWeight: FontWeight.w800,
+              letterSpacing: 0.5,
+              color: AppColors.tealDark,
+            )),
+      );
+}
+
 /// Human name for a plan tier. Kept in one place so the app never shows a raw enum value.
 String planTierLabel(String tier) => switch (tier) {
       'student_plus' => 'Student+',

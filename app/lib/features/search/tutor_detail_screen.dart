@@ -61,6 +61,7 @@ class _TutorDetailScreenState extends State<TutorDetailScreen> {
                   const SizedBox(width: 6),
                   Icon(Icons.verified_rounded, size: 19, color: AppColors.teal),
                 ],
+                if (t.hasProBadge) const ProBadge(),
               ]),
               if (t.university != null)
                 Text(t.university!.name, style: TextStyle(color: AppColors.inkSoft)),

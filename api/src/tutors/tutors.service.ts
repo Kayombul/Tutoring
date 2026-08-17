@@ -1,6 +1,10 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
+import {
+  ENTITLING_STATUSES,
+  EntitlementsService,
+} from '../subscriptions/entitlements/entitlements.service';
 import { SearchTutorsDto } from './dto/search-tutors.dto';
 import { Prisma, session_status } from '../generated/prisma/client';
 import { AnalyticsService } from '../analytics/analytics.service';
@@ -22,6 +26,7 @@ interface SearchRow {
   occupied: boolean;
   total_count: number;
   completed_session_count: number;
+  has_pro_badge: boolean;
 }
 
 @Injectable()
@@ -31,6 +36,7 @@ export class TutorsService {
   constructor(
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
+    private readonly entitlements: EntitlementsService,
   ) {}
 
   /**
@@ -130,11 +136,19 @@ export class TutorsService {
           SELECT 1 FROM booking_session bs
           WHERE bs.tutor_id = u.id AND bs.status = 'in_progress'
         )                                                 AS occupied,
+        -- Pro badge. Search is one raw query by design, so this cannot call
+        -- EntitlementsService per row; the entitling-status list is interpolated from that
+        -- service instead of being retyped here, so the two cannot drift.
+        (sub.plan = 'tutor_pro' AND sub.status IN (${Prisma.join(
+          ENTITLING_STATUSES.map((st) => Prisma.sql`${st}::subscription_status`),
+          ', ',
+        )}))                                              AS has_pro_badge,
         COUNT(*) OVER()::int                              AS total_count
       FROM tutor_profile tp
       JOIN app_user u ON u.id = tp.user_id
       LEFT JOIN university univ ON univ.id = tp.university_id
       LEFT JOIN meetup_location pml ON pml.id = tp.preferred_meetup_location_id
+      LEFT JOIN subscription sub ON sub.user_id = u.id
       LEFT JOIN (
         SELECT target_id, AVG(rating)::float AS avg_rating, COUNT(*)::int AS review_count
         FROM review GROUP BY target_id
@@ -167,6 +181,10 @@ export class TutorsService {
         completedSessionCount: r.completed_session_count,
         experienceLevel: this.tierForCompletedSessions(r.completed_session_count),
         occupied: r.occupied,
+        // Ranking is deliberately untouched: Pro buys a badge, not a better position.
+        // Paid search order on a two-sided marketplace steers students by who paid, which
+        // is a fairness question that needs its own design pass (see the design doc).
+        hasProBadge: r.has_pro_badge ?? false,
       })),
       page: dto.page,
       pageSize: dto.pageSize,
@@ -236,6 +254,7 @@ export class TutorsService {
       bio: tp.bio,
       verificationState: tp.verification_state,
       subscriptionState: tp.subscription_state,
+      hasProBadge: (await this.entitlements.resolve(tp.user_id.toString())).hasProBadge,
       occupied: occupiedSession != null,
       averageRating:
         agg._avg.rating == null ? 0 : Math.round(Number(agg._avg.rating) * 100) / 100,

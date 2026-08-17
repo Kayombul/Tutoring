@@ -88,6 +88,7 @@ class TutorSummary {
   TutorSummary({
     required this.id,
     required this.name,
+    this.hasProBadge = false,
     required this.university,
     required this.defaultRate,
     required this.defaultHours,
@@ -103,6 +104,9 @@ class TutorSummary {
   });
   final String id;
   final String name;
+
+  /// Tutor Pro. A badge only — Pro deliberately does not affect search ranking.
+  final bool hasProBadge;
   final Ref? university;
   final double? defaultRate;
   final int? defaultHours;
@@ -121,6 +125,7 @@ class TutorSummary {
   factory TutorSummary.fromJson(Map<String, dynamic> j) => TutorSummary(
         id: j['id'] as String,
         name: j['name'] as String,
+        hasProBadge: j['hasProBadge'] as bool? ?? false,
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
@@ -344,6 +349,7 @@ class TutorDetail {
   TutorDetail({
     required this.id,
     required this.name,
+    this.hasProBadge = false,
     required this.university,
     required this.defaultRate,
     required this.defaultHours,
@@ -361,6 +367,9 @@ class TutorDetail {
   });
   final String id;
   final String name;
+
+  /// Tutor Pro badge.
+  final bool hasProBadge;
   final Ref? university;
   final double? defaultRate;
   final int? defaultHours;
@@ -379,6 +388,7 @@ class TutorDetail {
   factory TutorDetail.fromJson(Map<String, dynamic> j) => TutorDetail(
         id: j['id'] as String,
         name: j['name'] as String,
+        hasProBadge: j['hasProBadge'] as bool? ?? false,
         university: j['university'] == null ? null : Ref.fromJson(j['university'] as Map<String, dynamic>),
         defaultRate: (j['defaultRate'] as num?)?.toDouble(),
         defaultHours: j['defaultHours'] as int?,
