@@ -1,0 +1,10 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Adaptive-icon background: the same left-to-right teal gradient the in-app brand mark uses
+     (AppColors.teal -> AppColors.tealDark). angle="0" is left-to-right, matching Flutter's
+     default LinearGradient axis, so the launcher icon and the sign-in header agree. -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <gradient
+        android:startColor="#0E8074"
+        android:endColor="#0B615A"
+        android:angle="0" />
+</shape>
