@@ -48,10 +48,20 @@ export class ReviewsService {
     if (!isStudent && !isTutor) {
       throw new ForbiddenException('You are not a participant in this session');
     }
-    if (session.status !== session_status.closed) {
-      throw new ConflictException(
-        'You can only review a completed, payment-acknowledged session',
-      );
+    // `completed` counts, not just `closed`.
+    //
+    // The original rule required payment acknowledgement first. URGENT_BUGS item 9 then made
+    // the app show the rating sheet the moment a session ends — including the 30-minute
+    // auto-end, which leaves the session `completed` and may never reach `closed` if neither
+    // side acknowledges payment. The two rules together produced a rating screen that offered
+    // stars and then refused the submission with a 409 (found during the two-device run).
+    //
+    // The session demonstrably happened — the timer ran — so the rating is honest whether or
+    // not the money has been confirmed. Payment acknowledgement is a separate ledger and
+    // should not gate feedback that the UI has already invited.
+    const reviewable: session_status[] = [session_status.completed, session_status.closed];
+    if (!reviewable.includes(session.status)) {
+      throw new ConflictException('You can only review a session that has ended');
     }
 
     const targetId = isStudent ? session.tutor_id : session.student_id;

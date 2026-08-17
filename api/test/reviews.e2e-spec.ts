@@ -79,6 +79,15 @@ describe('Reviews (e2e)', () => {
     await db.end();
   });
 
+  // Regression for the two-device run: item 9 shows the rating sheet as soon as a session
+  // ends, including the auto-end path, which leaves it `completed` and possibly never
+  // `closed`. Requiring payment acknowledgement first made that sheet refuse its own submit.
+  it('accepts a review on a completed session that was never payment-acknowledged', async () => {
+    const id = (await post('/api/bookings', studentTok, { tutorId, courseId }).expect(201)).body.id;
+    await db.query(`UPDATE booking_session SET status='completed' WHERE id=$1`, [id]);
+    await post(`/api/bookings/${id}/reviews`, studentTok, { rating: 4 }).expect(201);
+  });
+
   it('rejects a review on a session that is not closed, and an invalid rating', async () => {
     const open = (await post('/api/bookings', studentTok, { tutorId, courseId }).expect(201)).body.id;
     await post(`/api/bookings/${open}/reviews`, studentTok, { rating: 5 }).expect(409);

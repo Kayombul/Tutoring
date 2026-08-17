@@ -102,7 +102,10 @@ describe('Academics — autocomplete catalog resolve/suggest (e2e)', () => {
       .get(`/api/courses/suggest?q=${encodeURIComponent(text)}`)
       .set(auth(u1.token))
       .expect(200);
-    expect(suggestedBefore.body.items.some((i: { id: string }) => i.id === first.body.id)).toBe(false);
+    // Pending courses ARE suggested now (2026-08-17). Before that they were hidden until two
+    // endorsers promoted them, which made a tutor's own course unfindable and the tutor
+    // invisible in search. Promotion still matters for ranking, not for visibility.
+    expect(suggestedBefore.body.items.some((i: { id: string }) => i.id === first.body.id)).toBe(true);
 
     const second = await request(BASE).post('/api/courses/resolve').set(auth(u2.token)).send({ text }).expect(201);
     expect(second.body.id).toBe(first.body.id);
