@@ -89,7 +89,7 @@ async function main() {
       'SMNS Lawns',
       'American Corner',
       'Norhead Theater',
-      'CIM Theater',
+      'CIV Theater',
       'Main Lecture Theater',
       'MPF',
       'ST Classes',

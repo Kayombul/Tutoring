@@ -146,11 +146,25 @@ export class AcademicsService {
   async suggestCourses(q: string) {
     const text = q?.trim() ?? '';
     if (text.length < 2) return { items: [] };
+    // Pending courses are suggested too, not just approved ones.
+    //
+    // A tutor who registers for a course that is not in the seeded catalog creates it as
+    // `pending`, and it stays pending until two different users endorse it. Suggesting only
+    // approved courses meant a student typing that exact code got nothing back, could not
+    // select the course, and therefore could not find the tutor at all — the tutor was
+    // invisible despite being approved and listed. With a small seeded catalog that is the
+    // common case, not the edge case (found during the two-device run, 2026-08-17).
+    //
+    // Rejected rows stay excluded: those were reviewed and thrown out deliberately. Approved
+    // rows still outrank pending ones at equal similarity, so the curated catalog leads.
     const rows = await this.prisma.$queryRaw<{ id: bigint; code: string; title: string }[]>(Prisma.sql`
-      SELECT id, code, title, GREATEST(similarity(code, ${text}), similarity(title, ${text})) AS sim FROM course
-      WHERE status = 'approved'::catalog_status
+      SELECT id, code, title,
+             GREATEST(similarity(code, ${text}), similarity(title, ${text})) AS sim,
+             (status = 'approved'::catalog_status) AS is_approved
+      FROM course
+      WHERE rejected_at IS NULL
         AND GREATEST(similarity(code, ${text}), similarity(title, ${text})) > ${SUGGEST_THRESHOLD}
-      ORDER BY sim DESC LIMIT 8
+      ORDER BY is_approved DESC, sim DESC LIMIT 8
     `);
     return { items: rows.map((r) => ({ id: r.id.toString(), code: r.code, title: r.title })) };
   }
