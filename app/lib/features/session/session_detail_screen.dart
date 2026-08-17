@@ -232,7 +232,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
           const SizedBox(height: 14),
           _timerRow('You', view.timerStateFor(mine: true), view.counterpartyName),
           const Divider(height: 22),
-          _timerRow(view.counterpartyName, view.timerStateFor(mine: false), view.counterpartyName),
+          // 'you', not their own name: this row is THEM, and they are waiting on the viewer.
+          _timerRow(view.counterpartyName, view.timerStateFor(mine: false), 'you'),
         ]),
       ),
     );
@@ -270,12 +271,15 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     );
   }
 
-  Widget _timerRow(String who, TimerState state, String otherName) {
+  /// [waitingOn] is who this row's person is waiting FOR — the viewer's row waits on the
+  /// counterparty, and the counterparty's row waits on 'you'. Passing the row's own name
+  /// here produced "Funchi Man · Ready · waiting for Funchi Man", which the ellipsis hid.
+  Widget _timerRow(String who, TimerState state, String waitingOn) {
     final (icon, color, label) = switch (state) {
       TimerState.notStarted => (Icons.radio_button_unchecked_rounded, AppColors.inkSoft, 'Not started'),
       // Explicitly not "Running": before both sides start, no time is accruing for anyone.
       TimerState.awaitingOther =>
-        (Icons.hourglass_top_rounded, AppColors.warn, 'Ready · waiting for $otherName'),
+        (Icons.hourglass_top_rounded, AppColors.warn, 'Ready · waiting for $waitingOn'),
       TimerState.running => (Icons.play_circle_fill_rounded, AppColors.teal, 'Running'),
       TimerState.paused => (Icons.pause_circle_filled_rounded, AppColors.warn, 'Paused'),
       TimerState.stopped => (Icons.check_circle_rounded, AppColors.ok, 'Stopped'),
@@ -287,7 +291,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       const Spacer(),
       Flexible(
         child: Text(label,
-            overflow: TextOverflow.ellipsis,
+            // Wraps rather than ellipsizing: a long counterparty name made the most
+            // important status in the screen unreadable ("Ready · waiting fo…").
+            maxLines: 2,
+            softWrap: true,
             textAlign: TextAlign.end,
             style: TextStyle(color: color == AppColors.inkSoft ? AppColors.inkSoft : color, fontSize: 13)),
       ),
