@@ -16,6 +16,30 @@ const PROMOTION_ENDORSEMENT_COUNT = 2;
  * (university → school → program → course, plus meetup locations). This data is
  * seeded per campus; there are no write endpoints in the user API.
  */
+
+/**
+ * Split free-typed course text into a code and a title.
+ *
+ * "CS460 - Internet Technology" means code CS460, title Internet Technology. When no
+ * code-like token is present the whole string stays as the title and the code becomes a
+ * hidden placeholder: `code` is UNIQUE per program so it cannot be blank, but a leading `#`
+ * marks it as "not a real code" and the clients render the title on its own.
+ */
+export function splitCourseText(text: string): { code: string; title: string } {
+  const trimmed = text.trim();
+  const m = /^([A-Za-z]{2,4})\s?(\d{3,4})\b[\s\-\u2013\u2014:.]*(.*)$/.exec(trimmed);
+  if (m) {
+    const code = `${m[1].toUpperCase()}${m[2]}`;
+    // Code with nothing after it: keep the full text as the title rather than leaving a
+    // blank name in the picker.
+    return { code, title: m[3].trim().length > 0 ? m[3].trim() : trimmed };
+  }
+  return {
+    code: `#${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase().slice(0, 20),
+    title: trimmed,
+  };
+}
+
 @Injectable()
 export class AcademicsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -204,19 +228,19 @@ export class AcademicsService {
 
     const universityId = await this.primaryUniversityId();
     const resolvedProgramId = programId ? toBigId(programId, 'programId') : await this.fallbackProgramId(universityId);
-    // Course text has no fixed "code" vs "title" split when free-typed — store the whole
-    // thing as the title. `code` only has to be unique per (program_id, code); it's
-    // generated, not derived from the title — a truncated-title prefix was tried first
-    // and found to collide whenever two different submissions shared a long common
-    // prefix (e.g. two different "Introduction to X ..." courses landing in the same
-    // fallback program), which is exactly the case this feature exists to handle well.
-    // Search/suggest matches on code || ' ' || title, so an opaque code doesn't hurt
-    // matching quality.
-    const generatedCode = `P${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`.toUpperCase().slice(0, 20);
+    // Students almost always type the code together with the name — "CS460 - Internet
+    // Technology", "MAT1100 Calculus". Split that into a real code and a real title rather
+    // than dumping both into the title and inventing an opaque one, which is what produced
+    // picker entries like "PMSXPB96VPSZY · CS460 - Internet Technology".
+    //
+    // An earlier attempt derived the code from a truncated title and collided whenever two
+    // submissions shared a long prefix ("Introduction to X ..."). Parsing the leading code
+    // token avoids that: the token is the part students already treat as the identifier.
+    const parsed = splitCourseText(trimmed);
     const created = await this.prisma.course.create({
       data: {
-        code: generatedCode,
-        title: trimmed,
+        code: parsed.code,
+        title: parsed.title,
         program_id: resolvedProgramId,
         status: 'pending',
         submitted_by_user_id: uid,

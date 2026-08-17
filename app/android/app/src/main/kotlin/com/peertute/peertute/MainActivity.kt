@@ -1,5 +1,6 @@
 package com.peertute.peertute
 
+import android.content.pm.ApplicationInfo
 import android.os.Bundle
 import android.view.WindowManager
 import io.flutter.embedding.android.FlutterActivity
@@ -24,9 +25,18 @@ class MainActivity : FlutterActivity() {
      *  - It protects the Android build only. There is no equivalent on the web build, and
      *    no platform offers one — a browser page cannot prevent its own capture. Nothing
      *    stops a photograph of the screen either, on any platform.
+     *
+     * Skipped in debuggable builds so QA and automated runs can capture the screen at all —
+     * with the flag on, `adb screencap` returns a solid black frame and every screenshot in a
+     * bug report is useless. Keyed off FLAG_DEBUGGABLE rather than BuildConfig.DEBUG because
+     * it is exactly the bit Play requires to be off in an uploaded artifact: a release build
+     * cannot accidentally ship unprotected.
      */
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        val debuggable = (applicationInfo.flags and ApplicationInfo.FLAG_DEBUGGABLE) != 0
+        if (!debuggable) {
+            window.setFlags(WindowManager.LayoutParams.FLAG_SECURE, WindowManager.LayoutParams.FLAG_SECURE)
+        }
     }
 }

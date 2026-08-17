@@ -11,7 +11,16 @@ class Course {
   final String id;
   final String code;
   final String title;
-  String get label => '$code · $title';
+  /// A `#`-prefixed code is a placeholder the server generated because the submitted text
+  /// had no code-like token in it (see splitCourseText). Showing it would put something like
+  /// "#MSXPB96 · Internet Technology" in front of the user, so the title stands alone.
+  bool get hasRealCode => code.isNotEmpty && !code.startsWith('#');
+
+  String get label => hasRealCode ? '$code · $title' : title;
+
+  /// The shortest thing that still identifies the course, for chips and one-line rows where
+  /// the full label will not fit. Falls back to the title for placeholder-coded courses.
+  String get shortLabel => hasRealCode ? code : title;
   factory Course.fromJson(Map<String, dynamic> j) =>
       Course(id: j['id'] as String, code: j['code'] as String, title: j['title'] as String);
 }

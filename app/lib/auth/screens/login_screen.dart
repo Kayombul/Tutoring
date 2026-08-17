@@ -105,6 +105,13 @@ class _LoginScreenState extends State<LoginScreen> {
                       Text('New to PeerTute?', style: TextStyle(color: AppColors.inkSoft)),
                       TextButton(onPressed: () => context.go('/signup'), child: const Text('Create an account')),
                     ]),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        'by Funtiva Tech',
+                        style: TextStyle(color: AppColors.inkSoft, fontSize: 12, letterSpacing: 0.2),
+                      ),
+                    ),
                   ],
                 ),
               ),

@@ -81,7 +81,24 @@ async function main() {
       );
     }
 
-    const locations = ['Main Library', 'Student Union', 'Cafeteria', 'Engineering Block Lobby'];
+    // Real Copperbelt campus meeting points, supplied by the project owner 2026-08-17.
+    // These replace the four generic placeholders the seed shipped with.
+    const locations = [
+      'Main Library',
+      'Monk Lib',
+      'SMNS Lawns',
+      'American Corner',
+      'Norhead Theater',
+      'CIM Theater',
+      'Main Lecture Theater',
+      'MPF',
+      'ST Classes',
+      'Unipod',
+      'Fountain',
+      'Monk Square',
+      'Mingling Center',
+      'BENG Lawns',
+    ];
     for (const name of locations) {
       await client.query(
         `INSERT INTO meetup_location (university_id, name) VALUES ($1, $2)

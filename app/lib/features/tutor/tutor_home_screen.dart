@@ -191,7 +191,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
                                 Text(s.title, style: const TextStyle(fontWeight: FontWeight.w700)),
                                 const SizedBox(height: 2),
-                                Text('${s.course.code} · ${s.seatsTaken}/${s.maxSeats} seats',
+                                Text('${s.course.shortLabel} · ${s.seatsTaken}/${s.maxSeats} seats',
                                     style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                               ]),
                             ),
@@ -237,7 +237,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                           child: Row(children: [
                             Expanded(
                               child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text('${r.course.code} · ${r.course.title}',
+                                Text(r.course.label,
                                     style: const TextStyle(fontWeight: FontWeight.w700)),
                                 const SizedBox(height: 2),
                                 Text(r.description, maxLines: 1, overflow: TextOverflow.ellipsis,
@@ -356,7 +356,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                     StatusPill(s.status),
                   ]),
                   const SizedBox(height: 2),
-                  Text('${s.course.code} · ${DateFormat.MMMd().add_jm().format(s.createdAt)}',
+                  Text('${s.course.shortLabel} · ${DateFormat.MMMd().add_jm().format(s.createdAt)}',
                       style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
                 ]),
               ),

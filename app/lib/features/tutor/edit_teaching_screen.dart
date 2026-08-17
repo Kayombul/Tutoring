@@ -70,7 +70,7 @@ class _EditTeachingScreenState extends State<EditTeachingScreen> {
       final profile = await _api.myTutorProfile();
       _courses
         ..clear()
-        ..addEntries(profile.specializations.map((c) => MapEntry(c.id, '${c.code} · ${c.title}')));
+        ..addEntries(profile.specializations.map((c) => MapEntry(c.id, c.label)));
       _initialCourseIds = _courses.keys.toSet();
       _rate.text = profile.defaultRate?.toStringAsFixed(0) ?? '';
       _hours.text = profile.defaultHours?.toString() ?? '';

@@ -575,7 +575,7 @@ class _StudentDashboard extends StatelessWidget {
                 _SectionHeader('Trending courses'),
                 Wrap(
                   spacing: 8,
-                  children: [for (final tc in d.trendingCourses) Chip(label: Text('${tc.course.code} · ${tc.sessionCount}'))],
+                  children: [for (final tc in d.trendingCourses) Chip(label: Text('${tc.course.shortLabel} · ${tc.sessionCount}'))],
                 ),
                 const SizedBox(height: 20),
               ],
