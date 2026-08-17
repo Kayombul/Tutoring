@@ -140,7 +140,13 @@ describe('Student dashboard — recommended tutors follow course search history 
 
     const r = await dashboard();
     const ids = r.body.recommendedTutors.map((t: { id: string }) => t.id);
-    expect(ids[0]).toBe(tutorAId); // courseA searched most recently
     expect(ids).toContain(tutorBId); // courseB search from the previous test still in history
+
+    // Relative order, not absolute position: courseA and courseB come from the shared seeded
+    // catalog, so genuinely approved tutors in the database are recommended alongside these
+    // fixtures and can occupy index 0. What this test is actually about is that the
+    // most-recently-searched course outranks the earlier one.
+    expect(ids.indexOf(tutorAId)).toBeGreaterThanOrEqual(0);
+    expect(ids.indexOf(tutorAId)).toBeLessThan(ids.indexOf(tutorBId));
   });
 });

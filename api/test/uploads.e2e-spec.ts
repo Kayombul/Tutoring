@@ -146,7 +146,12 @@ describe('Verification uploads (e2e)', () => {
       .query({ pageSize: 100 })
       .set('Authorization', `Bearer ${staffTok}`)
       .expect(200);
-    const mine = queue.body.items.find((v: { email: string }) => v.email === `${tag}_Tutor@peertute.test`);
+    // Compare case-insensitively: signup lowercases the address (the account-field guards
+    // added for URGENT_BUGS item 4 apply a trim+toLowerCase transform), so the stored value
+    // never matches the mixed-case literal this test sends.
+    const mine = queue.body.items.find(
+      (v: { email: string }) => v.email.toLowerCase() === `${tag}_tutor@peertute.test`,
+    );
     expect(mine).toBeTruthy();
     const docId = mine.documents[0].id as string;
 

@@ -103,10 +103,17 @@ not if interrupted halfway against a live database.
 >   exact course these specs use as `courseId1`. The specs assert absolute result counts
 >   (`toBe(4)`), so a real approved tutor on a seeded catalog course breaks them. The specs are
 >   at fault for asserting global counts against shared catalog data, not the accounts.
-> - `group-sessions.e2e-spec.ts` (7) — **six describes in that one file each call
->   `signup('Tutor')` against the same module-level `tag`**, so they build the identical email
->   and collide with 400 duplicate. A test-isolation defect in the spec.
-> - `uploads.e2e-spec.ts` (1) — same family, not separately diagnosed.
+> - `group-sessions.e2e-spec.ts` (7) — ~~six describes share a `tag` and collide on duplicate
+>   emails~~ **that diagnosis was wrong** (each describe already has its own `tag2`…`tag6`).
+>   Real cause, found 2026-08-16: `insertGroupSession` signs seat participants up as
+>   `seat${i}_${random}`, and the account-field guards from URGENT_BUGS item 4 reject any name
+>   containing digits or symbols. The 400 came from `beforeAll`, which is why all 7 failed.
+> - `uploads.e2e-spec.ts` (1) — the spec compares `email === '..._Tutor@peertute.test'`, but
+>   those same item 4 guards lowercase the address on signup, so the lookup never matched.
+>
+> **All 13 fixed 2026-08-16 on branch `claude/fix-e2e-suite`; suite is 214/214.** Three of the
+> four causes trace to item 4's input guards landing without the fixtures being updated to
+> match — worth remembering when adding validation: the test suite is a consumer of it too.
 >
 > None of this is in scope here. Worth its own cleanup pass: make the specs assert relative to
 > their own fixtures rather than global counts, and give each describe a unique signup suffix.
