@@ -22,6 +22,11 @@ export function Dashboard() {
     { label: 'Sessions / 7d', num: data.sessionsThisWeek },
     { label: 'Active subs', num: data.paidSubscriptions },
     { label: 'On trial', num: data.trialSubscriptions },
+    // Broken out by tier: one "active subs" number silently mixes K10 students with K99
+    // tutors, so it stopped answering the question anyone actually asks of it.
+    { label: 'Student+', num: data.subscriptionsByTier?.student_plus ?? 0 },
+    { label: 'Tutor Standard', num: data.subscriptionsByTier?.tutor_standard ?? 0 },
+    { label: 'Tutor Pro', num: data.subscriptionsByTier?.tutor_pro ?? 0 },
   ]
 
   return (

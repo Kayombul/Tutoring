@@ -145,6 +145,7 @@ export interface Dashboard {
   openReports: number
   flaggedSessions: number
   paidSubscriptions: number
+  subscriptionsByTier: Record<string, number>
   trialSubscriptions: number
   pendingVerifications: number
 }
@@ -240,7 +241,10 @@ export interface CatalogItem {
   endorsementCount: number
 }
 export interface SubscriptionRow {
+  userId: string
+  /** @deprecated same value as userId — subscribers are no longer all tutors. */
   tutorId: string
+  isTutor: boolean
   name: string
   email: string | null
   status: string
@@ -315,8 +319,10 @@ export const api = {
   rejectCatalog: (type: CatalogType, id: string) =>
     raw<unknown>('POST', `/admin/catalog/${type}/${id}/reject`, {}),
 
-  subscriptions: (p: { status?: string; page: number }) =>
+  subscriptions: (p: { status?: string; plan?: string; page: number }) =>
     raw<Paged<SubscriptionRow>>('GET', `/admin/subscriptions${qs(p)}`),
+  setPlan: (userId: string, plan: string) =>
+    raw<unknown>('POST', `/admin/subscriptions/${userId}/plan`, { plan }),
   comp: (tutorId: string, months: number) =>
     raw<unknown>('POST', `/admin/subscriptions/${tutorId}/comp`, { months }),
   cancelSub: (tutorId: string) =>

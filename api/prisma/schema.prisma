@@ -755,6 +755,7 @@ enum admin_action_type {
   report_resolved
   session_force_resolved
   other
+  subscription_plan_changed
 }
 
 enum doc_status {

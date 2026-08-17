@@ -13,7 +13,7 @@ import {
   Min,
   MinLength,
 } from 'class-validator';
-import { report_status, staff_role, subscription_status } from '../../generated/prisma/client';
+import { report_status, staff_role, subscription_status, plan_tier } from '../../generated/prisma/client';
 
 class Pagination {
   @IsOptional() @Type(() => Number) @IsInt() @Min(1) page: number = 1;
@@ -36,6 +36,13 @@ export class ListReportsQuery extends Pagination {
 
 export class ListSubscriptionsQuery extends Pagination {
   @IsOptional() @IsEnum(subscription_status) status?: subscription_status;
+  @IsOptional() @IsEnum(plan_tier) plan?: plan_tier;
+}
+
+/** Staff moving an account between tiers. `free` is allowed here, unlike on the user-facing
+ *  endpoint, because staff sometimes need to strip a plan outright rather than cancel it. */
+export class SetPlanDto {
+  @IsEnum(plan_tier) plan!: plan_tier;
 }
 
 export class PaginationQuery extends Pagination {}

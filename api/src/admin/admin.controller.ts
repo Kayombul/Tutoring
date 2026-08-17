@@ -22,6 +22,7 @@ import {
   ListCatalogQuery,
   ListReportsQuery,
   ListSubscriptionsQuery,
+  SetPlanDto,
   CreateStaffDto,
   ListUsersQuery,
   NoteDto,
@@ -191,6 +192,18 @@ export class AdminController {
   @Get('subscriptions')
   listSubscriptions(@Query() q: ListSubscriptionsQuery) {
     return this.subscriptions.listSubscriptions(q);
+  }
+
+  /** Move an account between tiers. Admin-only, like every other subscription mutation. */
+  @Roles(staff_role.admin)
+  @Post('subscriptions/:userId/plan')
+  @HttpCode(200)
+  setPlan(
+    @CurrentStaff() staff: StaffContext,
+    @Param('userId') userId: string,
+    @Body() dto: SetPlanDto,
+  ) {
+    return this.subscriptions.setPlan(staff.staffId, userId, dto.plan);
   }
 
   @Roles(staff_role.admin)
