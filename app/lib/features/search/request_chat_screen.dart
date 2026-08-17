@@ -3,6 +3,7 @@ import 'package:file_picker/file_picker.dart';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
+import '../../core/config.dart';
 import '../../core/entitlements_controller.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
@@ -33,7 +34,7 @@ class _RequestChatScreenState extends State<RequestChatScreen> {
   void initState() {
     super.initState();
     _load();
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _load());
+    _poll = Timer.periodic(AppConfig.chatPollInterval, (_) => _load());
   }
 
   @override

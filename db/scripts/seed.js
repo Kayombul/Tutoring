@@ -56,10 +56,14 @@ async function main() {
 
     const programId = await upsertId(
       client,
-      `INSERT INTO program (school_id, name) VALUES ($1, $2)
+      // university_id is NOT NULL as of 0016 (catalog moderation). The seed missed it,
+      // which went unnoticed because 0016 backfilled the column for rows that already
+      // existed — so every environment seeded before that migration kept working, and only
+      // a seed against an empty catalog fails. Found 2026-08-16 while clearing dummy data.
+      `INSERT INTO program (school_id, university_id, name) VALUES ($1, $2, $3)
        ON CONFLICT (school_id, name) DO UPDATE SET name = EXCLUDED.name
        RETURNING id`,
-      [schoolId, 'Computer Science'],
+      [schoolId, universityId, 'Computer Science'],
     );
 
     const courses = [

@@ -4,6 +4,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
+import '../../core/config.dart';
 import '../../core/entitlements_controller.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
@@ -40,7 +41,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
     // Polls only once the first load actually kicks off (build() gates that on
     // isParticipant/isTutor) — a non-participant never populates _messages, so this stays a
     // harmless no-op for them rather than hitting the participant-gated endpoint every tick.
-    _poll = Timer.periodic(const Duration(seconds: 4), (_) => _fetchNewMessages());
+    _poll = Timer.periodic(AppConfig.chatPollInterval, (_) => _fetchNewMessages());
   }
 
   @override

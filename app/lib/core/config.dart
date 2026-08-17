@@ -16,6 +16,18 @@
 class AppConfig {
   static const int apiPort = 3000;
 
+  /// How often an open chat thread polls for new messages.
+  ///
+  /// Chat is still polling rather than websockets, so this is the whole of "realtime" in the
+  /// app — 2s is the difference between a conversation feeling live and feeling laggy.
+  ///
+  /// Cost is not uniform across the three screens that use it: session and group chat fetch
+  /// incrementally (`after=<lastId>`, so a quiet thread returns an empty list), but the
+  /// tutoring-request thread still re-fetches the entire conversation every tick. Halving the
+  /// interval doubles that one's load. Worth making it incremental too before this goes any
+  /// lower, or if API load becomes a concern on a campus network.
+  static const Duration chatPollInterval = Duration(seconds: 2);
+
   // Public identifier (safe to commit) for the Web OAuth client — blank until the Google
   // Cloud Console credentials exist (see documentation/specs/2026-07-18-google-sign-in-design.md).
   static const String googleWebClientId = '';
