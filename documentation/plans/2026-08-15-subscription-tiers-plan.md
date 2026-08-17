@@ -239,6 +239,22 @@ Standard's K69 is the owner's call. Tasks 1–7 stand alone if the answer is "ho
 
 ### Task 9: Final whole-branch review
 
+> **Completed 2026-08-16.** Full e2e 201/214 — the 13 failures are the pre-existing ones
+> diagnosed under Task 1 (group-sessions 7, tutors 4, dashboard 1, uploads 1), same suites and
+> same counts as before this branch began, none caused by it. `nest build`, `flutter analyze`
+> and admin `tsc` all clean; API unit tests 76/76.
+>
+> **The grandfathering test did not exist and was written during this review** — Tasks 1–8
+> verified it once by hand and never automated it, despite the plan calling it the highest-value
+> test in the branch. `test/grandfathering.e2e-spec.ts` replays migration 0026's conversion
+> against a scratch table. Writing it surfaced a real gap in the first draft: the replay omitted
+> the `DROP DEFAULT` step, and Postgres refuses the whole conversion without it. The migration
+> has it; a hand-written replay that skipped it would have masked that.
+>
+> Payment-rail grep is clean: `MOMO_GATEWAY` is still bound to `MockMomoGateway`, and the only
+> matches for pawaPay/Flutterwave/MoneyUnify anywhere in `api/src` are the pre-existing doc
+> comments on the gateway seam. No real rail was introduced, as Gate 0 requires.
+
 - [ ] Full e2e suite green.
 - [ ] `nest build` and `flutter analyze` clean.
 - [ ] **Confirm no real payment rail was introduced** anywhere in the branch — grep for pawaPay,

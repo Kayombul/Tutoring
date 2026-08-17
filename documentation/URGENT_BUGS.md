@@ -383,6 +383,58 @@ text from item 12.
 
 ## 14. Subscription tiers for BOTH tutors and students
 
+**BUILT 2026-08-16** — branch `claude/item-14-subscription-tiers`, Tasks 1–9 of
+`documentation/plans/2026-08-15-subscription-tiers-plan.md`. Spec:
+`documentation/specs/2026-08-15-subscription-tiers-design.md`.
+
+**Not marked FIXED, because no real money can move yet.** The whole tier system runs against
+`MockMomoGateway`; the real rail is still blocked on Gate 0 in `LAUNCH_CHECKLIST.md` (whether
+Google Play Billing is obliged for Student+, which sells in-app functionality). Everything else
+is done and tested.
+
+What landed:
+
+- **Migration 0026** re-keys `subscription` and `payment_transaction` from tutor identity to
+  user identity — a student could not previously hold a subscription row at all — and converts
+  the inert `plan` string to a `plan_tier` enum. The conversion doubles as the grandfathering
+  step: every existing tutor lands on `tutor_standard` at an unchanged amount.
+- **`EntitlementsService`** is the single source of truth for what a user may do. Grace resolves
+  to the *paid* tier (mobile money has no silent auto-renew, so grace is the normal path after a
+  missed PIN prompt); a missing row resolves to `free` rather than erroring.
+- **Attachment gating** on all three chat surfaces, with a per-thread-per-day counter whose day
+  boundary comes from the database, not JavaScript.
+- **Plan API for both roles**, per-tier pricing, and a Flutter plan screen — students had no
+  billing screen before this at all.
+- **Request-brief attachments** (migration 0027, child table): attaching is Student+, opening
+  someone else's file is Tutor Pro, seeing that files exist is free.
+- **Admin**: plan column and filter, tier-split dashboard counts, and a staff plan override
+  audited under a new `subscription_plan_changed` action (migration 0028).
+- **Tutor Pro badge** on search and detail. Ranking is deliberately untouched.
+
+Deferred, with reasons recorded in the design doc:
+
+- **Priority discovery for Tutor Pro** — paid search ranking on a two-sided marketplace steers
+  students by who paid. Needs its own fairness design pass, not a feature flag.
+- **Enhanced analytics for Pro** — nobody has defined what "enhanced" means yet.
+- **Advanced request filters** — the entitlement flag ships and is enforced; the filter UI needs
+  UX work independent of billing.
+- **Proration on plan changes** — a change takes effect immediately and the new price applies at
+  next renewal. On a downgrade that means losing the higher tier at once, mid-paid-month.
+  Holding it to period end needs a pending-plan column. **This is the one behaviour here a user
+  could reasonably call unfair — worth settling before real money flows.**
+- **Voice notes / richer media** — separate feature; Student+ ships without them.
+
+Still open for the owner:
+
+- The **free-tier attachment limits** (2 MiB, images+PDF+txt, 5 per thread per day) are a
+  proposal, not a decision. They live in one const in `entitlements.service.ts`.
+- **Manual device verification has not happened.** The upgrade-at-refusal flow, the plan screen
+  and the badge have been verified by e2e and `flutter analyze` only — nobody has picked a file
+  on a real handset, hit the wall, and watched the limit lift. Every past feature in this project
+  found at least one bug that way.
+
+---
+
 **Promoted to this queue 2026-08-06 by the project owner** — previously recorded as roadmap-only
 in `PROJECT_STATUS_2026-07-18.md`. Students get a paid tier too, so the app has a "pro" version
 on both sides rather than tutors only.
