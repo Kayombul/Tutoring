@@ -1,6 +1,8 @@
 import { Injectable, Logger, NotFoundException } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConfigService } from '@nestjs/config';
 import { toBigId } from '../common/ids';
+import { isBillingEnabled } from '../common/feature-flags';
 import {
   ENTITLING_STATUSES,
   EntitlementsService,
@@ -37,6 +39,7 @@ export class TutorsService {
     private readonly prisma: PrismaService,
     private readonly analytics: AnalyticsService,
     private readonly entitlements: EntitlementsService,
+    private readonly config: ConfigService,
   ) {}
 
   /**
@@ -52,8 +55,15 @@ export class TutorsService {
       Prisma.sql`u.is_banned = false`,
       Prisma.sql`u.deleted_at IS NULL`,
       Prisma.sql`tp.verification_state = 'approved'`,
-      Prisma.sql`tp.subscription_state IN ('trial','active','grace')`,
     ];
+
+    // Subscription state only gates search while billing is live. During the launch window a
+    // tutor who never subscribes must still be findable — otherwise the marketplace empties
+    // out as early signups pass their trial dates, which is the opposite of what a
+    // user-acquisition launch needs.
+    if (isBillingEnabled(this.config)) {
+      conditions.push(Prisma.sql`tp.subscription_state IN ('trial','active','grace')`);
+    }
 
     if (dto.courseId) {
       conditions.push(

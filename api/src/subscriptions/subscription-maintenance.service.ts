@@ -4,6 +4,7 @@ import { Cron, CronExpression } from '@nestjs/schedule';
 import { Prisma } from '../generated/prisma/client';
 import { PrismaService } from '../prisma/prisma.service';
 import { SubscriptionsService } from './subscriptions.service';
+import { isBillingEnabled } from '../common/feature-flags';
 import { NotificationsService } from '../notifications/notifications.service';
 import { payment_purpose, subscription_status } from '../generated/prisma/client';
 
@@ -39,6 +40,10 @@ export class SubscriptionMaintenanceService {
 
   /** Move due trial/active subscriptions into grace and request a collection. */
   async processRenewals(today?: Date): Promise<number> {
+    // Billing off: no grace, no collection, no expiry. Without this the 30-day trial clock
+    // would keep running during the launch window and quietly drop every early tutor out of
+    // search a month after they signed up — the exact cohort this launch exists to attract.
+    if (!isBillingEnabled(this.config)) return 0;
     today ??= await this.dbToday();
     const subs = await this.prisma.subscription.findMany({
       where: { status: { in: [subscription_status.trial, subscription_status.active] } },
@@ -95,6 +100,9 @@ export class SubscriptionMaintenanceService {
 
   /** Expire subscriptions whose grace window has lapsed (they leave search). */
   async processGraceLapses(today?: Date): Promise<number> {
+    // Also guarded: with renewals off nobody NEW enters grace, but any row already sitting in
+    // grace when billing was switched off would still expire on the next sweep.
+    if (!isBillingEnabled(this.config)) return 0;
     today ??= await this.dbToday();
     const lapsed = await this.prisma.subscription.findMany({
       where: { status: subscription_status.grace, grace_until: { lt: today } },

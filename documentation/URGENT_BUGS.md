@@ -544,3 +544,50 @@ trial like tutors do (currently a hardcoded 30 days)?
   after it.
 - **Items 10, 11, 12, 13** form the trust-and-safety chain: report → strike → notice → ban →
   PDF. Item 12's guidelines text is the document the other three cite.
+
+---
+
+## 15. TEMPORARY LAUNCH SWITCHES — revert in December 2026
+
+**Added 2026-08-16 at the project owner's request**, to get the app in front of users before the
+new academic year. Both are env flags, both are opt-IN (a deployment that forgets them gets the
+safe behaviour), and both print a warning on every API boot so they cannot be silently forgotten.
+
+### `AUTO_APPROVE_TUTORS=true`
+
+Every new tutor is approved the moment they register. **Nobody reviews their national ID, student
+ID or result slip.** The "verified" badge currently means *registered*, not *vetted*.
+
+This is a real trust-and-safety hole on a platform where students meet strangers in person, and
+it is accepted deliberately and temporarily. The verification screens, document upload and the
+whole staff review queue are untouched — only the initial state changes — so reverting is one env
+var, not a rebuild.
+
+**Revert before the platform carries real student-safety weight.** If in doubt, revert sooner: an
+unvetted tutor meeting a student is the failure mode that ends a campus pilot.
+
+### `BILLING_ENABLED=false`
+
+Nobody is charged, no trial expires, no subscription lapses, no collection is attempted, no plan
+can be bought, and tutors stay listed in search regardless of subscription state. Everyone
+resolves to `free` with **full attachment limits** — deliberately not the metered free row, since
+gating uploads during a user-acquisition push would make the app worse than it was the week
+before.
+
+The important half is the expiry immunity: without it the 30-day trial clock would keep running
+and quietly drop every early tutor out of search a month after signup — precisely the cohort this
+launch exists to attract, and precisely when the academic year starts.
+
+**Turn on in December 2026** when the new academic year begins.
+
+### Testing note
+
+The e2e suite asserts the *billing-enabled* behaviour, because that is the real product. Run it
+with the flags off:
+
+```bash
+BILLING_ENABLED=true AUTO_APPROVE_TUTORS=false node dist/main.js
+```
+
+With the launch flags active, 34 tests fail by design — they are correctly detecting that launch
+mode is different. With billing enabled the suite is 214/214.

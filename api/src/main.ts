@@ -1,4 +1,5 @@
 import { NestFactory } from '@nestjs/core';
+import { isAutoApproveTutors, isBillingEnabled } from './common/feature-flags';
 import { ValidationPipe } from '@nestjs/common';
 import { ConfigService } from '@nestjs/config';
 import { AppModule } from './app.module';
@@ -34,6 +35,24 @@ async function bootstrap() {
     if (allowedOrigins.length > 0) {
       app.enableCors({ origin: allowedOrigins, credentials: true });
     }
+  }
+
+  // Shout about the temporary launch-window switches on every boot. They are meant to be
+  // reverted in December 2026, and a silent security bypass is exactly the kind of thing that
+  // survives a year because nobody was reminded it existed.
+  if (isAutoApproveTutors(config)) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[PeerTute] AUTO_APPROVE_TUTORS=true — every new tutor is approved WITHOUT REVIEW. ' +
+        'The "verified" badge currently means "registered", not "vetted". Revert in December.',
+    );
+  }
+  if (!isBillingEnabled(config)) {
+    // eslint-disable-next-line no-console
+    console.warn(
+      '[PeerTute] BILLING_ENABLED is not true — no trials expire, no subscriptions lapse, ' +
+        'nothing is charged, and no plan can be bought. Turn on in December.',
+    );
   }
 
   const port = config.get<number>('PORT') ?? 3000;

@@ -6,7 +6,9 @@ import {
   NotFoundException,
 } from '@nestjs/common';
 import { PrismaService } from '../prisma/prisma.service';
+import { ConfigService } from '@nestjs/config';
 import { toBigId } from '../common/ids';
+import { isAutoApproveTutors } from '../common/feature-flags';
 import { UpdateStudentProfileDto } from './dto/update-student-profile.dto';
 import { TutorRegistrationDto } from './dto/tutor-registration.dto';
 import { UpdateTutorProfileDto } from './dto/update-tutor-profile.dto';
@@ -26,6 +28,7 @@ export class ProfilesService {
   constructor(
     private readonly prisma: PrismaService,
     @Inject(STORAGE_PROVIDER) private readonly storage: StorageProvider,
+    private readonly config: ConfigService,
   ) {}
 
   // --- Student ---
@@ -117,7 +120,16 @@ export class ProfilesService {
           bio: dto.bio ?? null,
           year_of_study: dto.yearOfStudy ?? null,
           // trial clock intentionally NOT started here — it starts at the first confirmed
-          // booking (FR-7.1). subscription/verification states default in the schema.
+          // booking (FR-7.1). subscription state defaults in the schema.
+          //
+          // TEMPORARY (2026-08-16): with AUTO_APPROVE_TUTORS=true every new tutor is approved
+          // on the spot, so they can appear in search immediately during the pre-academic-year
+          // launch. Nobody reviews their ID or result slip — the badge means "registered", not
+          // "vetted". Revert in December by unsetting the env var; the staff review queue and
+          // the verification screens are untouched and start working again immediately.
+          ...(isAutoApproveTutors(this.config)
+            ? { verification_state: verification_status.approved }
+            : {}),
         },
       }),
       this.prisma.tutor_specialization.createMany({

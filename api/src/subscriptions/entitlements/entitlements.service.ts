@@ -1,7 +1,9 @@
 import { ForbiddenException, Injectable } from '@nestjs/common';
 import { PrismaService } from '../../prisma/prisma.service';
 import { plan_tier, subscription_status } from '../../generated/prisma/client';
+import { ConfigService } from '@nestjs/config';
 import { toBigId } from '../../common/ids';
+import { isBillingEnabled } from '../../common/feature-flags';
 import { ATTACHMENT_MIME_SUPERSET } from '../../storage/attachment-mime';
 
 /** What a user on a given tier is allowed to do. Resolved per request from their
@@ -114,13 +116,37 @@ export const ENTITLING_STATUSES: readonly subscription_status[] = [
   subscription_status.grace,
 ];
 
+/**
+ * What everyone gets while billing is switched off (see feature-flags.ts).
+ *
+ * Full attachment behaviour, no professional tools. Deliberately NOT the `free` row: gating
+ * uploads during a user-acquisition push would make the app feel worse than it did the week
+ * before, which is the opposite of the point. The Pro-only flags stay false so the badge and
+ * the request-attachment preview keep meaning something when billing comes back.
+ */
+const LAUNCH_WINDOW_ENTITLEMENTS: Omit<Entitlements, 'tier'> = {
+  ...TIER_ENTITLEMENTS[plan_tier.tutor_standard],
+  canPreviewRequestAttachments: false,
+  canUseAdvancedRequestFilters: false,
+  hasProBadge: false,
+};
+
 @Injectable()
 export class EntitlementsService {
-  constructor(private readonly prisma: PrismaService) {}
+  constructor(
+    private readonly prisma: PrismaService,
+    private readonly config: ConfigService,
+  ) {}
 
   /** Resolve a user's entitlements. Never throws for a missing subscription — an account with
    *  no row is simply `free`, which is the majority of users and not an error. */
   async resolve(userId: string): Promise<Entitlements> {
+    // Billing off: everyone is on `free` and nothing is metered. No lookup needed, and no
+    // subscription row can accidentally grant or withhold anything in the meantime.
+    if (!isBillingEnabled(this.config)) {
+      return { tier: plan_tier.free, ...LAUNCH_WINDOW_ENTITLEMENTS };
+    }
+
     const sub = await this.prisma.subscription.findUnique({
       where: { user_id: toBigId(userId) },
       select: { plan: true, status: true },

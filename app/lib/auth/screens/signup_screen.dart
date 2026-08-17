@@ -144,6 +144,13 @@ class _SignupScreenState extends State<SignupScreen> {
                       Text('Already have an account?', style: TextStyle(color: AppColors.inkSoft)),
                       TextButton(onPressed: () => context.go('/login'), child: const Text('Sign in')),
                     ]),
+                    const SizedBox(height: 8),
+                    Center(
+                      child: Text(
+                        'by Funtiva Tech',
+                        style: TextStyle(color: AppColors.inkSoft, fontSize: 12, letterSpacing: 0.2),
+                      ),
+                    ),
                   ],
                 ),
               ),

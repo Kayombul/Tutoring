@@ -8,6 +8,7 @@ import {
 import { ConfigService } from '@nestjs/config';
 import { PrismaService } from '../prisma/prisma.service';
 import { toBigId } from '../common/ids';
+import { isBillingEnabled } from '../common/feature-flags';
 import { TIER_ENTITLEMENTS } from './entitlements/entitlements.service';
 import { ChangePlanDto } from './dto/change-plan.dto';
 import { MOMO_GATEWAY } from './momo/momo.gateway';
@@ -211,12 +212,13 @@ export class SubscriptionsService {
       currentTier: current?.plan ?? plan_tier.free,
       currentStatus: current?.status ?? null,
       currency: this.currency(),
+      billingEnabled: isBillingEnabled(this.config),
       plans: tiers.map((tier) => ({
         tier,
         price: this.safePrice(tier),
         // A tier with no configured price cannot be collected for, so say so rather than
         // showing a buy button that will 503 the moment it is pressed.
-        available: this.safePrice(tier) != null,
+        available: isBillingEnabled(this.config) && this.safePrice(tier) != null,
         entitlements: TIER_ENTITLEMENTS[tier],
       })),
     };
@@ -233,6 +235,12 @@ export class SubscriptionsService {
    * out of this pass rather than half-built.
    */
   async changePlan(userId: string, dto: ChangePlanDto) {
+    // Nothing is for sale during the launch window. Refusing here rather than letting someone
+    // create a past_due row keeps the account state honest: no half-bought plan sitting on a
+    // profile waiting for a rail that is not connected.
+    if (!isBillingEnabled(this.config)) {
+      throw new BadRequestException('Plans are not open yet.');
+    }
     const uid = toBigId(userId);
     const user = await this.prisma.app_user.findUnique({
       where: { id: uid },
