@@ -1,134 +1,141 @@
 # Resume here
 
-**Written 2026-08-19, ~00:15.** Read this first. It is the shortest path from where the project
+**Written 2026-08-19, ~00:35.** Read this first. It is the shortest path from where the project
 actually is to a working launch, written so it can be followed while tired or in a hurry.
 
-The three static pages went live tonight and the Railway groundwork is done. The API is not
-deployed yet — the build failed for a reason that is almost certainly not in this repo.
+**The API is deployed and live.** The static pages are live. What is left is small.
 
 ---
 
-## Already done — do not redo any of this
+## Live right now — verified, do not redo
 
 | Thing | State |
 |---|---|
 | `peertute.app` | Live, IPv4 + IPv6, proxied through Cloudflare |
-| `/privacy`, `/delete-account`, `/reset-password` | Live, verified, clean URLs (no `.html`) |
-| Cloudflare Pages project `peertute` | Deployed from `web/`, redeploy with `npx wrangler pages deploy web --project-name=peertute` |
-| Railway project `peertute` | Created |
-| Postgres | Online, region `ams` (Amsterdam — EU, correct for Zambia), empty |
-| API service `api` | Created, 35 variables set, no successful deploy yet |
-| Secrets | Generated fresh and set directly in Railway. Not in this repo, not in chat, not on disk |
-| Admin password | In `.env.production` (gitignored). Change it after first login, then delete the file |
+| `/privacy`, `/delete-account`, `/reset-password` | Live, clean URLs (no `.html`) |
+| **API** | **Online** at `https://api-production-2275d.up.railway.app` |
+| Postgres | Online, region `ams` (Amsterdam — EU), **28 migrations applied** |
+| Admin account | Bootstrapped as `kayombul@gmail.com` |
+| Launch-window flags | Both confirmed in the boot log: tutors auto-approve, billing off |
+| Cloudflare Pages `peertute` | Deployed from `web/` |
 
-The Railway CLI is installed and logged in as `kayombul@gmail.com`. The project is linked to
-`D:\PeerTute`, so `railway` commands there need no flags.
+Verified from the public internet: `/api/health` returns 200, and a login attempt returns a
+real `401` — which is what proves the database is actually wired up, not just that the process
+is running.
 
----
+The Railway CLI is installed and logged in as `kayombul@gmail.com`, and `D:\PeerTute` is linked
+to the project, so `railway` commands there need no flags.
 
-## The one open question
-
-The deploy failed twice. Both times Railway logged exactly one line:
-
-```
-scheduling build on Metal builder "builder-ttsyum"
-```
-
-Nothing after it. **The Docker build never started**, so the Dockerfile, the migrations and the
-app code were never involved. The upload was 4.8 MB and `railway.json`, `Dockerfile` and
-`.dockerignore` all validated.
-
-**Most likely cause: the Railway account has no payment method**, so no builder can be
-allocated. The Postgres database was allowed because it comes from a template; a container
-build needs real resources.
-
-**Check first:** railway.com → workspace → **Usage / Billing**. If there is a trial banner or a
-limited-plan notice, add a card. Everything already configured survives — nothing needs redoing.
-
-Then:
-
-```bash
-railway up --service api
-```
-
-If it still fails with only that one line, it is Railway's side, not yours. Open a support
-ticket rather than changing anything in this repo.
+**Your admin password is in `.env.production`** (gitignored). Change it after first login, then
+delete the file.
 
 ---
 
-## Then, in order
+## What is left, in order
 
-### 1. Seed the catalog — once
+### 1. Seed the catalog — one minute
+
+Not done: it runs inside the container, which needs an SSH key, and registering a key changes
+your Railway account — left for you rather than done while you were asleep.
 
 ```bash
-railway run --service api node /app/db/scripts/seed.js
+ssh-keygen -t ed25519
+```
+
+Accept the defaults. Then:
+
+```bash
+railway ssh --service api node /app/db/scripts/seed.js
 ```
 
 Creates the university, school, program, courses, meetup locations, credential types and
-badges. Creates **no users**.
+badges. Creates **no users**. Run it once.
 
-### 2. Verify — do not trust the healthcheck
+Until this runs, the app has an empty catalog and nobody can pick a course.
 
-`/api/health` returns 200 **before the database is reachable**. It is a liveness check, not a
-readiness check. Verify the database separately:
+### 2. Point the domain at the API
 
-```bash
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://<railway-domain>/api/auth/login -H "Content-Type: application/json" -d '{"email":"nobody@peertute.test","password":"WrongPass123"}'
-```
+Railway → `api` service → Settings → Networking → Custom Domain → `api.peertute.app`, then add
+the CNAME it gives you in Cloudflare DNS.
 
-`401` means the database was reached and the credentials were rejected — that is the pass
-condition. A `500` means the database is not wired up.
+The reset page already posts to `https://api.peertute.app/api`, so **this is what makes
+password reset work for real users.** Until then the emailed link opens a page whose submit
+button cannot reach anything.
 
-### 3. Point the domain at it
+### 3. Cloudflare R2 — before any real user uploads anything
 
-Railway → service → Settings → Networking → Custom Domain → `api.peertute.app`, then add the
-CNAME it gives you in Cloudflare DNS.
-
-The reset page already posts to `https://api.peertute.app/api`, so this is what makes password
-reset work end to end for real users.
-
-### 4. Cloudflare R2 — before any real user uploads anything
-
-Storage is currently `local`, which means **uploaded files vanish on every redeploy**: profile
-photos, message attachments, and tutor verification documents. A tutor could upload their
-national ID and have it disappear before it is reviewed.
+Storage is `local`, so **uploaded files vanish on every redeploy**: profile photos, message
+attachments, and tutor verification documents. A tutor could upload their national ID and have
+it disappear before it is reviewed.
 
 Create bucket `peertute-uploads`, keep it **private**, create an R2 API token with Object Read
-& Write, then:
+& Write, then set:
 
 ```bash
 railway variables --service api --set 'STORAGE_DRIVER=s3' --set 'STORAGE_S3_REGION=auto' --set 'STORAGE_S3_BUCKET=peertute-uploads' --set 'STORAGE_S3_FORCE_PATH_STYLE=true'
 ```
 
-and set `STORAGE_S3_ENDPOINT`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY` the
-same way. The app throws on boot if any required key is missing, so a mistake fails the
-healthcheck rather than silently breaking uploads.
+and `STORAGE_S3_ENDPOINT`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY` the same
+way. The app throws on boot if a required key is missing, so a mistake fails the healthcheck
+instead of silently breaking uploads.
 
-### 5. Build the app against production
+### 4. Build the app against production
 
 ```bash
 flutter build appbundle --release --dart-define=API_BASE_URL=https://api.peertute.app/api
 ```
 
-**Without that flag the release build points at localhost and reaches nothing.** This is the
-easiest way to ship a dead app.
+**Without that flag the release build points at localhost and reaches nothing.** Use the
+Railway URL instead if step 2 is not done yet.
+
+### 5. Then verify on a real phone
+
+- Sign up from **mobile data**, not campus wifi
+- Become a tutor, confirm you appear in search
+- Password reset arrives and the link opens a working page
 
 ---
 
-## Smaller, genuinely optional tonight
+## Smaller, genuinely optional
 
-- **`www.peertute.app`** has no DNS record — the custom domain never completed. Cosmetic.
+- **`www.peertute.app`** has no DNS record — that custom domain never completed. Cosmetic.
 - **Email Routing** for `support@peertute.app`. Both `privacy.html` and `delete-account.html`
   tell users to write there, and a Play reviewer may test it. Do this awake: it adds MX records
   and Resend uses MX on the same zone.
 - **Revoke the Cloudflare token** in `D:\cf-token.txt` and delete the file. Wrangler uses its
   own browser login, so the token has no remaining purpose.
 
-## If tomorrow is short
+---
 
-The honest minimum for a working app is **the build succeeding, the seed, and R2**. The domain,
-`www` and Email Routing can each wait a day without breaking anything — except that password
-reset links stay dead until step 3.
+## Two traps worth remembering
 
-Play submission itself is **not blocked**: `https://peertute.app/privacy` and
-`https://peertute.app/delete-account` are live now.
+**A green healthcheck proves nothing.** `/api/health` returns 200 before the database is
+reachable — it is liveness, not readiness. To actually prove the database:
+
+```bash
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api-production-2275d.up.railway.app/api/auth/login -H "Content-Type: application/json" -d '{"email":"nobody@peertute.test","password":"WrongPass123"}'
+```
+
+`401` is the pass condition. `500` means the database is not wired up.
+
+**Storage is ephemeral until step 3.** See above — this is the one item that can quietly harm a
+real user rather than merely inconvenience you.
+
+---
+
+## What went wrong last night, so it is not re-investigated
+
+The first two deploys failed having logged only `scheduling build on Metal builder` and nothing
+else, which looked like a Railway infrastructure or billing problem. **It was not.** The third
+attempt produced full logs and the real cause was one line:
+
+```
+npx prisma generate → PrismaConfigEnvError: Cannot resolve environment variable: DATABASE_URL
+```
+
+`prisma.config.ts` resolves `env('DATABASE_URL')` whenever the config loads, and `generate`
+loads it. Locally that always resolves because the same config reads the repo-root `.env` —
+which is why it could only ever surface in a real image build. Fixed in the `Dockerfile` by
+giving `generate` a placeholder URL; it never opens a connection.
+
+**Do not add a payment method on account of that early guess.**
