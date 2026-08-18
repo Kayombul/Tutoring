@@ -5,6 +5,10 @@ plugins {
     id("com.android.application")
     // The Flutter Gradle Plugin must be applied after the Android and Kotlin Gradle plugins.
     id("dev.flutter.flutter-gradle-plugin")
+    // Deliberately left unapplied until google-services.json existed: without the file this
+    // plugin fails the build, so applying it early would have broken every build for the
+    // months the Firebase project did not exist. Added 2026-08-18 when the file landed.
+    id("com.google.gms.google-services")
 }
 
 // Real release signing (android/key.properties + android/upload-keystore.jks), both
