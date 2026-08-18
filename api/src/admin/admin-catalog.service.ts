@@ -48,7 +48,11 @@ export class AdminCatalogService {
     return {
       items: rows.map((c) => ({
         id: c.id.toString(),
-        text: `${c.code} · ${c.title}`,
+        // A `#`-prefixed code is a placeholder the server generated because the submitted text
+        // had no code-like token in it (see splitCourseText). The app already hides those;
+        // the console was still printing them, so staff reviewing the approval queue saw
+        // "#MSXSYHVC6AFH · Internet Technology" and had to guess what they were approving.
+        text: c.code.startsWith('#') ? c.title : `${c.code} · ${c.title}`,
         submittedBy: c.app_user?.name ?? null,
         endorsementCount: c.course_endorsement.length,
       })),

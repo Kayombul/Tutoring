@@ -17,6 +17,16 @@ const DB_URL =
 
 export const TEST_COURSE_CODES = ['TST101', 'TST102', 'TST103'] as const;
 
+/**
+ * When this run began. Teardown deletes test accounts created at or after this instant, which
+ * is what keeps the sweep from touching anything that was already on the machine — a
+ * hand-made account used for manual testing survives a suite run.
+ *
+ * Captured at module load rather than inside globalSetup so teardown sees the same value:
+ * Jest imports both files into the same process.
+ */
+export const runStartedAt = new Date();
+
 export default async function globalSetup(): Promise<void> {
   const db = new Client({ connectionString: DB_URL });
   await db.connect();
