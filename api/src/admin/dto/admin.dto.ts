@@ -47,6 +47,12 @@ export class SetPlanDto {
 
 export class PaginationQuery extends Pagination {}
 
+/** How many DIFFERENT students must have left a tutor's session unacknowledged before the
+ *  tutor shows up as a signal. Defaults to 2: one student never confirming is noise. */
+export class UnacknowledgedQuery extends Pagination {
+  @IsOptional() @Type(() => Number) @IsInt() @Min(1) @Max(50) minStudents: number = 2;
+}
+
 export class BanDto {
   @IsOptional() @IsString() @MaxLength(500) reason?: string;
 }

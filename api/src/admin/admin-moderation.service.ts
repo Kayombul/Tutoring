@@ -182,6 +182,79 @@ export class AdminModerationService {
     };
   }
 
+
+  /**
+   * Tutors whose completed sessions students repeatedly never confirm payment for.
+   *
+   * Payment happens off-platform, so PeerTute cannot see whether money moved — only whether
+   * the student was willing to say it did. A student who felt short-changed simply never
+   * confirms, which used to be an invisible dead end: no report, no review, nothing for staff
+   * to look at.
+   *
+   * This is a SIGNAL, not an accusation. Students forget, sessions end awkwardly, phones die.
+   * That is why it ranks on **distinct students** rather than raw session count: one person
+   * never confirming says nothing, five different people never confirming is a pattern. Staff
+   * still have to look.
+   *
+   * Only sessions past their acknowledgement deadline count, so a session that ended an hour
+   * ago is not evidence of anything yet.
+   */
+  async listUnacknowledgedSignals(opts: { minStudents: number; page: number; pageSize: number }) {
+    const rows = await this.prisma.$queryRaw<
+      {
+        tutor_id: bigint;
+        name: string;
+        email: string;
+        distinct_students: number;
+        session_count: number;
+        unpaid_minutes: number;
+        last_session_at: Date;
+        total_count: number;
+      }[]
+    >(Prisma.sql`
+      WITH unacked AS (
+        SELECT bs.tutor_id,
+               bs.student_id,
+               bs.dispute_resolution_value,
+               COALESCE(bs.updated_at, bs.created_at) AS at
+        FROM booking_session bs
+        WHERE bs.status IN ('completed', 'closed')
+          AND bs.payment_ack_student = false
+          -- Past the window the student had to confirm in. Without this, every session that
+          -- ended in the last hour would look like a refusal.
+          AND (bs.payment_ack_deadline IS NULL OR bs.payment_ack_deadline < now())
+      ),
+      agg AS (
+        SELECT tutor_id,
+               COUNT(DISTINCT student_id)::int AS distinct_students,
+               COUNT(*)::int                   AS session_count,
+               COALESCE(SUM(dispute_resolution_value), 0)::int AS unpaid_minutes,
+               MAX(at)                         AS last_session_at
+        FROM unacked
+        GROUP BY tutor_id
+        HAVING COUNT(DISTINCT student_id) >= ${opts.minStudents}
+      )
+      SELECT a.*, u.name, u.email, COUNT(*) OVER()::int AS total_count
+      FROM agg a
+      JOIN app_user u ON u.id = a.tutor_id
+      ORDER BY a.distinct_students DESC, a.session_count DESC
+      LIMIT ${opts.pageSize} OFFSET ${(opts.page - 1) * opts.pageSize}
+    `);
+
+    return {
+      items: rows.map((r) => ({
+        tutor: { id: r.tutor_id.toString(), name: r.name, email: r.email },
+        distinctStudents: r.distinct_students,
+        sessionCount: r.session_count,
+        unpaidMinutes: r.unpaid_minutes,
+        lastSessionAt: r.last_session_at.toISOString(),
+      })),
+      page: opts.page,
+      pageSize: opts.pageSize,
+      total: rows.length > 0 ? rows[0].total_count : 0,
+    };
+  }
+
   async forceResolveSession(staffId: string, sessionId: string, note?: string) {
     const sid = toBigId(sessionId, 'sessionId');
     const session = await this.prisma.booking_session.findUnique({ where: { id: sid }, select: { id: true, status: true } });

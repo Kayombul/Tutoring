@@ -54,6 +54,8 @@ export function Moderation() {
   const [fPage, setFPage] = useState(1)
   const reports = useAsync(() => api.reports({ status, page: rPage }), [status, rPage])
   const flagged = useAsync(() => api.flagged(fPage), [fPage])
+  const [uPage, setUPage] = useState(1)
+  const unacked = useAsync(() => api.unacknowledged({ page: uPage }), [uPage])
   const [dialog, setDialog] = useState<Dialog>(null)
 
   const refresh = () => { reports.reload(); flagged.reload() }
@@ -131,6 +133,37 @@ export function Moderation() {
           ))}
         </div>}
       {flagged.data && <Pager page={flagged.data.page} pageSize={flagged.data.pageSize} total={flagged.data.total} onPage={setFPage} />}
+
+      <div className="eyebrow section-label" style={{ marginTop: 28 }}>Unconfirmed payments</div>
+      <p className="muted" style={{ fontSize: 12.5, marginTop: -4, marginBottom: 10 }}>
+        Tutors whose finished sessions students repeatedly never confirm payment for. Payment
+        happens off-platform, so this is the only trace a dissatisfied student leaves when they
+        do not report or review. Ranked by how many <b>different</b> students — one person
+        forgetting means nothing, several is a pattern worth a look.
+      </p>
+      {unacked.loading ? <ListSkeleton /> :
+        unacked.error ? <ErrorBanner message={unacked.error} onRetry={unacked.reload} /> :
+        !unacked.data?.items.length ? <Empty title="Nothing to look at" hint="No tutor has unconfirmed sessions from multiple students." /> :
+        <div className="list">
+          {unacked.data.items.map((u) => (
+            <div key={u.tutor.id} className="rec">
+              <div className="rec-main">
+                <div className="rec-top">
+                  <span className="rec-title">{u.tutor.name}</span>
+                  <Pill value={`${u.distinctStudents} students`} />
+                  <span className="id">#{u.tutor.id}</span>
+                </div>
+                <div className="rec-fields">
+                  <span><b>Sessions</b><span className="mono">{u.sessionCount}</span></span>
+                  <span><b>Unconfirmed time</b><span className="mono">{u.unpaidMinutes} min</span></span>
+                  <span><b>Last</b>{fmtDateTime(u.lastSessionAt)}</span>
+                  {u.tutor.email && <span><b>Email</b>{u.tutor.email}</span>}
+                </div>
+              </div>
+            </div>
+          ))}
+        </div>}
+      {unacked.data && <Pager page={unacked.data.page} pageSize={unacked.data.pageSize} total={unacked.data.total} onPage={setUPage} />}
 
       {dialog && <ModDialog dialog={dialog} onClose={() => setDialog(null)} onDone={() => { setDialog(null); refresh() }} />}
     </>

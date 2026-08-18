@@ -240,6 +240,16 @@ export interface CatalogItem {
   submittedBy: string | null
   endorsementCount: number
 }
+/** A tutor whose completed sessions students repeatedly never confirm payment for. A signal
+ *  for staff to look at, not a finding — see the service doc for why it ranks on distinct
+ *  students rather than raw session count. */
+export interface UnacknowledgedRow {
+  tutor: { id: string; name: string; email: string | null }
+  distinctStudents: number
+  sessionCount: number
+  unpaidMinutes: number
+  lastSessionAt: string
+}
 export interface SubscriptionRow {
   userId: string
   /** @deprecated same value as userId — subscribers are no longer all tutors. */
@@ -295,6 +305,8 @@ export const api = {
   ban: (id: string, reason: string) => raw<unknown>('POST', `/admin/users/${id}/ban`, { reason }),
   unban: (id: string) => raw<unknown>('POST', `/admin/users/${id}/unban`, {}),
 
+  unacknowledged: (p: { page: number; minStudents?: number }) =>
+    raw<Paged<UnacknowledgedRow>>('GET', `/admin/signals/unacknowledged${qs(p)}`),
   reports: (p: { status?: string; page: number }) =>
     raw<Paged<ReportRow>>('GET', `/admin/reports${qs(p)}`),
   resolveReport: (id: string, note: string) =>

@@ -22,6 +22,7 @@ import {
   ListCatalogQuery,
   ListReportsQuery,
   ListSubscriptionsQuery,
+  UnacknowledgedQuery,
   SetPlanDto,
   CreateStaffDto,
   ListUsersQuery,
@@ -65,6 +66,13 @@ export class AdminController {
   @Get('dashboard')
   getDashboard() {
     return this.dashboard.getDashboard();
+  }
+
+  /** Tutors whose sessions students repeatedly never confirm payment for (a signal, not an
+   *  accusation — see AdminModerationService.listUnacknowledgedSignals). */
+  @Get('signals/unacknowledged')
+  listUnacknowledged(@Query() q: UnacknowledgedQuery) {
+    return this.moderation.listUnacknowledgedSignals(q);
   }
 
   @Get('audit')
