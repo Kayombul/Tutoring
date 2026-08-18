@@ -40,3 +40,6 @@ Thumbs.db
 # SDD + graphify scratch
 .superpowers/
 graphify-out/
+
+# Wrangler local state (caches the Cloudflare account id; not ours to commit)
+.wrangler/
