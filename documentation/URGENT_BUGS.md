@@ -62,7 +62,9 @@ built" rather than "broken".
 
 ## 3. Password recovery
 
-**FIXED (pending email delivery)** — branch `claude/urgent-p0-fixes`. Full flow built:
+**FIXED — delivery live 2026-08-18.** Sending domain `peertute.app` is verified with Resend (EU region, DKIM+SPF+MX on Cloudflare), `RESEND_FROM_EMAIL` is `PeerTute <noreply@peertute.app>`, and a real reset email to a Gmail address came back `delivered`. `PASSWORD_RESET_URL` points at `https://peertute.app/reset-password`, which needs the web page deployed before the link in that email resolves.
+
+_Previously:_ **FIXED (pending email delivery)** — branch `claude/urgent-p0-fixes`. Full flow built:
 `db/migrations/0022_password_reset.sql`, `api/src/auth/password-reset.service.ts`,
 `/auth/forgot-password` + `/auth/reset-password`, and the `/forgot-password` and
 `/reset-password` screens. Real delivery still needs a verified sending domain — see
