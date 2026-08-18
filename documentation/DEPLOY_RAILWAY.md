@@ -51,6 +51,16 @@ JWT_STAFF_ACCESS_SECRET=
 MOMO_WEBHOOK_SECRET=
 ```
 
+Generating all five at once, ready to paste into Railway's variables editor:
+
+```bash
+for k in JWT_ACCESS_SECRET JWT_REFRESH_SECRET JWT_GOOGLE_PENDING_SECRET JWT_STAFF_ACCESS_SECRET MOMO_WEBHOOK_SECRET; do echo "$k=$(openssl rand -base64 48 | tr -d '
+')"; done
+```
+
+Run it in a terminal, copy the output straight into Railway, and close the terminal. Do not
+save the output to a file in the repo.
+
 **Staff bootstrap** — an admin is created from these on first boot if no staff exist. Use a real
 address and a strong password, and change the password after first login:
 
@@ -106,9 +116,9 @@ streams them to staff through an authenticated endpoint; it never needs public o
 **Email + CORS** (once the domain is verified in Resend):
 
 ```
-RESEND_API_KEY=
-RESEND_FROM_EMAIL=PeerTute <noreply@yourdomain>
-PASSWORD_RESET_URL=https://<your-domain>/reset-password
+RESEND_API_KEY=                 # the key already in the local .env
+RESEND_FROM_EMAIL=PeerTute <noreply@peertute.app>
+PASSWORD_RESET_URL=https://peertute.app/reset-password
 CORS_ORIGINS=https://<admin-console-domain>
 ```
 
@@ -167,11 +177,26 @@ delete real users — and nothing else in the stack would stop it.
 `PEERTUTE_ALLOW_NONLOCAL_TESTS=true` is the only way past it. Set that against a throwaway CI
 database and nothing else, ever.
 
-## Not verified locally
+## What has been verified without Docker
 
-The Dockerfile has **not been built** — Docker is not installed on the dev machine. Each step in
-it mirrors a command that does work locally (`npm ci`, `prisma generate`, `nest build`), and the
-migration runner is confirmed cwd-independent, but the first `docker build` will happen on
-Railway. If it fails, the likely candidates are a missing lockfile in the build context or an
-alpine/native-module mismatch — neither of which would affect the running service, since a
-failed build never replaces the current release.
+Docker is still not installed on the dev machine, so the first real `docker build` happens on
+Railway. The runtime stage was reproduced by hand on 2026-08-18 — production-only install, the
+compiled `dist/`, and config from the environment rather than a `.env` file — and the two
+failure modes that would have cost a day on deploy day are ruled out:
+
+- **Every file the Dockerfile COPYs exists** in the build context, lockfiles included, and
+  `.dockerignore` excludes nothing the image needs.
+- **`npm ci --omit=dev` produces a tree the server boots from.** The API started and served
+  `/api/health`, and a login attempt reached the database and returned a real 401 — so nothing
+  needed at runtime is stranded in `devDependencies`.
+- **argon2 ships a musl build** (`prebuilds/linux-x64/argon2.musl.node`), so the alpine
+  native-module mismatch this section used to warn about cannot occur.
+- **`migrate.js` runs cwd-independently with env-only config**, which is exactly how Railway
+  invokes it as `preDeployCommand` from `/app`.
+
+Note that `/api/health` answers before the database is reachable — it is a liveness check, not a
+readiness check. After the first deploy, confirm the database separately (step 5) rather than
+reading a green healthcheck as proof the service is wired up.
+
+What remains genuinely untested is the **build** stage: `npm ci` and `prisma generate` running
+under node:24-alpine. A failure there never replaces the current release.
