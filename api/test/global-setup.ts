@@ -1,3 +1,4 @@
+import { assertLocalOnly } from './guard-local-only';
 import { Client } from 'pg';
 
 /**
@@ -28,6 +29,10 @@ export const TEST_COURSE_CODES = ['TST101', 'TST102', 'TST103'] as const;
 export const runStartedAt = new Date();
 
 export default async function globalSetup(): Promise<void> {
+  // Before anything connects: this suite deletes accounts, so it must never reach a real
+  // database. See guard-local-only.ts.
+  assertLocalOnly();
+
   const db = new Client({ connectionString: DB_URL });
   await db.connect();
   try {

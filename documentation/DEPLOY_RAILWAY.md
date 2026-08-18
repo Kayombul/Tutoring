@@ -157,6 +157,16 @@ flutter build appbundle --release --dart-define=API_BASE_URL=https://<railway-do
 
 ---
 
+## The e2e suite refuses to touch this
+
+`api/test/guard-local-only.ts` aborts the suite unless `DATABASE_URL` and `API_BASE_URL` both
+point at loopback, and refuses outright when `NODE_ENV=production`. The suite creates and
+deletes accounts and sweeps test data on teardown, so pointed at the deployed database it would
+delete real users — and nothing else in the stack would stop it.
+
+`PEERTUTE_ALLOW_NONLOCAL_TESTS=true` is the only way past it. Set that against a throwaway CI
+database and nothing else, ever.
+
 ## Not verified locally
 
 The Dockerfile has **not been built** — Docker is not installed on the dev machine. Each step in

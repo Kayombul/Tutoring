@@ -1,3 +1,4 @@
+import { assertLocalOnly } from './guard-local-only';
 import { Client } from 'pg';
 import { TEST_COURSE_CODES, runStartedAt } from './global-setup';
 
@@ -25,6 +26,10 @@ const DB_URL =
   process.env.DATABASE_URL ?? 'postgresql://peertute:peertute@127.0.0.1:5433/peertute';
 
 export default async function globalTeardown(): Promise<void> {
+  // Before anything connects: this suite deletes accounts, so it must never reach a real
+  // database. See guard-local-only.ts.
+  assertLocalOnly();
+
   const db = new Client({ connectionString: DB_URL });
   await db.connect();
   try {
