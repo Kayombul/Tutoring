@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
+import '../onboarding/coach_keys.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
@@ -184,6 +185,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
           Padding(
+            key: CoachKeys.courseField,
             padding: const EdgeInsets.only(bottom: 4),
             child: AutocompleteField(
               key: ValueKey(_courseFieldGen),
@@ -198,7 +200,7 @@ class _SearchScreenState extends State<SearchScreen> {
             ),
           ),
           const SizedBox(height: 4),
-          Row(children: [
+          Row(key: CoachKeys.filters, children: [
             Expanded(
               child: OutlinedButton.icon(
                 onPressed: () => setState(() => _filtersExpanded = !_filtersExpanded),

@@ -1,7 +1,10 @@
+import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
+import '../onboarding/coach_keys.dart';
+import '../onboarding/coachmark.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
@@ -40,6 +43,18 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(Coachmarks.showOnce(context, id: 'become_tutor', steps: [
+        CoachStep(
+          key: CoachKeys.tutorCourses,
+          title: 'Type the code with the name',
+          body: 'Write it the way it appears on your timetable — "CS460 - Internet Technology". '
+              'If the course is not listed yet, typing it adds it, and students searching that '
+              'code will find you.',
+        ),
+      ]));
+    });
     _load();
   }
 
@@ -122,7 +137,7 @@ class _BecomeTutorScreenState extends State<BecomeTutorScreen> {
     return ListView(
       padding: const EdgeInsets.all(16),
       children: [
-        const SectionLabel('Courses you teach'),
+        KeyedSubtree(key: CoachKeys.tutorCourses, child: const SectionLabel('Courses you teach')),
         if (_selectedCourses.isNotEmpty) ...[
           Wrap(spacing: 8, runSpacing: 8, children: [
             for (final entry in _selectedCourses.entries)

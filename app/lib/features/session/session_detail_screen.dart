@@ -3,6 +3,8 @@ import 'dart:async';
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
+import '../onboarding/coach_keys.dart';
+import '../onboarding/coachmark.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
@@ -74,6 +76,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
       if (mounted) {
         setState(() { _session = s; _error = null; });
         _maybePromptRating(s);
+        _maybeShowTimerTour(s);
       }
     } catch (e) {
       // Only surface a fetch failure when there is nothing on screen. A failed background
@@ -98,6 +101,47 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     _autoEndHandled = true;
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (mounted) _openReview(SessionView(s, _myId), autoEnded: true);
+    });
+  }
+
+  /// Teaches the timer, at the moment it can actually be used.
+  ///
+  /// State-triggered rather than shown on first visit: a session is booked days before it is
+  /// sat, so explaining the handshake on the booking screen teaches nothing. These fire when
+  /// the button they describe is on screen and pressable.
+  void _maybeShowTimerTour(dynamic session) {
+    if (!mounted) return;
+    final view = SessionView(session, _myId);
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (CoachKeys.startTimer.currentContext != null) {
+        unawaited(Coachmarks.showOnce(context, id: 'session_start', steps: [
+          CoachStep(
+            key: CoachKeys.startTimer,
+            title: 'You both start it',
+            body: 'Neither timer runs until you have both pressed start, so nobody is charged '
+                'for time that did not happen. Press this when you are actually sitting down '
+                'together.',
+          ),
+          CoachStep(
+            key: CoachKeys.reportFlag,
+            title: 'If something is wrong',
+            body: 'Report from here at any time. The other person is never told, and it goes '
+                'straight to our staff with the session details attached.',
+          ),
+        ]));
+      } else if (view.timerStateFor(mine: true) == TimerState.running &&
+          CoachKeys.stopTimer.currentContext != null) {
+        unawaited(Coachmarks.showOnce(context, id: 'session_running', steps: [
+          CoachStep(
+            key: CoachKeys.stopTimer,
+            title: 'Stopping pauses both',
+            body: 'When either of you stops, both timers pause and the other person is asked to '
+                'confirm. If they do not, the session closes on its own after 30 minutes and '
+                'logs the time up to the stop.',
+          ),
+        ]));
+      }
     });
   }
 
@@ -133,6 +177,7 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
           // thing worth reporting often happens while the session is still running.
           if (s != null)
             IconButton(
+              key: CoachKeys.reportFlag,
               tooltip: 'Report',
               icon: const Icon(Icons.flag_outlined),
               onPressed: () => _openReport(SessionView(s, _myId)),
@@ -360,10 +405,10 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     switch (a) {
       case SessionAction.startTimer:
         return _primary(Icons.play_arrow_rounded, 'Start my timer',
-            () => _run(() => _api.startTimer(id), 'Timer started'));
+            () => _run(() => _api.startTimer(id), 'Timer started'), key: CoachKeys.startTimer);
       case SessionAction.stopTimer:
         return _primary(Icons.stop_rounded, view.disputed ? 'Re-stop to adjust' : 'Stop my timer',
-            () => _run(() => _api.stopTimer(id), 'Timer stopped'));
+            () => _run(() => _api.stopTimer(id), 'Timer stopped'), key: CoachKeys.stopTimer);
       case SessionAction.acknowledgePayment:
         return _primary(Icons.check_rounded, 'Confirm payment settled',
             () => _run(() => _api.acknowledgePayment(id), 'Payment confirmed'));
@@ -378,8 +423,8 @@ class _SessionDetailScreenState extends State<SessionDetailScreen> {
     }
   }
 
-  Widget _primary(IconData icon, String label, VoidCallback onTap) =>
-      FilledButton.icon(onPressed: _busy ? null : onTap, icon: Icon(icon), label: Text(label));
+  Widget _primary(IconData icon, String label, VoidCallback onTap, {Key? key}) =>
+      FilledButton.icon(key: key, onPressed: _busy ? null : onTap, icon: Icon(icon), label: Text(label));
 
   Widget _danger(String label, VoidCallback onTap) => OutlinedButton(
         onPressed: _busy ? null : onTap,

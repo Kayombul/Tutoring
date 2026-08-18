@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../core/models.dart';
+import '../onboarding/coach_keys.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
@@ -141,7 +142,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                   message: 'When students request a session, it will appear here.')
             else ...[
               if (requests.isNotEmpty) ...[
-                SectionLabel('Requests (${requests.length})'),
+                KeyedSubtree(key: CoachKeys.pendingRequests, child: SectionLabel('Requests (${requests.length})')),
                 ...requests.map(_requestCard),
                 const SizedBox(height: 12),
               ],
@@ -204,7 +205,7 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
               },
             ),
             const SizedBox(height: 20),
-            const SectionLabel('Matching requests'),
+            KeyedSubtree(key: CoachKeys.matchingRequests, child: const SectionLabel('Matching requests')),
             FutureBuilder<Paged<TutoringRequest>>(
               future: _matchingRequestsFuture,
               builder: (context, snap) {

@@ -8,6 +8,8 @@ import '../../core/peer_api.dart';
 import '../../core/push_service.dart';
 import '../messages/messages_screen.dart';
 import '../notifications/notifications_screen.dart';
+import '../onboarding/coach_keys.dart';
+import '../onboarding/coachmark.dart';
 import '../onboarding/onboarding_guide.dart';
 import '../profile/profile_screen.dart';
 import '../search/create_request_screen.dart';
@@ -82,6 +84,59 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     if (state == AppLifecycleState.resumed) _refreshUnreadCount();
   }
 
+  /// The spotlight tour for the tab currently on screen, if any.
+  ///
+  /// Runs after the welcome guide rather than alongside it: two overlays at once is a mess,
+  /// and the guide explains what the tabs ARE before a tour explains what a button does.
+  /// Deferred a frame so the tab's own widgets are laid out and have real positions.
+  void _maybeShowTabTour() {
+    if (!mounted) return;
+    final isTutor = context.read<AuthService>().activeRole == AppRole.tutor;
+    if (_index != 0) return; // only the first tab has a tour today
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      if (isTutor) {
+        unawaited(Coachmarks.showOnce(context, id: 'tutor_home', steps: [
+          CoachStep(
+            key: CoachKeys.pendingRequests,
+            title: 'Requests come here',
+            body: 'Students who want to book you appear here first. They expire after 12 hours, '
+                'so a quick reply is the difference between a session and a missed one.',
+          ),
+          CoachStep(
+            key: CoachKeys.matchingRequests,
+            title: 'Students looking for help',
+            body: 'Open requests in the courses you teach. Express interest and the student '
+                'sees you — a good way to get your first sessions before anyone has rated you.',
+          ),
+        ]));
+      } else {
+        unawaited(Coachmarks.showOnce(context, id: 'find', steps: [
+          CoachStep(
+            key: CoachKeys.courseField,
+            title: 'Start with your course',
+            body: 'Type the course you need help with — the code or the name. Tutors who teach '
+                'it appear below, with their rates.',
+          ),
+          CoachStep(
+            key: CoachKeys.filters,
+            title: 'Narrow it down',
+            body: 'Filter by price, where they meet, online or in person, and how experienced '
+                'they are.',
+          ),
+          CoachStep(
+            key: CoachKeys.postRequest,
+            title: 'Nobody free? Ask instead',
+            body: 'Post what you need and your budget, and tutors come to you. Most students '
+                'never find this on their own — it is often the faster route.',
+            shape: BorderRadius.all(Radius.circular(28)),
+          ),
+        ]));
+      }
+    });
+  }
+
   /// Shows the one-time guide for whichever role is active, if this account has not seen that
   /// role's guide yet. Safe to call repeatedly — OnboardingGuide checks its own flag.
   void _maybeShowGuide() {
@@ -89,11 +144,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
     final auth = context.read<AuthService>();
     final user = auth.user;
     if (user == null) return;
-    unawaited(OnboardingGuide.showIfFirstTime(
-      context,
-      userId: user.id,
-      role: auth.activeRole,
-    ));
+    unawaited(
+      OnboardingGuide.showIfFirstTime(context, userId: user.id, role: auth.activeRole)
+          .then((_) => _maybeShowTabTour()),
+    );
   }
 
   Future<void> _refreshUnreadCount() async {
@@ -152,6 +206,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
       body: tab.body,
       floatingActionButton: showRequestFab
           ? FloatingActionButton(
+              key: CoachKeys.postRequest,
               tooltip: 'Post a budget request',
               onPressed: () async {
                 final created = await Navigator.of(context)

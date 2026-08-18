@@ -4,6 +4,8 @@ import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
 import '../../auth/auth_service.dart';
+import '../onboarding/coach_keys.dart';
+import '../onboarding/coachmark.dart';
 import '../../core/config.dart';
 import '../../core/entitlements_controller.dart';
 import '../../core/models.dart';
@@ -37,6 +39,17 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
   @override
   void initState() {
     super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      unawaited(Coachmarks.showOnce(context, id: 'chat', steps: [
+        CoachStep(
+          key: CoachKeys.attach,
+          title: 'Send the actual problem',
+          body: 'Attach a past paper, the assignment sheet, or a photo of the question. A '
+              'session starts far better when the tutor has already seen it.',
+        ),
+      ]));
+    });
     _load();
     _poll = Timer.periodic(AppConfig.chatPollInterval, (_) => _fetchNew());
   }
@@ -209,6 +222,7 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
             ),
           Row(children: [
             IconButton(
+              key: CoachKeys.attach,
               onPressed: _sending ? null : _pickAttachment,
               icon: const Icon(Icons.attach_file_rounded),
             ),
