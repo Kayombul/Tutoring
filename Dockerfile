@@ -21,7 +21,14 @@ COPY api/ ./
 # The generated client is plain TypeScript (the `prisma-client` generator with a nodejs
 # runtime), so it compiles into dist/ with everything else and the runtime image needs no
 # query-engine binary. That is also why alpine is safe here.
-RUN npx prisma generate && npm run build
+#
+# DATABASE_URL is a placeholder, and deliberately so. prisma.config.ts resolves
+# `env('DATABASE_URL')` whenever the config is loaded, and `prisma generate` loads it — but
+# generate only reads schema.prisma and writes TypeScript. It never opens a connection. The
+# real URL is injected by the host at runtime; there is no database in existence at build
+# time, and baking a real one into an image layer would be worse than useless.
+RUN DATABASE_URL="postgresql://placeholder:placeholder@localhost:5432/placeholder" \
+    npx prisma generate && npm run build
 
 # ---------- runtime ----------
 FROM node:24-alpine AS runtime
