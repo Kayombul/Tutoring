@@ -49,17 +49,7 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
 
     // First-run walkthrough. Deferred to after the first frame so it opens over a drawn shell
     // rather than a blank screen, and so the user can see what is being described.
-    WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
-      final auth = context.read<AuthService>();
-      final user = auth.user;
-      if (user == null) return;
-      unawaited(OnboardingGuide.showIfFirstTime(
-        context,
-        userId: user.id,
-        role: auth.activeRole,
-      ));
-    });
+    WidgetsBinding.instance.addPostFrameCallback((_) => _maybeShowGuide());
     _refreshUnreadCount();
     // No existing screen polls at this level — added specifically because push notifications
     // alone can't update an in-foreground badge, and push isn't live until Firebase is
@@ -90,6 +80,20 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
   @override
   void didChangeAppLifecycleState(AppLifecycleState state) {
     if (state == AppLifecycleState.resumed) _refreshUnreadCount();
+  }
+
+  /// Shows the one-time guide for whichever role is active, if this account has not seen that
+  /// role's guide yet. Safe to call repeatedly — OnboardingGuide checks its own flag.
+  void _maybeShowGuide() {
+    if (!mounted) return;
+    final auth = context.read<AuthService>();
+    final user = auth.user;
+    if (user == null) return;
+    unawaited(OnboardingGuide.showIfFirstTime(
+      context,
+      userId: user.id,
+      role: auth.activeRole,
+    ));
   }
 
   Future<void> _refreshUnreadCount() async {
@@ -135,6 +139,10 @@ class _AppShellState extends State<AppShell> with WidgetsBindingObserver {
                 role: auth.activeRole,
                 onChanged: (r) {
                   auth.setActiveRole(r);
+                  // Fire the guide for the role being switched INTO. Becoming a tutor happens
+                  // long after signup, so waiting for the next cold start would mean a new
+                  // tutor's first tutor screen is unexplained.
+                  _maybeShowGuide();
                   setState(() => _index = 0);
                 },
               ),

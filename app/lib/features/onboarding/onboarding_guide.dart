@@ -15,16 +15,22 @@ import '../../theme/app_theme.dart';
 class OnboardingGuide {
   static const _version = 'v1';
 
-  static String _key(String userId) => 'onboarding_seen_${_version}_$userId';
+  /// Keyed per role as well as per user.
+  ///
+  /// Everyone signs up as a student, so a single per-user flag meant the student guide always
+  /// won the race and the tutor guide could never fire for anyone — becoming a tutor happens
+  /// later, by which time the flag was already set. Two flags, two first-times.
+  static String _key(String userId, AppRole role) =>
+      'onboarding_seen_${_version}_${role.name}_$userId';
 
-  static Future<bool> hasSeen(String userId) async {
+  static Future<bool> hasSeen(String userId, AppRole role) async {
     final prefs = await SharedPreferences.getInstance();
-    return prefs.getBool(_key(userId)) ?? false;
+    return prefs.getBool(_key(userId, role)) ?? false;
   }
 
-  static Future<void> markSeen(String userId) async {
+  static Future<void> markSeen(String userId, AppRole role) async {
     final prefs = await SharedPreferences.getInstance();
-    await prefs.setBool(_key(userId), true);
+    await prefs.setBool(_key(userId, role), true);
   }
 
   /// Show once, then never again for this account. Safe to call on every shell mount.
@@ -36,9 +42,9 @@ class OnboardingGuide {
     required String userId,
     required AppRole role,
   }) async {
-    if (await hasSeen(userId)) return;
+    if (await hasSeen(userId, role)) return;
     if (!context.mounted) return;
-    await markSeen(userId);
+    await markSeen(userId, role);
     if (!context.mounted) return;
     await showDialog<void>(
       context: context,
