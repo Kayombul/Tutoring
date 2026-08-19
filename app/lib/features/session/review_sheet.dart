@@ -57,7 +57,13 @@ class ReviewSheet extends StatefulWidget {
 }
 
 class _ReviewSheetState extends State<ReviewSheet> {
-  int _rating = 5;
+  /// 0 means "not rated yet", not "zero stars" — the API accepts 1–5 only.
+  ///
+  /// This used to open pre-filled at 5. A default that is also the best possible score makes
+  /// every rating suspect: someone who taps Submit without reading has just published five
+  /// stars they never chose, and the tutor's average is built out of those. Starting empty
+  /// costs one tap and means a rating on a profile was actually meant.
+  int _rating = 0;
   final _comment = TextEditingController();
   bool _submitting = false;
 
@@ -128,6 +134,13 @@ class _ReviewSheetState extends State<ReviewSheet> {
                 icon: Icon(i <= _rating ? Icons.star_rounded : Icons.star_outline_rounded, color: AppColors.honey),
               ),
           ]),
+          if (_rating == 0)
+            Center(
+              child: Text(
+                'Tap a star to rate',
+                style: TextStyle(color: AppColors.inkSoft, fontSize: 13),
+              ),
+            ),
           const SizedBox(height: 8),
           TextField(
             controller: _comment,
@@ -137,7 +150,9 @@ class _ReviewSheetState extends State<ReviewSheet> {
           ),
           const SizedBox(height: 18),
           FilledButton(
-            onPressed: _submitting ? null : _submit,
+            // Disabled until a star is chosen: the API rejects 0, so submitting unrated would
+            // otherwise come back as a validation error the user cannot act on.
+            onPressed: (_submitting || _rating == 0) ? null : _submit,
             child: _submitting
                 ? const SizedBox(height: 20, width: 20, child: CircularProgressIndicator(strokeWidth: 2.4, color: Colors.white))
                 : const Text('Submit review'),
