@@ -552,8 +552,10 @@ trial like tutors do (currently a hardcoded 30 days)?
 ## 15. TEMPORARY LAUNCH SWITCHES — revert in December 2026
 
 **Added 2026-08-16 at the project owner's request**, to get the app in front of users before the
-new academic year. Both are env flags, both are opt-IN (a deployment that forgets them gets the
-safe behaviour), and both print a warning on every API boot so they cannot be silently forgotten.
+new academic year. The first two are env flags, both opt-IN (a deployment that forgets them gets
+the safe behaviour), and both print a warning on every API boot so they cannot be silently
+forgotten. The third, added 2026-08-19, is compile-time and warns about nothing — it relies on
+this document alone.
 
 ### `AUTO_APPROVE_TUTORS=true`
 
@@ -581,6 +583,26 @@ and quietly drop every early tutor out of search a month after signup — precis
 launch exists to attract, and precisely when the academic year starts.
 
 **Turn on in December 2026** when the new academic year begins.
+
+### `SCREENSHOT_PROTECTION_ENABLED = false` (Android, not an env var)
+
+**Added 2026-08-19 at the project owner's request**, so testers can screenshot what they find.
+
+`MainActivity.kt` no longer sets `FLAG_SECURE`, so screenshots and screen recording work
+everywhere in the app. Previously the flag was skipped only in debuggable builds — which does not
+help a tester, because the build they install from Play is a release build, and with the flag on
+every screenshot of a bug came out a solid black frame.
+
+Unlike the other two switches this is **compile-time, not an env var**: reverting it needs a
+rebuild and a new upload, not a redeploy. It also prints no boot warning, which is exactly why it
+is written down here.
+
+While this is false the app does not protect chats, meetup locations, phone numbers or agreed
+prices from capture. `web/privacy.html` was changed in the same commit to stop claiming that it
+does — **change them back together**, or the policy becomes a false statement about a security
+control.
+
+**Revert before real students are on the platform**, alongside `AUTO_APPROVE_TUTORS`.
 
 ### Testing note
 
