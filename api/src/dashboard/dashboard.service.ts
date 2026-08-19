@@ -82,7 +82,10 @@ export class DashboardService {
     });
 
     if (recentCourses.length === 0) {
-      const { items } = await this.tutors.search(this.buildTutorsSearchDto(universityId));
+      const { items } = await this.tutors.search(
+        this.buildTutorsSearchDto(universityId),
+        studentId.toString(),
+      );
       const courseByTutor = await this.primaryCourseByTutor(items.map((t) => toBigId(t.id)));
       return items.map((t) => ({ ...t, course: courseByTutor.get(t.id) ?? null }));
     }
@@ -94,6 +97,7 @@ export class DashboardService {
       const remaining = PAGE_SIZE - result.length;
       const { items } = await this.tutors.search(
         this.buildTutorsSearchDto(universityId, rc.course_id.toString(), remaining),
+        studentId.toString(),
       );
       const course = { id: rc.course.id.toString(), code: rc.course.code, title: rc.course.title };
       for (const t of items) {

@@ -215,6 +215,27 @@ describe('Tutor search (e2e)', () => {
     expect(t2.averageRating).toBe(5);
   });
 
+  it('never returns the searcher to themselves, even when they are an eligible tutor', async () => {
+    // A student who becomes a tutor searches the course they themselves teach. Finding
+    // yourself is not merely odd: booking is the next tap, and a session with one person in
+    // both roles breaks every timer, payment and review path that follows.
+    const self = await signup('SelfSearch', tag);
+    await registerTutor(self.token, 100, [courseId1]);
+    await db.query(`UPDATE tutor_profile SET verification_state='approved' WHERE user_id=$1`, [
+      self.id,
+    ]);
+
+    const asSelf = await request(BASE)
+      .get(`/api/tutors?courseId=${courseId1}&pageSize=100`)
+      .set('Authorization', `Bearer ${self.token}`)
+      .expect(200);
+    expect(asSelf.body.items.map((i: { id: string }) => i.id)).not.toContain(self.id);
+
+    // ...but they are a real, findable tutor for everybody else.
+    const asOther = await get(`/api/tutors?courseId=${courseId1}&pageSize=100`).expect(200);
+    expect(asOther.body.items.map((i: { id: string }) => i.id)).toContain(self.id);
+  });
+
   it('flags an in-session tutor as occupied and excludes with availableOnly', async () => {
     const all = await get(`/api/tutors?courseId=${courseId1}&pageSize=100`).expect(200);
     expect(all.body.items.find((i: { id: string }) => i.id === tutors.T3).occupied).toBe(true);

@@ -49,12 +49,22 @@ export class TutorsService {
    * — i.e. only once both timers are mutually confirmed (FR-3.9). Engagement boost is a
    * Phase-2 ranking input and deliberately not applied here yet.
    */
-  async search(dto: SearchTutorsDto) {
+  /**
+   * [viewerId] is excluded from the results. A student who is also a tutor would otherwise
+   * find their own profile and could book a session with themselves — which produces a
+   * session with one person in both roles, and every timer, payment and review path after it
+   * is written on the assumption that those are two different people.
+   *
+   * Excluded here rather than filtered in the app: the app is not the only caller, and a
+   * client-side filter also corrupts paging, since a page of 20 would silently show 19.
+   */
+  async search(dto: SearchTutorsDto, viewerUserId: string) {
     const conditions: Prisma.Sql[] = [
       Prisma.sql`u.is_tutor = true`,
       Prisma.sql`u.is_banned = false`,
       Prisma.sql`u.deleted_at IS NULL`,
       Prisma.sql`tp.verification_state = 'approved'`,
+      Prisma.sql`u.id <> ${toBigId(viewerUserId)}`,
     ];
 
     // Subscription state only gates search while billing is live. During the launch window a

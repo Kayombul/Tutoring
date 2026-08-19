@@ -313,6 +313,20 @@ export class GroupSessionsService {
     const uid = toBigId(userId);
     const gsId = toBigId(groupSessionId, 'groupSessionId');
 
+    // The tutor running the session cannot also be a student in it: they would take a seat
+    // from a real student, appear in their own participant list, and end up able to review
+    // themselves.
+    const owner = await this.prisma.group_session.findUnique({
+      where: { id: gsId },
+      select: { tutor_id: true },
+    });
+    if (!owner) {
+      throw new NotFoundException('Group session not found');
+    }
+    if (owner.tutor_id === uid) {
+      throw new BadRequestException('You are running this session — you cannot join it as a student.');
+    }
+
     const existing = await this.prisma.group_session_participant.findUnique({
       where: { group_session_id_student_id: { group_session_id: gsId, student_id: uid } },
     });

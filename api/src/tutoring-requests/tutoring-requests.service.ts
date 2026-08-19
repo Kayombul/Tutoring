@@ -263,6 +263,12 @@ export class TutoringRequestsService {
       throw new NotFoundException('Request not found');
     }
 
+    // A student who is also a tutor must not answer their own request: it would open a chat
+    // thread with themselves and can lead to a booking where one person holds both roles.
+    if (request.student_id === tid) {
+      throw new BadRequestException('This is your own request.');
+    }
+
     // Resuming an existing interest/thread must always succeed, even if the request has
     // since closed — closing a request stops NEW interest, not access to a thread that
     // already legitimately exists (Task 9's Flutter "already interested" tap relies on this

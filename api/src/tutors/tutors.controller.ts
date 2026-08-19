@@ -14,7 +14,7 @@ export class TutorsController {
   @Get()
   search(@Query() dto: SearchTutorsDto, @CurrentUser() user: AuthUser) {
     void this.tutors.recordCourseSearch(user.userId, dto.courseId);
-    return this.tutors.search(dto);
+    return this.tutors.search(dto, user.userId);
   }
 
   @Get(':id')
