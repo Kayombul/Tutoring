@@ -92,7 +92,7 @@ c.setFont(BOLD, 30)
 c.drawString(104, H - 58, "PeerTute")
 c.setFont(REG, 12.5)
 c.setFillColor(HexColor("#CFE9E4"))
-c.drawString(106, H - 76, "Learn from your peers  ·  Copperbelt University")
+c.drawString(106, H - 76, "Learn from your peers  ·  Peer tutoring on your campus")
 
 c.setFont(BOLD, 11)
 c.setFillColor(WHITE)
