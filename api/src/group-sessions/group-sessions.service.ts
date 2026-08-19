@@ -263,6 +263,47 @@ export class GroupSessionsService {
   }
 
   /**
+   * Delete a group session the caller created.
+   *
+   * Only while nobody has joined. Every relation cascades — participants, the discussion
+   * thread and any reviews all disappear with the row — so deleting a session students had
+   * joined would erase their side of it without telling them, and take a tutor's reviews
+   * with it. A tutor who needs to call off a session people are counting on should message
+   * them; there is no cancel-and-notify flow yet, and pretending otherwise by deleting
+   * quietly is worse than refusing.
+   *
+   * Not gated on whether the session has already run: an empty session that never happened
+   * is exactly the kind of clutter a tutor should be able to clear.
+   */
+  async deleteGroupSession(userId: string, groupSessionId: string) {
+    const uid = toBigId(userId);
+    const gid = toBigId(groupSessionId, 'groupSessionId');
+
+    const gs = await this.prisma.group_session.findUnique({
+      where: { id: gid },
+      select: { id: true, tutor_id: true },
+    });
+    if (!gs) throw new NotFoundException('Group session not found');
+    if (gs.tutor_id !== uid) {
+      // Not found rather than forbidden: whether a session exists is not something a
+      // non-owner needs confirmed.
+      throw new NotFoundException('Group session not found');
+    }
+
+    const joined = await this.prisma.group_session_participant.count({
+      where: { group_session_id: gid },
+    });
+    if (joined > 0) {
+      throw new BadRequestException(
+        'Students have already joined this session, so it cannot be deleted. Message them in the discussion to let them know if it is not going ahead.',
+      );
+    }
+
+    await this.prisma.group_session.delete({ where: { id: gid } });
+    return { deleted: true };
+  }
+
+  /**
    * Join a group session (V1). Atomic: locks the group_session row, counts current
    * participants, and only inserts if still under max_seats — this is what prevents two
    * students racing for the last seat from both succeeding (a plain count-then-insert

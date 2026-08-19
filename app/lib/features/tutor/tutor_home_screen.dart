@@ -1,3 +1,5 @@
+import 'dart:typed_data';
+
 import 'package:flutter/material.dart';
 import 'package:intl/intl.dart';
 import 'package:provider/provider.dart';
@@ -151,7 +153,19 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
               if (active.isEmpty)
                 Text('Nothing active right now.', style: TextStyle(color: AppColors.inkSoft))
               else
-                ...active.map(_activeCard),
+                CardCarousel(
+                  itemCount: active.length,
+                  itemBuilder: (_, i) => _ActiveSessionCarouselCard(
+                    session: active[i],
+                    avatarLoader: () => _api.fetchUserAvatarBytes(active[i].student.id),
+                    onTap: () async {
+                      await Navigator.of(context).push(
+                        MaterialPageRoute(builder: (_) => SessionDetailScreen(sessionId: active[i].id)),
+                      );
+                      _reload();
+                    },
+                  ),
+                ),
             ],
             const SizedBox(height: 20),
             Row(children: [
@@ -316,44 +330,6 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
     );
   }
 
-  Widget _activeCard(Session s) {
-    return Container(
-      margin: const EdgeInsets.only(bottom: 12),
-      child: Card(
-        child: InkWell(
-          borderRadius: BorderRadius.circular(16),
-          onTap: () async {
-            await Navigator.of(context).push(MaterialPageRoute(builder: (_) => SessionDetailScreen(sessionId: s.id)));
-            _reload();
-          },
-          child: Padding(
-            padding: const EdgeInsets.all(14),
-            child: Row(children: [
-              InitialsAvatar(
-                s.student.name,
-                radius: 20,
-                avatarLoader: () => _api.fetchUserAvatarBytes(s.student.id),
-                avatarKey: s.student.id,
-              ),
-              const SizedBox(width: 12),
-              Expanded(
-                child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                  Row(children: [
-                    Expanded(child: Text(s.student.name, style: const TextStyle(fontWeight: FontWeight.w700))),
-                    StatusPill(s.status),
-                  ]),
-                  const SizedBox(height: 2),
-                  Text('${s.course.shortLabel} · ${DateFormat.MMMd().add_jm().format(s.createdAt)}',
-                      style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
-                ]),
-              ),
-              Icon(Icons.chevron_right_rounded, color: AppColors.inkSoft),
-            ]),
-          ),
-        ),
-      ),
-    );
-  }
 }
 
 /// Carousel card for a tutor's own group session — the tutor-side counterpart of the
@@ -399,6 +375,52 @@ class _GroupSessionCarouselCard extends StatelessWidget {
           color: AppColors.tealDark,
         ),
       ]),
+      onTap: onTap,
+    );
+  }
+}
+
+/// Carousel card for a session already under way — same frame as the group-session and
+/// "My requests" cards, so the tutor dashboard reads as one surface rather than a stack of
+/// differently-shaped lists.
+class _ActiveSessionCarouselCard extends StatelessWidget {
+  const _ActiveSessionCarouselCard({
+    required this.session,
+    required this.avatarLoader,
+    required this.onTap,
+  });
+  final Session session;
+  final Future<Uint8List?> Function() avatarLoader;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final running = session.status == 'in_progress';
+    return CarouselCardFrame(
+      avatar: InitialsAvatar(
+        session.student.name,
+        radius: 26,
+        avatarLoader: avatarLoader,
+        avatarKey: session.student.id,
+      ),
+      // A running session is the one thing on this dashboard that is happening *now*, so it
+      // gets the icon that says so rather than the generic calendar tick.
+      badgeIcon: running ? Icons.play_circle_fill_rounded : Icons.event_available_rounded,
+      title: Row(children: [
+        Expanded(
+          child: Text(session.student.name,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
+        StatusPill(session.status),
+      ]),
+      subtitle: session.course.shortLabel,
+      footer: CarouselStat(
+        icon: Icons.schedule_rounded,
+        text: DateFormat.MMMd().add_jm().format(session.createdAt),
+        color: AppColors.inkSoft,
+      ),
       onTap: onTap,
     );
   }

@@ -133,6 +133,10 @@ class PeerApi {
   Future<GroupSessionDetail> joinGroupSession(String id) async =>
       GroupSessionDetail.fromJson(await _api.post('/group-sessions/$id/join') as Map<String, dynamic>);
 
+  /// Only the tutor who created it, and only while nobody has joined — the API refuses
+  /// otherwise, because deleting cascades over participants, the discussion and any reviews.
+  Future<void> deleteGroupSession(String id) async => _api.delete('/group-sessions/$id');
+
   Future<Paged<GroupSessionSummary>> myGroupSessions({required String role, int page = 1}) async {
     final q = Uri(queryParameters: {'role': role, 'page': '$page'}).query;
     return Paged.fromJson(

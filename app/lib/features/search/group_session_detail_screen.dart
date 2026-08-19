@@ -33,6 +33,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   bool _joining = false;
   List<GroupMessage> _messages = [];
   bool _loadingMessages = false;
+  bool _deleting = false;
   bool _messagesRequested = false;
   final _messageController = TextEditingController();
   bool _sendingMessage = false;
@@ -63,8 +64,14 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   Future<void> _loadMessages({bool silent = false}) async {
     if (!silent) setState(() => _loadingMessages = true);
     try {
-      _messages = await _api.groupMessages(widget.groupSessionId);
-      if (silent && mounted) setState(() {});
+      final fetched = await _api.groupMessages(widget.groupSessionId);
+      // On the silent path, only rebuild when something actually changed. An empty thread
+      // polls every couple of seconds forever, and repainting it each time costs work while
+      // producing an identical frame.
+      final changed = fetched.length != _messages.length ||
+          (fetched.isNotEmpty && _messages.isNotEmpty && fetched.last.id != _messages.last.id);
+      _messages = fetched;
+      if (silent && changed && mounted) setState(() {});
     } catch (_) {
       // Best-effort: a failed message load shouldn't block viewing session details.
     } finally {
@@ -154,7 +161,10 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
       await _api.sendGroupMessage(widget.groupSessionId, body, attachment: attachment);
       _messageController.clear();
       if (mounted) setState(() => _pendingFile = null);
-      await _loadMessages();
+      // Silent: the send button already shows its own progress. Raising the thread spinner
+      // here blanked the entire discussion on every message sent, which is the other half of
+      // what read as constant buffering.
+      await _loadMessages(silent: true);
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -179,29 +189,85 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
 
   @override
   Widget build(BuildContext context) {
-    return Scaffold(
-      appBar: AppBar(title: const Text('Group session')),
-      body: FutureBuilder<GroupSessionDetail>(
-        future: _future,
-        builder: (context, snap) {
-          if (snap.connectionState != ConnectionState.done) return const LoadingView();
-          if (snap.hasError) {
-            return ErrorView(snap.error.toString(), onRetry: _reload);
+    // The future wraps the Scaffold rather than just the body, because the app bar's delete
+    // action depends on whether the viewer owns this session.
+    return FutureBuilder<GroupSessionDetail>(
+      future: _future,
+      builder: (context, snap) {
+        final done = snap.connectionState == ConnectionState.done;
+        final s = (done && !snap.hasError) ? snap.data : null;
+
+        if (s != null && (s.isParticipant || s.isTutor)) {
+          if (_messages.isEmpty && !_loadingMessages && !_messagesRequested) {
+            _messagesRequested = true;
+            WidgetsBinding.instance.addPostFrameCallback((_) => _loadMessages());
           }
-          final s = snap.data!;
-          if (s.isParticipant || s.isTutor) {
-            if (_messages.isEmpty && !_loadingMessages && !_messagesRequested) {
-              _messagesRequested = true;
-              WidgetsBinding.instance.addPostFrameCallback((_) => _loadMessages());
-            }
-          }
-          return Column(children: [
-            Expanded(child: _body(s)),
-            _actionBar(s),
-          ]);
-        },
+        }
+
+        return Scaffold(
+          appBar: AppBar(
+            title: const Text('Group session'),
+            actions: [
+              if (s != null && s.isTutor)
+                IconButton(
+                  icon: const Icon(Icons.delete_outline_rounded),
+                  tooltip: 'Delete session',
+                  onPressed: _deleting ? null : () => _confirmDelete(s),
+                ),
+            ],
+          ),
+          body: !done
+              ? const LoadingView()
+              : snap.hasError
+                  ? ErrorView(snap.error.toString(), onRetry: _reload)
+                  : Column(children: [
+                      Expanded(child: _body(s!)),
+                      _actionBar(s),
+                    ]),
+        );
+      },
+    );
+  }
+
+  Future<void> _confirmDelete(GroupSessionDetail s) async {
+    final joined = s.participants?.length ?? 0;
+    final ok = await showDialog<bool>(
+      context: context,
+      builder: (ctx) => AlertDialog(
+        title: const Text('Delete this session?'),
+        content: Text(
+          joined > 0
+              // The API refuses this outright; saying so here avoids sending the tutor into
+              // a confirm dialog whose only possible outcome is an error.
+              ? '$joined ${joined == 1 ? 'student has' : 'students have'} already joined, so this session '
+                  'cannot be deleted. Message them in the discussion if it is not going ahead.'
+              : 'This removes the session and its discussion. It cannot be undone.',
+        ),
+        actions: [
+          TextButton(onPressed: () => Navigator.of(ctx).pop(false), child: const Text('Cancel')),
+          if (joined == 0)
+            TextButton(
+              onPressed: () => Navigator.of(ctx).pop(true),
+              style: TextButton.styleFrom(foregroundColor: AppColors.danger),
+              child: const Text('Delete'),
+            ),
+        ],
       ),
     );
+    if (ok != true || !mounted) return;
+
+    setState(() => _deleting = true);
+    try {
+      await _api.deleteGroupSession(widget.groupSessionId);
+      if (!mounted) return;
+      showOk(context, 'Session deleted');
+      Navigator.of(context).pop(true);
+    } catch (e) {
+      if (mounted) {
+        showError(context, e);
+        setState(() => _deleting = false);
+      }
+    }
   }
 
   Widget _body(GroupSessionDetail s) {

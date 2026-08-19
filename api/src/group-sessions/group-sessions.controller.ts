@@ -1,6 +1,7 @@
 import {
   Body,
   Controller,
+  Delete,
   Get,
   HttpCode,
   Param,
@@ -50,6 +51,11 @@ export class GroupSessionsController {
   @HttpCode(201)
   join(@CurrentUser() user: AuthUser, @Param('id') id: string) {
     return this.groupSessions.joinGroupSession(user.userId, id);
+  }
+
+  @Delete(':id')
+  remove(@CurrentUser() user: AuthUser, @Param('id') id: string) {
+    return this.groupSessions.deleteGroupSession(user.userId, id);
   }
 
   @Post(':id/messages')
