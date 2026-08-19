@@ -1,6 +1,6 @@
 # Resume here
 
-**Written 2026-08-19, ~00:35.** Read this first. It is the shortest path from where the project
+**Updated 2026-08-19, ~06:05.** Read this first. It is the shortest path from where the project
 actually is to a working launch, written so it can be followed while tired or in a hurry.
 
 **The API is deployed and live.** The static pages are live. What is left is small.
@@ -13,10 +13,12 @@ actually is to a working launch, written so it can be followed while tired or in
 |---|---|
 | `peertute.app` | Live, IPv4 + IPv6, proxied through Cloudflare |
 | `/privacy`, `/delete-account`, `/reset-password` | Live, clean URLs (no `.html`) |
-| **API** | **Online** at `https://api-production-2275d.up.railway.app` |
+| **API** | **Online** at `https://api.peertute.app` (certificate valid) |
 | Postgres | Online, region `ams` (Amsterdam — EU), **28 migrations applied** |
 | Admin account | Bootstrapped as `kayombul@gmail.com` |
 | Launch-window flags | Both confirmed in the boot log: tutors auto-approve, billing off |
+| Catalog | Seeded: 1 university, 1 school, 1 program, 14 meetup locations, 5 badges, 2 credential types |
+| **Password reset** | **Works end to end** — verified in a real browser against production |
 | Cloudflare Pages `peertute` | Deployed from `web/` |
 
 Verified from the public internet: `/api/health` returns 200, and a login attempt returns a
@@ -33,34 +35,13 @@ delete the file.
 
 ## What is left, in order
 
-### 1. Seed the catalog — one minute
+### 1. ~~Seed the catalog~~ — DONE
 
-Not done: it runs inside the container, which needs an SSH key, and registering a key changes
-your Railway account — left for you rather than done while you were asleep.
+### 2. ~~Point the domain at the API~~ — DONE
 
-```bash
-ssh-keygen -t ed25519
-```
-
-Accept the defaults. Then:
-
-```bash
-railway ssh --service api node /app/db/scripts/seed.js
-```
-
-Creates the university, school, program, courses, meetup locations, credential types and
-badges. Creates **no users**. Run it once.
-
-Until this runs, the app has an empty catalog and nobody can pick a course.
-
-### 2. Point the domain at the API
-
-Railway → `api` service → Settings → Networking → Custom Domain → `api.peertute.app`, then add
-the CNAME it gives you in Cloudflare DNS.
-
-The reset page already posts to `https://api.peertute.app/api`, so **this is what makes
-password reset work for real users.** Until then the emailed link opens a page whose submit
-button cannot reach anything.
+`api.peertute.app` is live with a valid certificate. `CORS_ORIGINS` is set to
+`https://peertute.app,https://www.peertute.app`, without which the reset page loaded fine and
+its submit button silently did nothing — the API rejects every browser origin not on that list.
 
 ### 3. Cloudflare R2 — before any real user uploads anything
 
@@ -85,8 +66,7 @@ instead of silently breaking uploads.
 flutter build appbundle --release --dart-define=API_BASE_URL=https://api.peertute.app/api
 ```
 
-**Without that flag the release build points at localhost and reaches nothing.** Use the
-Railway URL instead if step 2 is not done yet.
+**Without that flag the release build points at localhost and reaches nothing.**
 
 ### 5. Then verify on a real phone
 
@@ -102,8 +82,8 @@ Railway URL instead if step 2 is not done yet.
 - **Email Routing** for `support@peertute.app`. Both `privacy.html` and `delete-account.html`
   tell users to write there, and a Play reviewer may test it. Do this awake: it adds MX records
   and Resend uses MX on the same zone.
-- **Revoke the Cloudflare token** in `D:\cf-token.txt` and delete the file. Wrangler uses its
-  own browser login, so the token has no remaining purpose.
+- ~~Revoke the Cloudflare token~~ — the file is gone. Confirm the token itself is revoked in
+  the Cloudflare dashboard (My Profile → API Tokens) if that was not done at the same time.
 
 ---
 
@@ -113,7 +93,7 @@ Railway URL instead if step 2 is not done yet.
 reachable — it is liveness, not readiness. To actually prove the database:
 
 ```bash
-curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api-production-2275d.up.railway.app/api/auth/login -H "Content-Type: application/json" -d '{"email":"nobody@peertute.test","password":"WrongPass123"}'
+curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api.peertute.app/api/auth/login -H "Content-Type: application/json" -d '{"email":"nobody@peertute.test","password":"WrongPass123"}'
 ```
 
 `401` is the pass condition. `500` means the database is not wired up.
