@@ -32,7 +32,6 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   late Future<GroupSessionDetail> _future = _api.groupSession(widget.groupSessionId);
   bool _joining = false;
   List<GroupMessage> _messages = [];
-  bool _loadingMessages = false;
   bool _deleting = false;
   bool _messagesRequested = false;
   final _messageController = TextEditingController();
@@ -43,9 +42,18 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   @override
   void initState() {
     super.initState();
-    // Polls only once the first load actually kicks off (build() gates that on
-    // isParticipant/isTutor) — a non-participant never populates _messages, so this stays a
-    // harmless no-op for them rather than hitting the participant-gated endpoint every tick.
+    // Fetch the thread as soon as we know the viewer is entitled to it, rather than waiting
+    // for build() to notice and schedule it after a frame. The discussion sits below the fold,
+    // so by the time it is scrolled to, the messages are usually already there and nothing has
+    // to visibly load.
+    //
+    // Still gated on participation: the endpoint is participant-only, and firing it for a
+    // browsing non-participant is a guaranteed 403 on every open.
+    _primeMessages();
+
+    // Polls only once the first load has kicked off — a non-participant never sets
+    // _messagesRequested, so this stays a harmless no-op for them rather than hitting the
+    // participant-gated endpoint every tick.
     _poll = Timer.periodic(AppConfig.chatPollInterval, (_) => _fetchNewMessages());
   }
 
@@ -56,26 +64,49 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
     super.dispose();
   }
 
-  void _reload() => setState(() { _future = _api.groupSession(widget.groupSessionId); });
+  void _reload() {
+    setState(() { _future = _api.groupSession(widget.groupSessionId); });
+    // Re-prime against the NEW future. Joining a session is exactly this path: the viewer was
+    // not a participant when the screen opened, so nothing had been primed, and without this
+    // the discussion they just earned access to would never load.
+    _primeMessages();
+  }
 
-  /// [silent] suppresses the spinner. The poll passes it: without that, an empty thread
-  /// re-ran the full load every tick and the spinner replaced the whole discussion twice a
-  /// second, which read as the screen constantly buffering.
-  Future<void> _loadMessages({bool silent = false}) async {
-    if (!silent) setState(() => _loadingMessages = true);
+  /// Starts fetching the thread as soon as the session detail says the viewer may read it.
+  ///
+  /// Gated on participation because the endpoint is participant-only — firing it for someone
+  /// merely browsing the session is a guaranteed 403 on every open.
+  void _primeMessages() {
+    _future
+        .then((s) {
+          if (!mounted || !(s.isParticipant || s.isTutor)) return;
+          _messagesRequested = true;
+          unawaited(_loadMessages());
+        })
+        .catchError((_) {
+          // The screen's own FutureBuilder already surfaces this failure.
+        });
+  }
+
+  /// Fetches the whole thread. Never shows a spinner, by design.
+  ///
+  /// This screen is not a chat screen you wait on — it is a page you read, with a thread on
+  /// it. A spinner here has to occupy space, and space that appears and disappears every two
+  /// seconds pushes the message box up and down under the reader's thumb. There is no
+  /// arrangement of a visible loading state that does not do that, so there is no visible
+  /// loading state: the thread simply fills in when it arrives.
+  ///
+  /// Only rebuilds when the thread actually changed. An empty discussion polls forever, and
+  /// repainting an identical frame every two seconds is pure cost.
+  Future<void> _loadMessages() async {
     try {
       final fetched = await _api.groupMessages(widget.groupSessionId);
-      // On the silent path, only rebuild when something actually changed. An empty thread
-      // polls every couple of seconds forever, and repainting it each time costs work while
-      // producing an identical frame.
       final changed = fetched.length != _messages.length ||
           (fetched.isNotEmpty && _messages.isNotEmpty && fetched.last.id != _messages.last.id);
       _messages = fetched;
-      if (silent && changed && mounted) setState(() {});
+      if (changed && mounted) setState(() {});
     } catch (_) {
       // Best-effort: a failed message load shouldn't block viewing session details.
-    } finally {
-      if (mounted && !silent) setState(() => _loadingMessages = false);
     }
   }
 
@@ -84,7 +115,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   /// baseline yet.
   Future<void> _fetchNewMessages() async {
     if (!_messagesRequested) return;
-    if (_messages.isEmpty) return _loadMessages(silent: true);
+    if (_messages.isEmpty) return _loadMessages();
     try {
       final newer = await _api.groupMessages(widget.groupSessionId, after: _messages.last.id);
       // Drop anything already on screen — see session_chat_screen._fetchNew(). Sending kicks
@@ -164,7 +195,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
       // Silent: the send button already shows its own progress. Raising the thread spinner
       // here blanked the entire discussion on every message sent, which is the other half of
       // what read as constant buffering.
-      await _loadMessages(silent: true);
+      await _loadMessages();
     } catch (e) {
       if (mounted) showError(context, e);
     } finally {
@@ -197,12 +228,6 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
         final done = snap.connectionState == ConnectionState.done;
         final s = (done && !snap.hasError) ? snap.data : null;
 
-        if (s != null && (s.isParticipant || s.isTutor)) {
-          if (_messages.isEmpty && !_loadingMessages && !_messagesRequested) {
-            _messagesRequested = true;
-            WidgetsBinding.instance.addPostFrameCallback((_) => _loadMessages());
-          }
-        }
 
         return Scaffold(
           appBar: AppBar(
@@ -330,9 +355,7 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
         if (s.isParticipant || s.isTutor) ...[
           const SizedBox(height: 20),
           SectionLabel('Discussion'),
-          if (_loadingMessages)
-            const Padding(padding: EdgeInsets.symmetric(vertical: 12), child: LoadingView())
-          else if (_messages.isEmpty)
+          if (_messages.isEmpty)
             Text('No messages yet — say hello.', style: TextStyle(color: AppColors.inkSoft))
           else
             for (final m in _messages)
