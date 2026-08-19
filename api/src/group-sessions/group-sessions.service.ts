@@ -229,6 +229,22 @@ export class GroupSessionsService {
       throw new BadRequestException('meetupLocationId must not be set for an online session');
     }
 
+    // A session in the past is immediately 'in_progress' or 'completed' by
+    // computeGroupSessionStatus, so it can never be joined and only clutters search. Reject
+    // it at creation rather than letting one exist in a state nothing can act on.
+    //
+    // The tolerance is for clock skew between a phone and the server, not for scheduling in
+    // the past: a tutor creating a session starting "now" must not be refused because their
+    // handset runs a few minutes fast.
+    const startAt = new Date(dto.scheduledStartAt);
+    if (Number.isNaN(startAt.getTime())) {
+      throw new BadRequestException('scheduledStartAt is not a valid date');
+    }
+    const CLOCK_SKEW_MS = 5 * 60_000;
+    if (startAt.getTime() < Date.now() - CLOCK_SKEW_MS) {
+      throw new BadRequestException('Pick a start time in the future.');
+    }
+
     const created = await this.prisma.group_session.create({
       data: {
         tutor_id: tutorId,
@@ -237,7 +253,7 @@ export class GroupSessionsService {
         description: dto.description ?? null,
         mode: dto.mode as group_session_mode,
         meetup_location_id: meetupLocationId,
-        scheduled_start_at: new Date(dto.scheduledStartAt),
+        scheduled_start_at: startAt,
         duration_minutes: dto.durationMinutes,
         price_per_student: dto.pricePerStudent,
         max_seats: dto.maxSeats,

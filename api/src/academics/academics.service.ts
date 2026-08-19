@@ -40,6 +40,33 @@ export function splitCourseText(text: string): { code: string; title: string } {
   };
 }
 
+/**
+ * Both halves of a course must be present before we will create one.
+ *
+ * A code alone ("CS460") gives the catalogue an entry nobody can recognise in a picker; a
+ * name alone ("Internet Technology") gets an invented placeholder code and produces the
+ * gibberish entries that reached the admin console. Either way the catalogue is polluted by
+ * a submission that is cheap to make and expensive to clean up, and every student who
+ * searches afterwards sees it.
+ *
+ * This gates *creation only*. Matching an existing course still accepts a bare code, because
+ * typing "CS460" to find a course that already exists is entirely reasonable.
+ */
+export function assertCourseTextComplete(text: string): void {
+  const trimmed = text.trim();
+  const m = /^([A-Za-z]{2,4})\s?(\d{3,4})\b[\s\-\u2013\u2014:.]*(.*)$/.exec(trimmed);
+  if (!m) {
+    throw new BadRequestException(
+      'Include the course code as well as the name, for example "CS460 Internet Technology".',
+    );
+  }
+  if (m[3].trim().length < 3) {
+    throw new BadRequestException(
+      'Include the course name as well as the code, for example "CS460 Internet Technology".',
+    );
+  }
+}
+
 @Injectable()
 export class AcademicsService {
   constructor(private readonly prisma: PrismaService) {}
@@ -250,6 +277,10 @@ export class AcademicsService {
     // An earlier attempt derived the code from a truncated title and collided whenever two
     // submissions shared a long prefix ("Introduction to X ..."). Parsing the leading code
     // token avoids that: the token is the part students already treat as the identifier.
+    // Nothing existing matched, so this call is about to create a catalogue entry. Only now
+    // does the full "code and name" rule apply — everything above was matching, where a bare
+    // code is a perfectly normal thing to type.
+    assertCourseTextComplete(trimmed);
     const parsed = splitCourseText(trimmed);
     const created = await this.prisma.course.create({
       data: {

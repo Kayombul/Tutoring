@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/models.dart';
 import '../../core/peer_api.dart';
 import '../../shared/widgets.dart';
+import '../../theme/app_theme.dart';
 
 /// Create a group tutoring session (V1). Course choices are restricted to courses the
 /// signed-in tutor already teaches (their own tutor_specialization list) — passed in from
@@ -59,12 +60,38 @@ class _CreateGroupSessionScreenState extends State<CreateGroupSessionScreen> {
     super.dispose();
   }
 
+  /// Mirrors CreateGroupSessionDto: 15 minutes to 7 hours. Checked here too so a typo is
+  /// caught before the round trip, rather than coming back as a validation error.
+  static const int _minDurationMinutes = 15;
+  static const int _maxDurationMinutes = 420;
+
+  int? get _durationMinutes => int.tryParse(_duration.text.trim());
+
+  bool get _durationValid {
+    final d = _durationMinutes;
+    return d != null && d >= _minDurationMinutes && d <= _maxDurationMinutes;
+  }
+
+  DateTime? get _startAt => (_date == null || _time == null)
+      ? null
+      : DateTime(_date!.year, _date!.month, _date!.day, _time!.hour, _time!.minute);
+
+  /// The date picker blocks past days, but the time picker does not know which day was
+  /// chosen — so picking today and a time already gone produced a session that was
+  /// 'in_progress' the moment it was created and could never be joined.
+  bool get _startInFuture {
+    final s = _startAt;
+    return s != null && s.isAfter(DateTime.now());
+  }
+
   bool get _canSubmit =>
       !_submitting &&
       _courseId != null &&
       _title.text.trim().isNotEmpty &&
       _date != null &&
       _time != null &&
+      _startInFuture &&
+      _durationValid &&
       (_mode == 'online' || _locationId != null);
 
   Future<void> _pickDate() async {
@@ -80,7 +107,7 @@ class _CreateGroupSessionScreenState extends State<CreateGroupSessionScreen> {
   }
 
   Future<void> _submit() async {
-    final start = DateTime(_date!.year, _date!.month, _date!.day, _time!.hour, _time!.minute);
+    final start = _startAt!;
     setState(() => _submitting = true);
     try {
       await _api.createGroupSession(
@@ -90,7 +117,7 @@ class _CreateGroupSessionScreenState extends State<CreateGroupSessionScreen> {
         mode: _mode,
         meetupLocationId: _mode == 'in_person' ? _locationId : null,
         scheduledStartAt: start,
-        durationMinutes: int.parse(_duration.text.trim()),
+        durationMinutes: _durationMinutes!,
         pricePerStudent: double.parse(_price.text.trim()),
         maxSeats: int.parse(_maxSeats.text.trim()),
       );
@@ -169,6 +196,13 @@ class _CreateGroupSessionScreenState extends State<CreateGroupSessionScreen> {
                     ),
                   ),
                 ]),
+                if (_date != null && _time != null && !_startInFuture) ...[
+                  const SizedBox(height: 8),
+                  Text(
+                    'That time has already passed — pick a later one.',
+                    style: TextStyle(color: AppColors.danger, fontSize: 13),
+                  ),
+                ],
                 const SizedBox(height: 16),
                 Row(children: [
                   Expanded(
@@ -176,7 +210,14 @@ class _CreateGroupSessionScreenState extends State<CreateGroupSessionScreen> {
                       controller: _duration,
                       keyboardType: TextInputType.number,
                       inputFormatters: [FilteringTextInputFormatter.digitsOnly],
-                      decoration: const InputDecoration(labelText: 'Duration', suffixText: 'min'),
+                      onChanged: (_) => setState(() {}),
+                      decoration: InputDecoration(
+                        labelText: 'Duration',
+                        suffixText: 'min',
+                        errorText: _duration.text.trim().isEmpty || _durationValid
+                            ? null
+                            : 'Between $_minDurationMinutes min and 7 hours',
+                      ),
                     ),
                   ),
                   const SizedBox(width: 12),

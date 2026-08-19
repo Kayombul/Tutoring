@@ -35,9 +35,11 @@ export class CreateGroupSessionDto {
   @IsISO8601()
   scheduledStartAt!: string;
 
+  // 7 hours. Longer than any real tutoring session, and a cap keeps a typo ("600" for "60")
+  // from booking a student's entire day and charging them for it.
   @IsInt()
   @Min(15)
-  @Max(600)
+  @Max(420)
   durationMinutes!: number;
 
   @Type(() => Number)

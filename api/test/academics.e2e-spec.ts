@@ -93,7 +93,10 @@ describe('Academics — autocomplete catalog resolve/suggest (e2e)', () => {
   it('same flow works for courses (create pending, promote on second endorser)', async () => {
     const u1 = await signup('C1a');
     const u2 = await signup('C1b');
-    const text = `${uniq()} ${uniq()} ${uniq()}`;
+    // Creating a course now requires a code AND a name, so this text is shaped like one a
+    // student would actually type. Programs have no such rule, which is why the program
+    // test above still uses bare words.
+    const text = `ZZ${Math.floor(100 + Math.random() * 900)} ${uniq()} ${uniq()}`;
 
     const first = await request(BASE).post('/api/courses/resolve').set(auth(u1.token)).send({ text }).expect(201);
     expect(first.body.status).toBe('pending');
@@ -116,6 +119,56 @@ describe('Academics — autocomplete catalog resolve/suggest (e2e)', () => {
       .set(auth(u1.token))
       .expect(200);
     expect(suggestedAfter.body.items.some((i: { id: string }) => i.id === first.body.id)).toBe(true);
+  });
+
+  it('creating a course requires both a code and a name', async () => {
+    const u = await signup('CG1');
+
+    // Name with no code: this is what produced the invented placeholder codes that reached
+    // the admin console as gibberish.
+    const nameOnly = await request(BASE)
+      .post('/api/courses/resolve')
+      .set(auth(u.token))
+      .send({ text: `${uniq()} ${uniq()}` })
+      .expect(400);
+    expect(nameOnly.body.message).toMatch(/course code/i);
+
+    // Code with no name: creates an entry nobody can recognise in a picker.
+    const codeOnly = await request(BASE)
+      .post('/api/courses/resolve')
+      .set(auth(u.token))
+      .send({ text: `ZQ${Math.floor(100 + Math.random() * 900)}` })
+      .expect(400);
+    expect(codeOnly.body.message).toMatch(/course name/i);
+
+    // Both halves: accepted.
+    const ok = await request(BASE)
+      .post('/api/courses/resolve')
+      .set(auth(u.token))
+      .send({ text: `ZQ${Math.floor(100 + Math.random() * 900)} ${uniq()} Technology` })
+      .expect(201);
+    expect(ok.body.status).toBe('pending');
+  });
+
+  it('an existing course is still matchable by its bare code', async () => {
+    const u1 = await signup('CG2a');
+    const u2 = await signup('CG2b');
+    const code = `ZW${Math.floor(100 + Math.random() * 900)}`;
+
+    const created = await request(BASE)
+      .post('/api/courses/resolve')
+      .set(auth(u1.token))
+      .send({ text: `${code} ${uniq()} Systems` })
+      .expect(201);
+
+    // The completeness rule gates creation only. Typing just the code to find a course that
+    // already exists is normal, and must keep working.
+    const matched = await request(BASE)
+      .post('/api/courses/resolve')
+      .set(auth(u2.token))
+      .send({ text: code })
+      .expect(201);
+    expect(matched.body.id).toBe(created.body.id);
   });
 
   it('a rejected program is excluded from later fuzzy-match reuse', async () => {

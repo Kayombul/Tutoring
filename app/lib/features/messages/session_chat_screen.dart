@@ -83,8 +83,15 @@ class _SessionChatScreenState extends State<SessionChatScreen> {
     if (_messages.isEmpty) return _load();
     try {
       final newer = await _api.messages(widget.sessionId, after: _messages.last.id);
-      if (newer.isNotEmpty && mounted) {
-        setState(() => _messages.addAll(newer));
+      // Drop anything already on screen. Sending triggers a full reload while this poll is
+      // in flight: the poll asks for "everything after <id captured before the reload>", so
+      // when the reload lands first the poll then appends the same message a second time and
+      // the sender sees their own text twice. Filtering by id makes the append idempotent,
+      // which holds however the two races resolve.
+      final seen = _messages.map((m) => m.id).toSet();
+      final fresh = newer.where((m) => !seen.contains(m.id)).toList();
+      if (fresh.isNotEmpty && mounted) {
+        setState(() => _messages.addAll(fresh));
         _scrollToBottom();
       }
     } catch (_) {/* transient */}

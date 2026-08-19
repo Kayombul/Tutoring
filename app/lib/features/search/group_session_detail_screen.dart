@@ -11,10 +11,14 @@ import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../session/review_sheet.dart';
 
-/// Group session detail + discussion thread. The thread polls for new messages every 4s
-/// (see _fetchNewMessages()) the same way session_chat_screen.dart and request_chat_screen.dart
-/// do — previously this screen had no live-update mechanism at all, only loading messages
-/// once and relying on the sender's own post-send reload to see anything new.
+/// Group session detail + discussion thread. The thread polls for new messages on
+/// AppConfig.chatPollInterval (see _fetchNewMessages()) the same way session_chat_screen.dart
+/// and request_chat_screen.dart do — previously this screen had no live-update mechanism at
+/// all, only loading messages once and relying on the sender's own post-send reload to see
+/// anything new.
+///
+/// Polling must never show a spinner: the user is reading, and a refresh that blanks the
+/// thread is worse than a refresh they do not notice.
 class GroupSessionDetailScreen extends StatefulWidget {
   const GroupSessionDetailScreen({super.key, required this.groupSessionId});
   final String groupSessionId;
@@ -53,14 +57,18 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
 
   void _reload() => setState(() { _future = _api.groupSession(widget.groupSessionId); });
 
-  Future<void> _loadMessages() async {
-    setState(() => _loadingMessages = true);
+  /// [silent] suppresses the spinner. The poll passes it: without that, an empty thread
+  /// re-ran the full load every tick and the spinner replaced the whole discussion twice a
+  /// second, which read as the screen constantly buffering.
+  Future<void> _loadMessages({bool silent = false}) async {
+    if (!silent) setState(() => _loadingMessages = true);
     try {
       _messages = await _api.groupMessages(widget.groupSessionId);
+      if (silent && mounted) setState(() {});
     } catch (_) {
       // Best-effort: a failed message load shouldn't block viewing session details.
     } finally {
-      if (mounted) setState(() => _loadingMessages = false);
+      if (mounted && !silent) setState(() => _loadingMessages = false);
     }
   }
 
@@ -69,11 +77,16 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
   /// baseline yet.
   Future<void> _fetchNewMessages() async {
     if (!_messagesRequested) return;
-    if (_messages.isEmpty) return _loadMessages();
+    if (_messages.isEmpty) return _loadMessages(silent: true);
     try {
       final newer = await _api.groupMessages(widget.groupSessionId, after: _messages.last.id);
-      if (newer.isNotEmpty && mounted) {
-        setState(() => _messages.addAll(newer));
+      // Drop anything already on screen — see session_chat_screen._fetchNew(). Sending kicks
+      // off a full reload while this poll is in flight, and whichever lands second would
+      // otherwise show the sender their own message twice.
+      final seen = _messages.map((m) => m.id).toSet();
+      final fresh = newer.where((m) => !seen.contains(m.id)).toList();
+      if (fresh.isNotEmpty && mounted) {
+        setState(() => _messages.addAll(fresh));
       }
     } catch (_) {
       // Transient — the next tick tries again.
