@@ -1,6 +1,6 @@
 # Resume here
 
-**Updated 2026-08-19, ~06:05.** Read this first. It is the shortest path from where the project
+**Updated 2026-08-19, ~06:35.** Read this first. It is the shortest path from where the project
 actually is to a working launch, written so it can be followed while tired or in a hurry.
 
 **The API is deployed and live.** The static pages are live. What is left is small.
@@ -19,6 +19,7 @@ actually is to a working launch, written so it can be followed while tired or in
 | Launch-window flags | Both confirmed in the boot log: tutors auto-approve, billing off |
 | Catalog | Seeded: 1 university, 1 school, 1 program, 14 meetup locations, 5 badges, 2 credential types |
 | **Password reset** | **Works end to end** — verified in a real browser against production |
+| **File storage** | **Cloudflare R2**, private bucket `peertute-uploads`. Write/read/delete round-trip verified against the live bucket |
 | Cloudflare Pages `peertute` | Deployed from `web/` |
 
 Verified from the public internet: `/api/health` returns 200, and a login attempt returns a
@@ -43,22 +44,10 @@ delete the file.
 `https://peertute.app,https://www.peertute.app`, without which the reset page loaded fine and
 its submit button silently did nothing — the API rejects every browser origin not on that list.
 
-### 3. Cloudflare R2 — before any real user uploads anything
+### 3. ~~Cloudflare R2~~ — DONE
 
-Storage is `local`, so **uploaded files vanish on every redeploy**: profile photos, message
-attachments, and tutor verification documents. A tutor could upload their national ID and have
-it disappear before it is reviewed.
-
-Create bucket `peertute-uploads`, keep it **private**, create an R2 API token with Object Read
-& Write, then set:
-
-```bash
-railway variables --service api --set 'STORAGE_DRIVER=s3' --set 'STORAGE_S3_REGION=auto' --set 'STORAGE_S3_BUCKET=peertute-uploads' --set 'STORAGE_S3_FORCE_PATH_STYLE=true'
-```
-
-and `STORAGE_S3_ENDPOINT`, `STORAGE_S3_ACCESS_KEY_ID`, `STORAGE_S3_SECRET_ACCESS_KEY` the same
-way. The app throws on boot if a required key is missing, so a mistake fails the healthcheck
-instead of silently breaking uploads.
+`STORAGE_DRIVER=s3` against a private bucket. Verified by writing an object, reading it back
+and deleting it — booting only proves the keys parsed, not that they work.
 
 ### 4. Build the app against production
 
@@ -98,8 +87,9 @@ curl -s -o /dev/null -w "%{http_code}\n" -X POST https://api.peertute.app/api/au
 
 `401` is the pass condition. `500` means the database is not wired up.
 
-**Storage is ephemeral until step 3.** See above — this is the one item that can quietly harm a
-real user rather than merely inconvenience you.
+**Storage keys fail loudly, by design.** The app throws on boot if a required `STORAGE_S3_*`
+value is missing, so a bad key fails the healthcheck and Railway keeps the previous release.
+There is no state where the API runs but silently cannot store files.
 
 ---
 
