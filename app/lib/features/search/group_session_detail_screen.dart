@@ -93,6 +93,36 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
     }
   }
 
+  /// The facepile shows who is here at a glance; this is how you find out *who*. Without it
+  /// the names would simply be gone, which matters when you are deciding whether to join a
+  /// session or trying to work out who you are meeting.
+  void _showParticipants(List<GroupSessionParticipant> participants) {
+    showModalBottomSheet<void>(
+      context: context,
+      showDragHandle: true,
+      builder: (_) => SafeArea(
+        child: ListView(
+          shrinkWrap: true,
+          padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+          children: [
+            SectionLabel('Participants (${participants.length})'),
+            for (final p in participants)
+              ListTile(
+                contentPadding: EdgeInsets.zero,
+                leading: InitialsAvatar(
+                  p.name,
+                  radius: 18,
+                  avatarLoader: () => _api.fetchUserAvatarBytes(p.id),
+                  avatarKey: p.id,
+                ),
+                title: Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
   Future<void> _pickAttachment() async {
     final r = await FilePicker.platform.pickFiles(
       type: FileType.custom,
@@ -208,23 +238,17 @@ class _GroupSessionDetailScreenState extends State<GroupSessionDetailScreen> {
           const SectionLabel('About this session'),
           Text(s.description!, style: const TextStyle(height: 1.45)),
         ],
-        if (s.participants != null) ...[
+        if (s.participants != null && s.participants!.isNotEmpty) ...[
           const SizedBox(height: 20),
           SectionLabel('Participants (${s.participants!.length})'),
-          for (final p in s.participants!)
-            Padding(
-              padding: const EdgeInsets.only(bottom: 8),
-              child: Row(children: [
-                InitialsAvatar(
-                  p.name,
-                  radius: 16,
-                  avatarLoader: () => _api.fetchUserAvatarBytes(p.id),
-                  avatarKey: p.id,
-                ),
-                const SizedBox(width: 10),
-                Text(p.name, style: const TextStyle(fontWeight: FontWeight.w600)),
-              ]),
-            ),
+          const SizedBox(height: 4),
+          StackedAvatars(
+            count: s.participants!.length,
+            nameAt: (i) => s.participants![i].name,
+            keyAt: (i) => s.participants![i].id,
+            avatarLoaderAt: (i) => () => _api.fetchUserAvatarBytes(s.participants![i].id),
+            onTap: () => _showParticipants(s.participants!),
+          ),
         ],
         if (s.status == 'completed' && s.isParticipant) ...[
           const SizedBox(height: 12),

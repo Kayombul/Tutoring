@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/models.dart';
 import '../onboarding/coach_keys.dart';
 import '../../core/peer_api.dart';
+import '../../shared/carousel.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import '../search/group_session_detail_screen.dart';
@@ -173,35 +174,20 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
                 if (items.isEmpty) {
                   return Text('No group sessions yet — create one above.', style: TextStyle(color: AppColors.inkSoft));
                 }
-                return Column(children: [
-                  for (final s in items)
-                    Card(
-                      margin: const EdgeInsets.only(bottom: 12),
-                      child: InkWell(
-                        borderRadius: BorderRadius.circular(16),
-                        onTap: () async {
-                          await Navigator.of(context).push(MaterialPageRoute(
-                            builder: (_) => GroupSessionDetailScreen(groupSessionId: s.id),
-                          ));
-                          _reload();
-                        },
-                        child: Padding(
-                          padding: const EdgeInsets.all(14),
-                          child: Row(children: [
-                            Expanded(
-                              child: Column(crossAxisAlignment: CrossAxisAlignment.start, children: [
-                                Text(s.title, style: const TextStyle(fontWeight: FontWeight.w700)),
-                                const SizedBox(height: 2),
-                                Text('${s.course.shortLabel} · ${s.seatsTaken}/${s.maxSeats} seats',
-                                    style: TextStyle(color: AppColors.inkSoft, fontSize: 13)),
-                              ]),
-                            ),
-                            StatusPill(s.status),
-                          ]),
-                        ),
-                      ),
-                    ),
-                ]);
+                // Same carousel the student dashboard uses for "My requests": one visual
+                // language for "a row of things that belong to you", on both sides of the app.
+                return CardCarousel(
+                  itemCount: items.length,
+                  itemBuilder: (_, i) => _GroupSessionCarouselCard(
+                    session: items[i],
+                    onTap: () async {
+                      await Navigator.of(context).push(MaterialPageRoute(
+                        builder: (_) => GroupSessionDetailScreen(groupSessionId: items[i].id),
+                      ));
+                      _reload();
+                    },
+                  ),
+                );
               },
             ),
             const SizedBox(height: 20),
@@ -366,6 +352,54 @@ class _TutorHomeScreenState extends State<TutorHomeScreen> {
           ),
         ),
       ),
+    );
+  }
+}
+
+/// Carousel card for a tutor's own group session — the tutor-side counterpart of the
+/// student dashboard's "My requests" card, built on the same frame so the two dashboards
+/// read as one product.
+class _GroupSessionCarouselCard extends StatelessWidget {
+  const _GroupSessionCarouselCard({required this.session, required this.onTap});
+  final GroupSessionSummary session;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final full = session.seatsTaken >= session.maxSeats;
+    return CarouselCardFrame(
+      avatar: CircleAvatar(
+        radius: 26,
+        backgroundColor: AppColors.teal.withValues(alpha: 0.15),
+        child: Icon(Icons.groups_rounded, color: AppColors.teal, size: 24),
+      ),
+      badgeIcon: full ? Icons.check_circle_rounded : Icons.event_available_rounded,
+      title: Row(children: [
+        Expanded(
+          child: Text(session.course.shortLabel,
+              maxLines: 1,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(fontSize: 15, fontWeight: FontWeight.w700)),
+        ),
+        StatusPill(session.status),
+      ]),
+      subtitle: session.title,
+      footer: Row(children: [
+        CarouselStat(
+          icon: Icons.people_alt_rounded,
+          text: '${session.seatsTaken}/${session.maxSeats}',
+          // A full session is good news for a tutor, so mark it rather than leaving it to
+          // be read off two small numbers.
+          color: full ? AppColors.tealDark : AppColors.inkSoft,
+        ),
+        const Spacer(),
+        CarouselStat(
+          icon: Icons.payments_rounded,
+          text: 'K${session.pricePerStudent.toStringAsFixed(0)}',
+          color: AppColors.tealDark,
+        ),
+      ]),
+      onTap: onTap,
     );
   }
 }

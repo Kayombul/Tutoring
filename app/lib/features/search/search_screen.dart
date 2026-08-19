@@ -4,6 +4,7 @@ import 'package:provider/provider.dart';
 import '../../core/models.dart';
 import '../onboarding/coach_keys.dart';
 import '../../core/peer_api.dart';
+import '../../shared/carousel.dart';
 import '../../shared/widgets.dart';
 import '../../theme/app_theme.dart';
 import 'group_session_detail_screen.dart';
@@ -464,7 +465,7 @@ class _RecommendedTutorCard extends StatelessWidget {
   Widget build(BuildContext context) {
     final api = context.read<PeerApi>();
     final course = tutor.course;
-    return _CarouselCardFrame(
+    return CarouselCardFrame(
       avatar: InitialsAvatar(
         tutor.name,
         radius: 26,
@@ -479,14 +480,14 @@ class _RecommendedTutorCard extends StatelessWidget {
       // than just the university, so the card explains *why* this tutor showed up here.
       subtitle: course != null ? course.label : (tutor.university?.name ?? 'PeerTute tutor'),
       footer: Row(children: [
-        _CarouselStat(
+        CarouselStat(
           icon: Icons.star_rounded,
           text: tutor.reviewCount == 0 ? 'New' : tutor.averageRating.toStringAsFixed(1),
           color: AppColors.honey,
         ),
         const Spacer(),
         if (tutor.defaultRate != null)
-          _CarouselStat(
+          CarouselStat(
             icon: Icons.payments_rounded,
             text: 'K${tutor.defaultRate!.toStringAsFixed(0)}',
             color: AppColors.tealDark,
@@ -567,7 +568,7 @@ class _StudentDashboard extends StatelessWidget {
               ],
               if (d.recommendedTutors.isNotEmpty) ...[
                 _SectionHeader('Recommended tutors'),
-                _CardCarousel(
+                CardCarousel(
                   itemCount: d.recommendedTutors.length,
                   itemBuilder: (_, i) => _RecommendedTutorCard(tutor: d.recommendedTutors[i]),
                 ),
@@ -608,139 +609,6 @@ class _StudentDashboard extends StatelessWidget {
   }
 }
 
-/// Shared frame for a horizontally-scrollable "featured" card: a circular avatar/icon
-/// straddles the card's top edge (half above, half overlapping the content), with a
-/// small badge stamped on its corner — the layout language from the design reference
-/// for the dashboard's "My requests" and "Recommended tutors" carousels. Kept separate
-/// from `_TutorCard` (the main search-results list), which is unaffected by this.
-class _CarouselCardFrame extends StatelessWidget {
-  const _CarouselCardFrame({
-    required this.avatar,
-    required this.badgeIcon,
-    required this.title,
-    required this.subtitle,
-    required this.footer,
-    required this.onTap,
-  });
-
-  final Widget avatar;
-  final IconData badgeIcon;
-  final Widget title;
-  final String subtitle;
-  final Widget footer;
-  final VoidCallback onTap;
-
-  static const double _avatarRadius = 26;
-  static const double _cardWidth = 220;
-
-  @override
-  Widget build(BuildContext context) {
-    return SizedBox(
-      width: _cardWidth,
-      child: Stack(
-        clipBehavior: Clip.none,
-        children: [
-          Card(
-            margin: const EdgeInsets.only(top: _avatarRadius),
-            child: InkWell(
-              borderRadius: BorderRadius.circular(16),
-              onTap: onTap,
-              child: Padding(
-                padding: const EdgeInsets.fromLTRB(14, _avatarRadius + 10, 14, 14),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    title,
-                    const SizedBox(height: 3),
-                    Text(subtitle,
-                        maxLines: 1,
-                        overflow: TextOverflow.ellipsis,
-                        style: TextStyle(color: AppColors.inkSoft, fontSize: 12.5)),
-                    const SizedBox(height: 10),
-                    footer,
-                  ],
-                ),
-              ),
-            ),
-          ),
-          Positioned(
-            top: 0,
-            left: 14,
-            child: Stack(
-              clipBehavior: Clip.none,
-              children: [
-                avatar,
-                Positioned(
-                  right: -2,
-                  bottom: -2,
-                  child: Container(
-                    padding: const EdgeInsets.all(3),
-                    decoration: BoxDecoration(
-                      color: AppColors.card,
-                      shape: BoxShape.circle,
-                      border: Border.all(color: AppColors.surface, width: 2),
-                    ),
-                    child: Icon(badgeIcon, size: 12, color: AppColors.teal),
-                  ),
-                ),
-              ],
-            ),
-          ),
-        ],
-      ),
-    );
-  }
-}
-
-/// Horizontal carousel of equal-height cards for the student dashboard.
-///
-/// Sizes itself to the tallest card instead of taking a hardcoded height: the cards are
-/// text-driven, so a fixed height overflows by a few pixels the moment the device's font
-/// scale or font metrics differ from the ones the design was drawn against — which is
-/// what happened on real hardware. IntrinsicHeight costs an extra layout pass, which is
-/// fine for the handful of items a dashboard carousel ever holds.
-class _CardCarousel extends StatelessWidget {
-  const _CardCarousel({required this.itemCount, required this.itemBuilder});
-  final int itemCount;
-  final Widget Function(BuildContext context, int index) itemBuilder;
-
-  @override
-  Widget build(BuildContext context) {
-    return SingleChildScrollView(
-      scrollDirection: Axis.horizontal,
-      clipBehavior: Clip.none,
-      child: IntrinsicHeight(
-        child: Row(
-          crossAxisAlignment: CrossAxisAlignment.stretch,
-          children: [
-            for (var i = 0; i < itemCount; i++) ...[
-              if (i > 0) const SizedBox(width: 12),
-              itemBuilder(context, i),
-            ],
-          ],
-        ),
-      ),
-    );
-  }
-}
-
-/// A stat pair for a `_CarouselCardFrame` footer, e.g. a star rating or a price.
-class _CarouselStat extends StatelessWidget {
-  const _CarouselStat({required this.icon, required this.text, required this.color});
-  final IconData icon;
-  final String text;
-  final Color color;
-
-  @override
-  Widget build(BuildContext context) {
-    return Row(mainAxisSize: MainAxisSize.min, children: [
-      Icon(icon, size: 15, color: color),
-      const SizedBox(width: 3),
-      Text(text, style: TextStyle(fontWeight: FontWeight.w700, fontSize: 12.5, color: color)),
-    ]);
-  }
-}
 
 class _SectionHeader extends StatelessWidget {
   const _SectionHeader(this.title);
@@ -795,7 +663,7 @@ class _MyRequestsCardState extends State<_MyRequestsCard> {
                   title: 'No requests yet',
                   message: 'Post a request to let tutors know what you need help with.');
             }
-            return _CardCarousel(
+            return CardCarousel(
               itemCount: items.length,
               itemBuilder: (_, i) => _MyRequestCard(
                 request: items[i],
@@ -821,7 +689,7 @@ class _MyRequestCard extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    return _CarouselCardFrame(
+    return CarouselCardFrame(
       avatar: CircleAvatar(
         radius: 26,
         backgroundColor: AppColors.teal.withValues(alpha: 0.15),
@@ -837,13 +705,13 @@ class _MyRequestCard extends StatelessWidget {
       ]),
       subtitle: request.description,
       footer: Row(children: [
-        _CarouselStat(
+        CarouselStat(
           icon: Icons.payments_rounded,
           text: 'K${request.budgetZmw.toStringAsFixed(0)}',
           color: AppColors.tealDark,
         ),
         const Spacer(),
-        _CarouselStat(
+        CarouselStat(
           icon: Icons.people_alt_rounded,
           text: '${request.interestedTutors.length}',
           color: AppColors.inkSoft,

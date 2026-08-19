@@ -875,3 +875,99 @@ class EmojiPickerButton extends StatelessWidget {
     );
   }
 }
+
+/// Overlapping row of avatars — the "facepile" pattern used for participant lists.
+///
+/// Replaces a vertical name-per-row list: on a session with a dozen participants that list
+/// pushed the discussion thread off the screen, and the names were rarely what the reader
+/// wanted. Identity is still reachable — each face carries a tooltip, and the caller keeps
+/// the count in the section label.
+///
+/// Faces are drawn right-to-left so earlier participants sit on top, which is what makes the
+/// stack read as a stack rather than as a row of clipped circles.
+class StackedAvatars extends StatelessWidget {
+  const StackedAvatars({
+    super.key,
+    required this.count,
+    required this.nameAt,
+    required this.avatarLoaderAt,
+    required this.keyAt,
+    this.radius = 16,
+    this.maxVisible = 6,
+    this.onTap,
+  });
+
+  final int count;
+  final String Function(int index) nameAt;
+  final Future<Uint8List?> Function() Function(int index) avatarLoaderAt;
+  final Object Function(int index) keyAt;
+  final double radius;
+  final int maxVisible;
+  final VoidCallback? onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    if (count == 0) return const SizedBox.shrink();
+
+    final visible = count > maxVisible ? maxVisible : count;
+    final overflow = count - visible;
+    // Each face is inset by 60% of its diameter, so 40% of the one beneath stays visible.
+    final step = radius * 1.2;
+    final width = radius * 2 + step * (visible + (overflow > 0 ? 1 : 0) - 1);
+
+    Widget ring({required Widget child}) => Container(
+          decoration: BoxDecoration(
+            shape: BoxShape.circle,
+            border: Border.all(color: AppColors.card, width: 2),
+          ),
+          child: child,
+        );
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(radius),
+      child: SizedBox(
+        height: radius * 2 + 4,
+        width: width + 4,
+        child: Stack(
+          children: [
+            if (overflow > 0)
+              Positioned(
+                left: step * visible,
+                child: ring(
+                  child: CircleAvatar(
+                    radius: radius,
+                    backgroundColor: AppColors.surface,
+                    child: Text(
+                      '+$overflow',
+                      style: TextStyle(
+                        fontSize: radius * 0.7,
+                        fontWeight: FontWeight.w700,
+                        color: AppColors.inkSoft,
+                      ),
+                    ),
+                  ),
+                ),
+              ),
+            // Reverse order: index 0 ends up painted last, so it sits on top.
+            for (var i = visible - 1; i >= 0; i--)
+              Positioned(
+                left: step * i,
+                child: Tooltip(
+                  message: nameAt(i),
+                  child: ring(
+                    child: InitialsAvatar(
+                      nameAt(i),
+                      radius: radius,
+                      avatarLoader: avatarLoaderAt(i),
+                      avatarKey: keyAt(i),
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+}
