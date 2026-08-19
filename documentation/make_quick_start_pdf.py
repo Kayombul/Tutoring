@@ -9,6 +9,9 @@ from reportlab.lib.pagesizes import A4
 from reportlab.pdfbase import pdfmetrics
 from reportlab.pdfbase.ttfonts import TTFont
 from reportlab.pdfgen import canvas
+from reportlab.lib.utils import ImageReader
+from PIL import Image
+import pathlib
 
 W, H = A4  # 595 x 842 pt
 
@@ -58,35 +61,31 @@ for i in range(steps):
     c.setFillColor(col)
     c.rect(i * (W / steps), H - BAND_H, W / steps + 1, BAND_H, stroke=0, fill=1)
 
-# Mortarboard, drawn to match the app icon. Body first, board on top of it — drawing the
-# board first left the body reading as a notch cut out of the cap.
-def mortarboard(cx, cy, w):
-    h = w * 0.42
-    c.setFillColor(WHITE)
-    body = c.beginPath()                     # the cap under the board
-    body.moveTo(cx - w * 0.33, cy + h * 0.05)
-    body.lineTo(cx - w * 0.33, cy - h * 0.55)
-    body.curveTo(cx - w * 0.20, cy - h * 1.00, cx + w * 0.20, cy - h * 1.00,
-                 cx + w * 0.33, cy - h * 0.55)
-    body.lineTo(cx + w * 0.33, cy + h * 0.05)
-    body.close()
-    c.drawPath(body, stroke=0, fill=1)
+# The mark is lifted out of the shipped launcher icon rather than redrawn. A hand-drawn
+# approximation was close but not the same shape, and a handout whose logo differs from the icon
+# on the reader's home screen is doing the opposite of what a logo is for.
+#
+# The icon is a white glyph on a teal tile, so brightness is a clean mask: threshold it, crop to
+# the glyph's own bounding box, and paint it white with a transparent background.
+def brand_mark(cx, cy, height_pt):
+    icon_path = pathlib.Path(__file__).resolve().parent.parent / "app" / "peertute_icon_playstore_512.png"
+    icon = Image.open(icon_path).convert("RGB")
+    mask = icon.convert("L").point(lambda v: 255 if v > 170 else 0)
+    mask = mask.crop(mask.getbbox())
+    glyph = Image.new("RGBA", mask.size, (255, 255, 255, 0))
+    glyph.putalpha(mask)
 
-    board = c.beginPath()                    # the flat board
-    board.moveTo(cx, cy + h * 0.70)
-    board.lineTo(cx + w * 0.66, cy + h * 0.16)
-    board.lineTo(cx, cy - h * 0.38)
-    board.lineTo(cx - w * 0.66, cy + h * 0.16)
-    board.close()
-    c.drawPath(board, stroke=0, fill=1)
+    w_pt = height_pt * mask.width / mask.height
+    c.drawImage(
+        ImageReader(glyph),
+        cx - w_pt / 2,
+        cy - height_pt / 2,
+        width=w_pt,
+        height=height_pt,
+        mask="auto",          # honour the alpha channel rather than compositing on black
+    )
 
-    c.setStrokeColor(WHITE)                  # tassel down the right edge
-    c.setLineWidth(w * 0.06)
-    c.line(cx + w * 0.52, cy + h * 0.27, cx + w * 0.52, cy - h * 0.55)
-    c.setFillColor(WHITE)
-    c.circle(cx + w * 0.52, cy - h * 0.62, w * 0.055, stroke=0, fill=1)
-
-mortarboard(64, H - 54, 46)
+brand_mark(64, H - 54, 34)
 
 c.setFillColor(WHITE)
 c.setFont(BOLD, 30)
