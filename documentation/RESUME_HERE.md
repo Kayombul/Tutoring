@@ -22,6 +22,27 @@ actually is to a working launch, written so it can be followed while tired or in
 | **File storage** | **Cloudflare R2**, private bucket `peertute-uploads`. Write/read/delete round-trip verified against the live bucket |
 | Cloudflare Pages `peertute` | Deployed from `web/` |
 
+### Deploying the web pages — read this first
+
+The project's **production branch is `claude/public-web-pages`**, the branch that happened to be
+checked out when the project was created. Pages treats a deploy from any other branch as a
+*preview*, so it gets its own URL and `peertute.app` does not change — with no error. A privacy
+policy fix sat live-looking but unpublished this way for half an hour.
+
+Until the production branch is changed to `main` (dashboard → Workers & Pages → peertute →
+Settings → Builds & deployments), deploy with the branch pinned:
+
+```bash
+npx wrangler pages deploy web --project-name=peertute --branch=claude/public-web-pages
+```
+
+Then verify against the real domain, not the pages.dev URL wrangler prints:
+
+```bash
+curl -s https://peertute.app/privacy | grep -c "not blocked"
+```
+
+
 Verified from the public internet: `/api/health` returns 200, and a login attempt returns a
 real `401` — which is what proves the database is actually wired up, not just that the process
 is running.
